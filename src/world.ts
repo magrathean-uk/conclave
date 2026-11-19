@@ -21,6 +21,7 @@ import { createWorldSky } from './world-sky';
 import { installWorldAerialPerspective } from './world-atmosphere';
 import { seatFallenLog, createFallenLogContacts } from './log-contact';
 import type { VistaRockMaps } from './world-vista-materials';
+import type { StartupLoadScheduler } from './load-progress';
 
 type AssetUrl = (name: string) => string;
 /** Temporary ownership until WorldStage assembly succeeds. Observe disposal
@@ -37,6 +38,9 @@ class WorldCreationResources {
   collect(value: any): void {
     if (value?.isTexture) { this.add(value); return; }
     const root = value?.scene ?? value?.root ?? value;
+    if (root && typeof root === 'object' && typeof root.traverse !== 'function') {
+      for (const item of Object.values(root)) if ((item as any)?.isTexture) this.add(item);
+    }
     root?.traverse?.((object: any) => {
       if (!object.isMesh) return;
       this.add(object.geometry);
@@ -99,36 +103,65 @@ export class WorldStage {
     this.hearth = hearth; this.fireLight = hearth.fireLight;
     this.root.add(hearth.root, this.undergrowth.root);
   }
-  static async create(assetUrl: AssetUrl, center: Vector3, compressedTextures: WorldTextureLoader | null = null, signal?: AbortSignal): Promise<WorldStage> {
+  static async create(assetUrl: AssetUrl, center: Vector3, compressedTextures: WorldTextureLoader | null = null, signal?: AbortSignal, scheduler?: StartupLoadScheduler, onLoadFailure?: (reason: unknown) => void): Promise<WorldStage> {
     const resources = new WorldCreationResources();
     let world: WorldStage | undefined;
     let loadedHearth: Awaited<ReturnType<typeof createHearth>> | undefined;
-    const track = <T>(load: () => T | Promise<T>): Promise<T> => Promise.resolve().then(load).then(value => { resources.collect(value); return value; });
+    const creationAbort = new AbortController();
+    const inheritAbort = (): void => { creationAbort.abort(signal?.reason ?? new Error('World loading cancelled.')); };
+    signal?.addEventListener('abort', inheritAbort, { once: true });
+    if (signal?.aborted) inheritAbort();
+    const creationSignal = creationAbort.signal;
+    const runWorldLoad = <T>(load: () => T | Promise<T>): Promise<T> => {
+      const run = () => Promise.resolve().then(load);
+      return (scheduler ? scheduler('world', run, creationSignal) : run()).catch(error => {
+        if (!creationSignal.aborted) { creationAbort.abort(error); onLoadFailure?.(error); }
+        throw error;
+      });
+    };
+    const track = <T>(load: () => T | Promise<T>): Promise<T> => runWorldLoad(load).then(value => { resources.collect(value); return value; });
     const loader = new TextureLoader();
     const loadTexture = (name: string): Promise<Texture> => track(() => compressedTextures ? compressedTextures.loadAsync(name) : loader.loadAsync(assetUrl(name)));
-    const loadModel = (name: string) => track(() => loadGLB(assetUrl(name), signal));
+    const loadModel = (name: string) => track(() => loadGLB(assetUrl(name), creationSignal));
+    const loadIndices = (name: string) => runWorldLoad(() => loadIndexLods(assetUrl(name), { signal: creationSignal }));
+    const hearthScheduler: StartupLoadScheduler | undefined = scheduler ? async (lane, task, taskSignal) => {
+      const value = await scheduler(lane, task, taskSignal);
+      resources.collect(value);
+      return value;
+    } : undefined;
     try {
+    // Start the largest world models first, while casts are still downloading.
+    // The shared scheduler bounds active work and admits queued cast jobs first.
+    const coniferModel = loadModel(BALANCED_RENDERING ? 'world/optimized/conifer-balanced-v1.glb' : 'world/v7/woodland-v7.glb');
+    const propsModel = loadModel('world/woodland-props.glb');
+    const grassModel = loadModel(BALANCED_RENDERING ? 'world/optimized/grass-balanced-v1.glb' : 'world/v9/grass-medium-02-lod.glb');
+    const fernModel = loadModel(BALANCED_RENDERING ? 'world/optimized/fern-balanced-v1.glb' : 'world/v9/fern-02.glb');
+    const hearthPromise = Promise.resolve().then(() => createHearth(assetUrl, compressedTextures, creationSignal, hearthScheduler)).then(value => {
+      loadedHearth = value;
+      resources.collect(value);
+      return value;
+    }, error => {
+      if (!creationSignal.aborted) { creationAbort.abort(error); onLoadFailure?.(error); }
+      throw error;
+    });
     const pending = [
-      track(async () => { loadedHearth = await createHearth(assetUrl, compressedTextures, signal); return loadedHearth; }), loadTexture('world/v8/ground-earth-diff.jpg'),
+      coniferModel, propsModel, grassModel, fernModel, hearthPromise,
+      loadTexture('world/v8/ground-earth-diff.jpg'),
       loadTexture('world/v8/ground-char-diff.jpg'),
       loadTexture('world/v8/ground-earth-rough.png'),
-      loadModel(BALANCED_RENDERING ? 'world/optimized/conifer-balanced-v1.glb' : 'world/v7/woodland-v7.glb'),
-      loadModel('world/woodland-props.glb'),
       loadTexture('world/v8/ground-earth-nor_gl.png'),
       loadTexture('world/v8/ground-earth-disp.png'),
       loadTexture('world/v8/willow-imagegen.png'),
-      loadModel(BALANCED_RENDERING ? 'world/optimized/grass-balanced-v1.glb' : 'world/v9/grass-medium-02-lod.glb'),
       loadTexture('world/v9/grass-alpha-4k.png'),
       loadTexture('world/v9/grass-dry-4k.jpg'),
-      loadModel(BALANCED_RENDERING ? 'world/optimized/fern-balanced-v1.glb' : 'world/v9/fern-02.glb'),
       loadTexture('world/v9/fern-alpha-4k.png'),
-      loadIndexLods(assetUrl(BALANCED_RENDERING ? 'world/optimized/boulder-balanced-v1.bin' : 'world/lod/boulder-lod-v1.bin'), { signal }).then(([only]) => only),
-      loadIndexLods(assetUrl(BALANCED_RENDERING ? 'world/optimized/gravel-balanced-v1.bin' : 'world/lod/gravel-lod-v1.bin'), { signal }).then(([only]) => only),
-      !BALANCED_RENDERING ? loadIndexLods(assetUrl('world/lod/conifer-fast-v1.bin'), { signal }) : null,
-      QHD_RENDERING ? loadIndexLods(assetUrl('world/optimized/qhd-conifer-middle-v1.bin'), { signal }) : null,
-      QHD_RENDERING ? loadIndexLods(assetUrl('world/optimized/qhd-conifer-far-v1.bin'), { signal }) : null,
-      ADAPTIVE_RENDERING && !BALANCED_RENDERING ? loadIndexLods(assetUrl('world/lod/grass-fast-v1.bin'), { signal }) : null,
-      ADAPTIVE_RENDERING && !BALANCED_RENDERING ? loadIndexLods(assetUrl('world/lod/fern-fast-v1.bin'), { signal }) : null,
+      loadIndices(BALANCED_RENDERING ? 'world/optimized/boulder-balanced-v1.bin' : 'world/lod/boulder-lod-v1.bin').then(([only]) => only),
+      loadIndices(BALANCED_RENDERING ? 'world/optimized/gravel-balanced-v1.bin' : 'world/lod/gravel-lod-v1.bin').then(([only]) => only),
+      !BALANCED_RENDERING ? loadIndices('world/lod/conifer-fast-v1.bin') : null,
+      QHD_RENDERING ? loadIndices('world/optimized/qhd-conifer-middle-v1.bin') : null,
+      QHD_RENDERING ? loadIndices('world/optimized/qhd-conifer-far-v1.bin') : null,
+      ADAPTIVE_RENDERING && !BALANCED_RENDERING ? loadIndices('world/lod/grass-fast-v1.bin') : null,
+      ADAPTIVE_RENDERING && !BALANCED_RENDERING ? loadIndices('world/lod/fern-fast-v1.bin') : null,
       loadTexture('world/material-realism/boulder-albedo-2k.jpg'),
       loadTexture('world/material-realism/boulder-normal-2k.webp'),
       loadTexture('world/material-realism/boulder-roughness-2k.webp'),
@@ -142,11 +175,12 @@ export class WorldStage {
     const settled = await Promise.allSettled(pending);
     const failed = settled.find(result => result.status === 'rejected');
     if (failed?.status === 'rejected') throw failed.reason;
-    const [hearth, ground, burned, roughness, woodland, props, normal, displacement, willow, grassModel, grassAlpha, grassDry, fernModel, fernAlpha, boulderLod, gravelLod, coniferFast, qhdConiferMiddle, qhdConiferFar, grassFast, fernFast, rockAlbedo, rockNormal, rockRoughness, mountainAlbedo, generatedGround, leafAtlas, chapelAlbedo] = await Promise.all(pending);
+    if (creationSignal.aborted) throw creationSignal.reason ?? new Error('World loading cancelled.');
+    const [woodland, props, grassModelLoaded, fernModelLoaded, hearth, ground, burned, roughness, normal, displacement, willow, grassAlpha, grassDry, fernAlpha, boulderLod, gravelLod, coniferFast, qhdConiferMiddle, qhdConiferFar, grassFast, fernFast, rockAlbedo, rockNormal, rockRoughness, mountainAlbedo, generatedGround, leafAtlas, chapelAlbedo] = await Promise.all(pending);
     if (coniferFast && ADAPTIVE_RENDERING) applyStaticIndexLods(woodland, coniferFast, 'Fast conifer');
-    if (grassFast) applyStaticIndexLods(grassModel, grassFast, 'Fast grass');
-    if (fernFast) applyStaticIndexLods(fernModel, fernFast, 'Fast fern');
-    world = new WorldStage(center, hearth,grassModel.scene,grassAlpha,grassDry,fernModel.scene,fernAlpha);
+    if (grassFast) applyStaticIndexLods(grassModelLoaded, grassFast, 'Fast grass');
+    if (fernFast) applyStaticIndexLods(fernModelLoaded, fernFast, 'Fast fern');
+    world = new WorldStage(center, hearth,grassModelLoaded.scene,grassAlpha,grassDry,fernModelLoaded.scene,fernAlpha);
     const mountainMaps=createGeneratedRockMaps(mountainAlbedo);
     mountainMaps.normal.anisotropy=mountainMaps.roughness.anisotropy=WORLD_ANISOTROPY;
     for(const map of [mountainAlbedo,generatedGround,leafAtlas]){map.colorSpace=SRGBColorSpace;map.flipY=false;map.anisotropy=WORLD_ANISOTROPY;}
@@ -177,9 +211,13 @@ export class WorldStage {
       if((material.isMeshStandardMaterial||material.isMeshLambertMaterial)&&!atmosphericMaterials.has(material)){atmosphericMaterials.add(material);world!.windDisposers.push(installWorldAerialPerspective(material,.55));}
     }});
     world.groundMaterialState.aerialPerspectiveMaterials=atmosphericMaterials.size;
+    if (creationSignal.aborted) throw creationSignal.reason ?? new Error('World loading cancelled.');
     resources.release(false);
+    signal?.removeEventListener('abort', inheritAbort);
     return world;
     } catch (error) {
+      if (!creationSignal.aborted) { creationAbort.abort(error); onLoadFailure?.(error); }
+      signal?.removeEventListener('abort', inheritAbort);
       if (world) {
         resources.collect(world.root);
         world.auxiliaryTextures.forEach(texture => resources.add(texture));
@@ -194,7 +232,7 @@ export class WorldStage {
   /** Drop grass clumps that no runtime camera can see. */
   keepVisibleGrass(isVisible:(center:Vector3,radius:number)=>boolean):void{this.undergrowth.keepVisibleGrass(isVisible);}
   createFirePass(camera:Camera){return this.hearth.createFirePass(camera);}
-  configureFireShadowCasters(castRoots:readonly Group[],geometryHints:readonly FireShadowGeometryHint[]=[]):void{this.hearth.configureFireShadowCasters(castRoots,geometryHints);}
+  async configureFireShadowCasters(castRoots:readonly Group[],geometryHints:readonly FireShadowGeometryHint[]=[]):Promise<void>{await this.hearth.configureFireShadowCasters(castRoots,geometryHints);}
   keyShadowCasters(){return this.hearth.keyShadowCasters();}
   fireShadowUpdateDue(force = false): boolean { return this.hearth.fireShadowUpdateDue(force); }
   renderFireShadows(renderer:unknown,camera:Camera,force=false):void{this.hearth.renderFireShadows(renderer,camera,force);}

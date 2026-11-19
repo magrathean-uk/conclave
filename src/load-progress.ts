@@ -1,6 +1,71 @@
 export interface LoadTask { url: string; label: string; received: number; total: number | null; phase: 'download' | 'decode' | 'complete' | 'error' }
+export type StartupLoadLane = 'cast' | 'world';
+export type StartupLoadScheduler = <T>(lane: StartupLoadLane, task: () => Promise<T>, signal?: AbortSignal) => Promise<T>;
+export type StartupLoadCoordinator = StartupLoadScheduler & { finishCastPhase: () => void };
 const tasks = new Map<string, LoadTask>();
 let listener: (() => void) | null = null;
+
+/** Keep model parsing and texture preparation bounded while cast and woodland
+ * requests overlap. Cast jobs get the next free slot so bystanders are ready
+ * promptly. Once cast loading ends, woodland returns to its original fanout.
+ */
+export function createStartupLoadScheduler(): StartupLoadCoordinator {
+  const limits: Record<StartupLoadLane, number> = { cast: 2, world: 3 };
+  const active: Record<StartupLoadLane, number> = { cast: 0, world: 0 };
+  const waiting: Array<{
+    lane: StartupLoadLane;
+    task: () => Promise<unknown>;
+    signal?: AbortSignal;
+    resolve: (value: unknown) => void;
+    reject: (reason: unknown) => void;
+    onAbort?: () => void;
+  }> = [];
+  let activeTotal = 0;
+  let castPhase = true;
+
+  const pump = (): void => {
+    while (activeTotal < (castPhase ? 5 : Number.POSITIVE_INFINITY)) {
+      const available = (lane: StartupLoadLane): number => waiting.findIndex(job =>
+        job.lane === lane && active[lane] < (lane === 'world' && !castPhase ? Number.POSITIVE_INFINITY : limits[lane]) && !job.signal?.aborted);
+      const castIndex = available('cast');
+      const index = castIndex >= 0 ? castIndex : available('world');
+      if (index < 0) return;
+
+      const job = waiting.splice(index, 1)[0];
+      job.signal?.removeEventListener('abort', job.onAbort!);
+      active[job.lane]++;
+      activeTotal++;
+      void Promise.resolve().then(job.task).then(job.resolve, job.reject).finally(() => {
+        active[job.lane]--;
+        activeTotal--;
+        pump();
+      });
+    }
+  };
+
+  const schedule = (<T>(lane: StartupLoadLane, task: () => Promise<T>, signal?: AbortSignal) => new Promise<T>((resolve, reject) => {
+    if (signal?.aborted) { reject(signal.reason ?? new Error('Startup loading cancelled.')); return; }
+    const job = {
+      lane, task: task as () => Promise<unknown>, signal,
+      resolve: resolve as (value: unknown) => void,
+      reject,
+      onAbort: undefined as (() => void) | undefined,
+    };
+    job.onAbort = () => {
+      const index = waiting.indexOf(job);
+      if (index < 0) return;
+      waiting.splice(index, 1);
+      reject(signal?.reason ?? new Error('Startup loading cancelled.'));
+      pump();
+    };
+    signal?.addEventListener('abort', job.onAbort, { once: true });
+    if (signal?.aborted) job.onAbort();
+    else { waiting.push(job); pump(); }
+  })) as StartupLoadCoordinator;
+  schedule.finishCastPhase = (): void => { castPhase = false; pump(); };
+  return schedule;
+}
+
 export function observeLoads(callback: (() => void) | null): void { listener = callback; }
 export function loadSnapshot(): LoadTask[] { return [...tasks.values()].map(task => ({ ...task })); }
 export function updateLoad(key: string, update: Partial<LoadTask>): void {

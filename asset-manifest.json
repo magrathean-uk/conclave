@@ -3,29 +3,27 @@
   "base": "assets/",
   "files": {
     "cast/dario/dario-runtime-qhd.glb": {
-      "originalBytes": 114776960,
-      "packedBytes": 67001535,
+      "originalBytes": 55564864,
+      "packedBytes": 49486130,
       "mime": "model/gltf-binary",
       "chunks": [
         "cast/dario/dario-runtime-qhd.glb.part-0000.bin",
         "cast/dario/dario-runtime-qhd.glb.part-0001.bin",
-        "cast/dario/dario-runtime-qhd.glb.part-0002.bin",
-        "cast/dario/dario-runtime-qhd.glb.part-0003.bin"
+        "cast/dario/dario-runtime-qhd.glb.part-0002.bin"
       ]
     },
     "cast/elon/elon-runtime-v17-director.glb": {
-      "originalBytes": 75341636,
-      "packedBytes": 43961434,
+      "originalBytes": 66001404,
+      "packedBytes": 37828583,
       "mime": "model/gltf-binary",
       "chunks": [
         "cast/elon/elon-runtime-v17-director.glb.part-0000.bin",
-        "cast/elon/elon-runtime-v17-director.glb.part-0001.bin",
-        "cast/elon/elon-runtime-v17-director.glb.part-0002.bin"
+        "cast/elon/elon-runtime-v17-director.glb.part-0001.bin"
       ]
     },
     "cast/jensen/jensen-runtime-v17-director.glb": {
-      "originalBytes": 39498600,
-      "packedBytes": 29395966,
+      "originalBytes": 29136844,
+      "packedBytes": 22068037,
       "mime": "model/gltf-binary",
       "chunks": [
         "cast/jensen/jensen-runtime-v17-director.glb.part-0000.bin",
@@ -33,26 +31,22 @@
       ]
     },
     "cast/mark/mark-runtime-v17-director.glb": {
-      "originalBytes": 80227788,
-      "packedBytes": 51592597,
+      "originalBytes": 67410436,
+      "packedBytes": 41856160,
       "mime": "model/gltf-binary",
       "chunks": [
         "cast/mark/mark-runtime-v17-director.glb.part-0000.bin",
-        "cast/mark/mark-runtime-v17-director.glb.part-0001.bin",
-        "cast/mark/mark-runtime-v17-director.glb.part-0002.bin"
+        "cast/mark/mark-runtime-v17-director.glb.part-0001.bin"
       ]
     },
     "cast/sam/sam-runtime-v17-director.glb": {
-      "originalBytes": 142614000,
-      "packedBytes": 119646793,
+      "originalBytes": 65553176,
+      "packedBytes": 56678974,
       "mime": "model/gltf-binary",
       "chunks": [
         "cast/sam/sam-runtime-v17-director.glb.part-0000.bin",
         "cast/sam/sam-runtime-v17-director.glb.part-0001.bin",
-        "cast/sam/sam-runtime-v17-director.glb.part-0002.bin",
-        "cast/sam/sam-runtime-v17-director.glb.part-0003.bin",
-        "cast/sam/sam-runtime-v17-director.glb.part-0004.bin",
-        "cast/sam/sam-runtime-v17-director.glb.part-0005.bin"
+        "cast/sam/sam-runtime-v17-director.glb.part-0002.bin"
       ]
     },
     "world/optimized/conifer-balanced-v1.glb": {
@@ -171,8 +165,8 @@
       "sha256": "b89e4ec08009f9ce98604661c968de7d5edfbe0df8f8c537d75fcce5e541fa6c"
     },
     "cast/dario/dario-runtime-qhd.glb": {
-      "bytes": 114776960,
-      "sha256": "c7c7b2a1c1fc2b1cbd95be6184645a11fb0c11d48ea567f4644b71b7e905578d"
+      "bytes": 55564864,
+      "sha256": "ab0e502d3c78efa97a660fc1ebcd1fac55cda631bfe5dd7616be4c361ca8a769"
     },
     "cast/elon/elon-body-balanced-v1.glb": {
       "bytes": 5635864,
@@ -183,8 +177,8 @@
       "sha256": "580072176924cd6e46d4c8f54234edd4a931d4550d8d8696b7407e588de009ae"
     },
     "cast/elon/elon-runtime-v17-director.glb": {
-      "bytes": 75341636,
-      "sha256": "aa36417de4d30c32168669018adeda7a5ab9cd155bc5381b99af4675e21664fb"
+      "bytes": 66001404,
+      "sha256": "d5ee6c39fe58512f0fa5135e50576fa17bcff8845d15a6adbe9bbcd6d6200b4a"
     },
     "cast/jensen/jensen-body-balanced-v1.glb": {
       "bytes": 5504856,
@@ -195,8 +189,8 @@
       "sha256": "529c13ef29b9651510f347d55023ee80c4a122a60aa2ec26fa2a28f4aba2f4e3"
     },
     "cast/jensen/jensen-runtime-v17-director.glb": {
-      "bytes": 39498600,
-      "sha256": "d440440b0753f1478f9f8bb306f08469b1a37f6affd9519b9c7b57fad3f7a695"
+      "bytes": 29136844,
+      "sha256": "cfc76fafc496022008cae8fe3b8cf1ff66ac66efaa2d0d8bbba3bb6f72c5a44f"
     },
     "cast/mark/mark-body-balanced-v1.glb": {
       "bytes": 5578644,
@@ -207,8 +201,8 @@
       "sha256": "c322ea172080ef777b304431c75dce72bfa4a25ff69bd0fc486fc9b905ea7296"
     },
     "cast/mark/mark-runtime-v17-director.glb": {
-      "bytes": 80227788,
-      "sha256": "e8f4fb78ea7808fc0b142405c4daca809e8c2742994d000f3b474c77ee6f2dee"
+      "bytes": 67410436,
+      "sha256": "755dd00f6a6f5599ccc7c3383f3c1821e9b5585d8f8055f026fbe66e78cce465"
     },
     "cast/sam/sam-body-balanced-v1.glb": {
       "bytes": 8542816,
@@ -219,8 +213,8 @@
       "sha256": "ec7665e94097f783bb643276300dd2d802b740864b8966932a9347f6eb88205c"
     },
     "cast/sam/sam-runtime-v17-director.glb": {
-      "bytes": 142614000,
-      "sha256": "53748a3ca668911532fb2d55868c048589748d0a7f5a08701eb2f9901093e5f0",
+      "bytes": 65553176,
+      "sha256": "89dea4a6f0d762cfe135464ee1e595e5adcf30e50d521b09a8075d0c0aaa151d",
       "upstreamSha256": "fff363d14eeb8124f9865b130a9eccc53c50e17f35fab983455d5cf4ea469965",
       "removedMetadata": [
         "nodes[24].extras.source_glb",
@@ -276,24 +270,24 @@
       "sha256": "63e783cac601a5bc68f30b79c82bdb567db5e0c9caab8cb16c1b4b9d5d5dcf8f"
     },
     "world/compressed/v8/ground-earth-diff.ktx2": {
-      "bytes": 17319082,
-      "sha256": "0c16d441a388f2275b665852bce9410a77601d8c3cc90ffafa402c57b919791a"
+      "bytes": 3151958,
+      "sha256": "45f7322758aaff95cde853b42d21f7c2b8de4bf5d783d3e5a69c0680a4e488cf"
     },
     "world/compressed/v8/ground-earth-nor_gl.ktx2": {
       "bytes": 19869817,
       "sha256": "41692faf0da89deca2cfe684bec8ffc36b6c2c2d17303117414d2e752c93b21c"
     },
     "world/compressed/v8/ground-earth-rough.ktx2": {
-      "bytes": 10935792,
-      "sha256": "9040f01772debd731df523a764e0ab5aaad39446ae21ec0dc2eb941cdf612985"
+      "bytes": 863284,
+      "sha256": "3a32109a5389626282e0376b68c72f095a5b0cd7d21ff36bcb7f99e95f9729d7"
     },
     "world/compressed/v8/ground-needles-diff.ktx2": {
       "bytes": 20424168,
       "sha256": "c7c3eed6026083b1ce1b504bbaf14a05f8508692a1873086713964510feaf65a"
     },
     "world/compressed/v9/grass-dry-4k.ktx2": {
-      "bytes": 2265077,
-      "sha256": "a8410eee1699ac6cdf95d2c9ae155aea033a50b24e7c01cd6306383906aabee6"
+      "bytes": 447057,
+      "sha256": "6285302bfeca32b0a2e21e4d68a2314be8e4bc2afa9265a4cb673c45cdcc5377"
     },
     "world/generated-woodland/clearing-albedo-imagegen-v2.png": {
       "bytes": 3896847,
@@ -458,6 +452,10 @@
     "world/compressed/v8/ground-char-nor_gl.ktx2": {
       "bytes": 19394511,
       "sha256": "3702c9156fc04da86402c036379da8417e95717fcd8c3ac0a61f7af0bddb5e84"
+    },
+    "world/optimized/cast-shadow-lods-v1.bin": {
+      "bytes": 351958,
+      "sha256": "893f3972a6df2f7ab0504c04c9f5be3c8524068e244de36b97f9c38ab60f8268"
     }
   }
 }

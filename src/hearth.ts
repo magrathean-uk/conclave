@@ -2,7 +2,9 @@
 import { Camera, Group, Material, Mesh, MeshStandardMaterial, Object3D, PointLight, Scene, WebGLRenderTarget, MeshBasicMaterial, Color, Vector4, PlaneGeometry, Texture, TextureLoader, Vector3 } from 'three';
 import { loadGLB } from './load-glb';
 import { compactIndexGeometry, loadIndexLods, makeIndexLod } from './index-lod';
+import type { StartupLoadScheduler } from './load-progress';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { CAST_SHADOW_SIDECAR_PATH, loadShadowSidecar, matchShadowSidecar, type ShadowSidecar } from './shadow-sidecar';
 import { CampfireVolume } from './fire-volume';
 import { FireRaymarchPass, deriveFuelSources, type FuelSource } from './fire-raymarch';
 import type { HearthEffectsSample } from './deadline-effects';
@@ -103,6 +105,8 @@ export class Hearth {
   private readonly shadowGeometries = new Set<Mesh['geometry']>();
   private shadowLodBytes = 0;
   private shadowSourceTriangles = 0;
+  private shadowSidecarHits = 0;
+  private shadowSidecarFallbacks = 0;
   private disposed = false;
   private readonly savedViewport = new Vector4();
   private readonly savedScissor = new Vector4();
@@ -114,7 +118,7 @@ export class Hearth {
     await MeshoptSimplifier.ready;
   }
 
-  constructor(model: Group, scannedRing: Group, logBed: Group, hearthMaps: V11HearthMaps, coalKit: Group) {
+  constructor(model: Group, scannedRing: Group, logBed: Group, hearthMaps: V11HearthMaps, coalKit: Group, private readonly shadowSidecar: Promise<ShadowSidecar|null> = Promise.resolve(null)) {
     this.fire=new CampfireVolume({radius:.58,height:1.10,tongueCount:6,renderFlames:false,smokeCount:64,emberCount:76,intensity:.94,pixelRatio:1,seed:9272026});
     this.root.name = 'Retained hearth with charred wood, ember bed, layered flames and smoke';
     model.traverse((object: Object3D) => {
@@ -234,11 +238,12 @@ export class Hearth {
       maxSubmittedTriangles: this.shadowTriangles*6, castTriangleBudget: CAST_SHADOW_TRIANGLES_PER_ACTOR*5,
       hearthTriangleBudget: HEARTH_SHADOW_TRIANGLES, lodBytes: this.shadowLodBytes, geometryMode: 'cached-skinned-compact-index-lod', range: this.fireLight.distance,
       position: this.fireLight.position.toArray(), originalGeometryOnly: true,
+      sidecarHits:this.shadowSidecarHits, sidecarFallbacks:this.shadowSidecarFallbacks,
     } } : null;
   }
 
   /** Cached distance-only LODs share original bones/materials, never visible geometry. */
-  configureFireShadowCasters(castRoots: readonly Group[], geometryHints: readonly FireShadowGeometryHint[] = []): void {
+  async configureFireShadowCasters(castRoots: readonly Group[], geometryHints: readonly FireShadowGeometryHint[] = []): Promise<void> {
     if (castRoots.length !== 5 || new Set(castRoots).size !== 5 || castRoots.some(root => !root?.isObject3D)) {
       throw new Error('Fire shadows require the five distinct retained cast roots.');
     }
@@ -252,9 +257,27 @@ export class Hearth {
       });
       return meshes;
     };
+    // The sidecar covers the cast only. Fuel and changed/unknown inputs retain
+    // the exact original simplifier path; no scene geometry is modified.
+    const sidecar = await this.shadowSidecar;
+    if (this.disposed) return;
+    const matches = await matchShadowSidecar(sidecar, castRoots.flatMap(root => collect([root])), hints, () => this.disposed);
+    if (this.disposed) return;
     const add = (source: Mesh, target: number): void => {
       const original = hints.get(source) ?? source.geometry;
-      const geometry = createShadowLod(source,original,target);
+      const match = matches.get(source);
+      const precomputed = match && match.geometry === original ? match.records.find(record => record.target === target) : undefined;
+      let geometry: Mesh['geometry'];
+      if (precomputed) {
+        geometry = compactIndexGeometry(original,precomputed.indices,`${source.name} fire shadow`);
+        if (Array.isArray(source.material)) for (const group of precomputed.groups) geometry.addGroup(group.start,group.count,group.materialIndex);
+        geometry.userData.fireShadowSourceTriangles = (original.index?.count ?? original.attributes.position.count)/3;
+        geometry.userData.fireShadowRelativeError = precomputed.relativeError;
+        this.shadowSidecarHits++;
+      } else {
+        geometry = createShadowLod(source,original,target);
+        this.shadowSidecarFallbacks++;
+      }
       this.shadowGeometries.add(geometry);
       const proxy = source.clone(false) as Mesh;
       proxy.name = `${source.name} cached fire shadow`;
@@ -290,7 +313,7 @@ export class Hearth {
       if (this.shadowTriangles > CAST_SHADOW_TRIANGLES_PER_ACTOR*5+HEARTH_SHADOW_TRIANGLES+128) throw new Error('Fire shadow LOD exceeded its global triangle bound.');
     } catch (error) {
       this.shadowGeometries.forEach(geometry=>geometry.dispose()); this.shadowGeometries.clear();
-      this.shadowPairs.length=0; this.castShadowPairCount=0; this.shadowCasterGroup.clear(); this.shadowTriangles=0; this.shadowLodBytes=0; this.shadowSourceTriangles=0;
+      this.shadowPairs.length=0; this.castShadowPairCount=0; this.shadowCasterGroup.clear(); this.shadowTriangles=0; this.shadowSidecarHits=0; this.shadowSidecarFallbacks=0; this.shadowLodBytes=0; this.shadowSourceTriangles=0;
       throw error;
     }
     this.shadowCasterCount=this.shadowPairs.length;
@@ -406,15 +429,17 @@ export class Hearth {
   }
 }
 
-export async function createHearth(assetUrl: AssetUrl, compressedTextures: WorldTextureLoader | null = null, signal?: AbortSignal): Promise<Hearth> {
+export async function createHearth(assetUrl: AssetUrl, compressedTextures: WorldTextureLoader | null = null, signal?: AbortSignal, scheduler?: StartupLoadScheduler): Promise<Hearth> {
+  const shadowSidecar = loadShadowSidecar(assetUrl(CAST_SHADOW_SIDECAR_PATH), signal);
   const loader = new TextureLoader();
+  const schedule = <T>(task: () => Promise<T>): Promise<T> => scheduler ? scheduler('world', task, signal) : task();
   const [model, scannedRing, logBed, hearthMaps, coalKit, logLods] = await Promise.all([
-    loadGLB(assetUrl('world/scene-hearth.glb'), signal),
-    loadGLB(assetUrl('world/v7/scanned-hearth.glb'), signal),
-    loadGLB(assetUrl('world/v8/hearth-log-bed.glb'), signal),
-    loadV11HearthMaps(assetUrl, compressedTextures ?? loader),
-    loadGLB(assetUrl('world/v11/hearth/15-ember-kit/ember-coal-kit.glb'), signal),
-    loadIndexLods(assetUrl(BALANCED_RENDERING ? 'world/optimized/hearth-log-bed-balanced-v1.bin' : 'world/lod/hearth-log-bed-lod-v1.bin'), { signal }),
+    schedule(() => loadGLB(assetUrl('world/scene-hearth.glb'), signal)),
+    schedule(() => loadGLB(assetUrl('world/v7/scanned-hearth.glb'), signal)),
+    schedule(() => loadGLB(assetUrl('world/v8/hearth-log-bed.glb'), signal)),
+    schedule(() => loadV11HearthMaps(assetUrl, compressedTextures ?? loader)),
+    schedule(() => loadGLB(assetUrl('world/v11/hearth/15-ember-kit/ember-coal-kit.glb'), signal)),
+    schedule(() => loadIndexLods(assetUrl(BALANCED_RENDERING ? 'world/optimized/hearth-log-bed-balanced-v1.bin' : 'world/lod/hearth-log-bed-lod-v1.bin'), { signal })),
   ]);
   // Reduced triangle lists for the sixteen scanned logs, in source node order.
   const logs: Mesh[] = [];
@@ -423,5 +448,5 @@ export async function createHearth(assetUrl: AssetUrl, compressedTextures: World
   if (logs.length !== logLods.length) throw new Error(`Hearth log levels of detail cover ${logLods.length} of ${logs.length} logs.`);
   logs.forEach((log, index) => { log.geometry = makeIndexLod(log.geometry, logLods[index], log.name); });
   await Hearth.prepareShadowGeometry();
-  return new Hearth(model.scene, scannedRing.scene, logBed.scene, hearthMaps, coalKit.scene);
+  return new Hearth(model.scene, scannedRing.scene, logBed.scene, hearthMaps, coalKit.scene, shadowSidecar);
 }

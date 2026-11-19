@@ -26,7 +26,7 @@ import {
   // @ts-expect-error The installed Three.js package exposes runtime modules without declarations.
 } from 'three';
 import { loadGLB } from './load-glb';
-import { loadSceneData, loadSnapshot, mapConcurrent, observeLoads, preparationPercent } from './load-progress';
+import { createStartupLoadScheduler, loadSceneData, loadSnapshot, mapConcurrent, observeLoads, preparationPercent } from './load-progress';
 import { prepareWebImages, releaseWebImages, webAssetUrl } from './web-assets';
 import { loadIndexLods, makeIndexLod } from './index-lod';
 // @ts-expect-error The installed Three.js addons are JavaScript runtime modules.
@@ -177,7 +177,7 @@ async function start(): Promise<void> {
   const loadingDetail = element('loading-detail');
   if (window.__CONCLAVE_ASSETS__) element('loading-hint').textContent = 'Preparing the embedded scene. Keep this tab open.';
   element<HTMLButtonElement>('retry-loading').addEventListener('click', () => window.location.reload());
-  let loadingStage = 'Downloading cast models';
+  let loadingStage = 'Downloading cast and woodland assets';
   let preparationStage: 'cast' | 'woodland' | 'renderer' = 'cast';
   const modelJobs = [...CAST.map(actor => actor.file), ...(BALANCED ? CAST.map(actor => actor.balancedFile) : [])];
   let plannedCastUrls: string[] = [];
@@ -480,20 +480,63 @@ async function start(): Promise<void> {
   }, { once: true });
 
   try {
+    // The renderer and KTX2 worker need only the canvas and device caps. Set
+    // them up before downloads so woodland requests can overlap cast decode.
+    scene = new Scene();
+    scene.background = new Color('#182526');
+    scene.fog = new FogExp2('#182526', 0.026);
+    renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+    startupDisposers.push(() => renderer?.dispose());
+    renderer.outputColorSpace = SRGBColorSpace;
+    renderer.toneMapping = ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.00;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = true;
+    renderer.info.autoReset = false;
+    renderer.debug.onShaderError = (gl: WebGLRenderingContext, program: WebGLProgram, vertexShader: WebGLShader, fragmentShader: WebGLShader) => {
+      reportError(`Shader compile error. Vertex: ${gl.getShaderInfoLog(vertexShader) || 'unknown'} Fragment: ${gl.getShaderInfoLog(fragmentShader) || 'unknown'} Program: ${gl.getProgramInfoLog(program) || 'unknown'}`);
+    };
+    canvas.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      contextLost = true;
+      stopFrame();
+      if (!ready) startupAbort.abort(new Error('WebGL context was lost during scene loading.'));
+      reportError('WebGL context was lost. Restore the page to continue.');
+    });
+    canvas.addEventListener('webglcontextrestored', () => window.location.reload());
+    if (BALANCED) {
+      compressedTextures = createCompressedTextureLoader(renderer, assetUrl, undefined, { signal: startupAbort.signal });
+      startupDisposers.push(() => compressedTextures?.dispose());
+    }
+    await prepareWebImages(startupAbort.signal);
+
+    const startupLoads = createStartupLoadScheduler();
     plannedCastUrls = modelJobs.map(assetUrl);
     const modelsPromise = mapConcurrent(modelJobs, 2, async file => {
       try {
-        const model = await loadGLB(assetUrl(file), startupAbort.signal);
+        const model = await startupLoads('cast', () => loadGLB(assetUrl(file), startupAbort.signal), startupAbort.signal);
         if (disposed || startupAbort.signal.aborted) { disposeObject(model.scene); throw startupAbort.signal.reason; }
         pendingModels.add(model.scene);
         return model;
       } catch (error) { startupAbort.abort(error); throw error; }
+    }).then(models => { startupLoads.finishCastPhase(); return models; });
+    startupDisposers.push(() => world?.dispose());
+    const worldPromise = WorldStage.create(assetUrl, new Vector3(0, 0, 0), compressedTextures, startupAbort.signal, startupLoads, error => startupAbort.abort(error)).then(loadedWorld => {
+      if (disposed || startupAbort.signal.aborted) {
+        loadedWorld.dispose();
+        throw startupAbort.signal.reason ?? new Error('Scene loading cancelled.');
+      }
+      world = loadedWorld;
+      return loadedWorld;
     });
-    const [contract, loadedModels, headLodIndices] = await Promise.all([
+    const [contract, loadedModels, headLodIndices, loadedWorld] = await Promise.all([
       loadSceneData(assetUrl('scene.json'), { signal: startupAbort.signal }).then(validateContract),
       modelsPromise,
       Promise.all(CAST.map(actor => { const lod = HEAD_LODS[actor.id]; return lod ? loadIndexLods(assetUrl(lod.file), { signal: startupAbort.signal }).then(([only]) => only) : null; })),
+      worldPromise,
     ]);
+    world = loadedWorld;
     const castModels = loadedModels.slice(0, CAST.length);
     const bodyModels = BALANCED ? loadedModels.slice(CAST.length) : [];
     if (disposed) return;
@@ -511,33 +554,11 @@ async function start(): Promise<void> {
     loadingStage = 'Preparing the woodland';
     preparationStage = 'woodland';
     lastProgressPaint = 0; paintProgress();
-    scene = new Scene();
-    scene.background = new Color('#182526');
-    scene.fog = new FogExp2('#182526', 0.026);
-    renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
-    startupDisposers.push(() => renderer?.dispose());
-    renderer.outputColorSpace = SRGBColorSpace;
-    renderer.toneMapping = ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.00;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = PCFSoftShadowMap;
-    renderer.shadowMap.autoUpdate = true;
-    renderer.info.autoReset = false;
-    renderer.debug.onShaderError = (gl: WebGLRenderingContext, program: WebGLProgram, vertexShader: WebGLShader, fragmentShader: WebGLShader) => {
-      reportError(`Shader compile error. Vertex: ${gl.getShaderInfoLog(vertexShader) || 'unknown'} Fragment: ${gl.getShaderInfoLog(fragmentShader) || 'unknown'} Program: ${gl.getProgramInfoLog(program) || 'unknown'}`);
-    };
-    if (BALANCED) {
-      compressedTextures = createCompressedTextureLoader(renderer, assetUrl, undefined, { signal: startupAbort.signal });
-      startupDisposers.push(() => compressedTextures?.dispose());
-    }
-    await prepareWebImages(startupAbort.signal);
-    world = await WorldStage.create(assetUrl, new Vector3(0, 0, 0), compressedTextures, startupAbort.signal);
     releaseWebImages();
     if (disposed) { world.dispose(); return; }
     preparationStage = 'renderer';
     loadingStage = 'Preparing the renderer';
     lastProgressPaint = 0; paintProgress();
-    startupDisposers.push(() => world?.dispose());
     scene.add(world.root);
 
     scene.add(new HemisphereLight('#8fa5aa', '#32271e', 0.42));
@@ -739,7 +760,8 @@ async function start(): Promise<void> {
       animationCount += model.animations.length;
     });
 
-    world.configureFireShadowCasters(actors.map(actor=>actor.root),headShadowHints);
+    await world.configureFireShadowCasters(actors.map(actor=>actor.root),headShadowHints);
+    if (disposed) return;
     if (QHD) {
       keyShadowLods = installKeyShadowLods(renderer, scene, key, world.keyShadowCasters());
       startupDisposers.push(keyShadowLods.dispose);
@@ -844,13 +866,6 @@ async function start(): Promise<void> {
       if (event.matches) api.pause(true);
       else render();
     });
-    canvas.addEventListener('webglcontextlost', (event) => {
-      event.preventDefault();
-      contextLost = true;
-      stopFrame();
-      reportError('WebGL context was lost. Restore the page to continue.');
-    });
-    canvas.addEventListener('webglcontextrestored', () => window.location.reload());
     window.addEventListener('pagehide', () => {
       disposed = true;
       stopFrame();
