@@ -26,7 +26,7 @@ export async function loadV11HearthMaps(assetUrl: AssetUrl, loader: TextureLoade
     barkRoughness: 'world/v11/hearth/12-charred-bark/roughness.png',
     crackEmission: 'world/v11/hearth/13-crack-emission/crack-emission-mask.png',
     ashColor: 'world/v8/ground-char-diff.jpg',
-    ashNormal: 'world/v8/ground-char-nor_gl.png',
+    ashNormal: 'world/v8/ground-char-nor_gl.webp',
     ashRoughness: 'world/v8/ground-char-rough.jpg',
   };
   const entries = Object.entries(paths) as Array<[keyof Omit<V11HearthMaps, 'all'>, string]>;

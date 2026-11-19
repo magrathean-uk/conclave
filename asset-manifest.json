@@ -311,14 +311,6 @@
       "bytes": 3672483,
       "sha256": "90bbaa17c1fe0254d2b0b6e5148264fa834953a72724d566f14af029eebe3ca3"
     },
-    "world/material-realism/boulder-normal-2k.png": {
-      "bytes": 20599769,
-      "sha256": "6389b0333537468c7fd37d60de2c5c6facd5335294689a8f259730cd51d94114"
-    },
-    "world/material-realism/boulder-roughness-2k.png": {
-      "bytes": 7278504,
-      "sha256": "a879e184b2cc911d590b4025c08f0979589884c2955db3eab872ae4968330701"
-    },
     "world/oct03-surfaces/chapel-rubble-albedo-v2.png": {
       "bytes": 3722975,
       "sha256": "6df46f57b166586633f0a4e6ef777a8d8810b7252880d02d39541a6f4edc66b8"
@@ -403,10 +395,6 @@
       "bytes": 14267581,
       "sha256": "d5cde28f8a7ad34ab3dcea8dc0f4ed836c16688e96c40695c760dfb052b46e89"
     },
-    "world/v8/ground-char-nor_gl.png": {
-      "bytes": 32571813,
-      "sha256": "67514f2a419b14b07d7a2e6d40473c91218c6635f519001375b072c16ff6e201"
-    },
     "world/v8/ground-char-rough.jpg": {
       "bytes": 4760491,
       "sha256": "31477b6bb0fd6199cc27c8856fe0a89ea37b4b3500495cdf2d40d2e1e7695adc"
@@ -454,6 +442,18 @@
     "world/woodland-props.glb": {
       "bytes": 3257956,
       "sha256": "eb836df09abc757231bb3215a4f81841f1d37235db3f6a214c76ee7ad67a6fe5"
+    },
+    "world/material-realism/boulder-normal-2k.webp": {
+      "bytes": 8716752,
+      "sha256": "c8563852e0bd7a64acb1ddce21445a7197c2ba0db28be53a1181944580bd3ed5"
+    },
+    "world/material-realism/boulder-roughness-2k.webp": {
+      "bytes": 1656664,
+      "sha256": "f357106158b94d83cef85b39bbe76a5a0704911d35a24055f88d51f589012a7e"
+    },
+    "world/v8/ground-char-nor_gl.webp": {
+      "bytes": 29340656,
+      "sha256": "0104660e5397d03c6fc1211119656b1ae5aa5d5d4b3027cd76ebe7f750b9af5b"
     }
   }
 }
