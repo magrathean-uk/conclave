@@ -91,7 +91,8 @@ const [template, cssSource, baseSource, license, licensing, notice, worldAssets]
 if (template.split('<!--STYLE-->').length !== 2 || template.split('<!--SCRIPT-->').length !== 2) throw new Error('Invalid HTML template.');
 const js = (await build({
   entryPoints: [join(root, 'src/main.ts')], bundle: true, format: 'iife', platform: 'browser', target: ['es2020'],
-  minify: true, keepNames: true, legalComments: 'eof', charset: 'ascii', write: false,
+  // Three serialises its Basis worker with Function.toString(). The worker must be self-contained.
+  minify: true, legalComments: 'eof', charset: 'ascii', write: false,
 })).outputFiles[0].text;
 const css = (await transform(cssSource, { loader: 'css', minify: true, legalComments: 'eof' })).code;
 const jsBytes = Buffer.from(js);
