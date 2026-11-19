@@ -99,6 +99,7 @@ export class Hearth {
   private shadowTriangles = 0;
   private shadowConfigured = false;
   private readonly shadowPairs: Array<{ source: Mesh; proxy: Mesh }> = [];
+  private castShadowPairCount = 0;
   private readonly shadowGeometries = new Set<Mesh['geometry']>();
   private shadowLodBytes = 0;
   private shadowSourceTriangles = 0;
@@ -284,16 +285,23 @@ export class Hearth {
         allocate(heads,Math.min(CAST_SHADOW_TRIANGLES_PER_ACTOR*.20,heads.reduce((sum,mesh)=>sum+triangleCount(hints.get(mesh)??mesh.geometry),0)));
         allocate(bodies,CAST_SHADOW_TRIANGLES_PER_ACTOR-(this.shadowTriangles-before));
       }
+      this.castShadowPairCount = this.shadowPairs.length;
       allocate(collect(this.shadowFuelRoots),HEARTH_SHADOW_TRIANGLES);
       if (this.shadowTriangles > CAST_SHADOW_TRIANGLES_PER_ACTOR*5+HEARTH_SHADOW_TRIANGLES+128) throw new Error('Fire shadow LOD exceeded its global triangle bound.');
     } catch (error) {
       this.shadowGeometries.forEach(geometry=>geometry.dispose()); this.shadowGeometries.clear();
-      this.shadowPairs.length=0; this.shadowCasterGroup.clear(); this.shadowTriangles=0; this.shadowLodBytes=0; this.shadowSourceTriangles=0;
+      this.shadowPairs.length=0; this.castShadowPairCount=0; this.shadowCasterGroup.clear(); this.shadowTriangles=0; this.shadowLodBytes=0; this.shadowSourceTriangles=0;
       throw error;
     }
     this.shadowCasterCount=this.shadowPairs.length;
     this.shadowConfigured=true; this.fireLight.castShadow=true;
     this.fireLight.shadow.needsUpdate=true; this.shadowBucket=-1;
+  }
+
+  /** Borrow only cast LODs; Hearth retains sole geometry ownership. */
+  keyShadowCasters(): Array<{source: Mesh; geometry: Mesh['geometry']}> {
+    if (!this.shadowConfigured || this.disposed) return [];
+    return this.shadowPairs.slice(0, this.castShadowPairCount).map(({source,proxy}) => ({source, geometry:proxy.geometry}));
   }
 
   /** Whether the next enabled render can refresh the current 8 Hz fire map. */

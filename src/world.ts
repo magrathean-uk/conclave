@@ -195,6 +195,7 @@ export class WorldStage {
   keepVisibleGrass(isVisible:(center:Vector3,radius:number)=>boolean):void{this.undergrowth.keepVisibleGrass(isVisible);}
   createFirePass(camera:Camera){return this.hearth.createFirePass(camera);}
   configureFireShadowCasters(castRoots:readonly Group[],geometryHints:readonly FireShadowGeometryHint[]=[]):void{this.hearth.configureFireShadowCasters(castRoots,geometryHints);}
+  keyShadowCasters(){return this.hearth.keyShadowCasters();}
   fireShadowUpdateDue(force = false): boolean { return this.hearth.fireShadowUpdateDue(force); }
   renderFireShadows(renderer:unknown,camera:Camera,force=false):void{this.hearth.renderFireShadows(renderer,camera,force);}
   fireState(): Record<string, unknown> | null { return this.hearth.fireState(); }

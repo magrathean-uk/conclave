@@ -208,16 +208,16 @@ vec2 gas(vec3 point){
 }
 
 #ifdef FIRE_CACHED_FIELD
-// 96 slices of a 96x96 field in a 12x8 atlas. A duplicated one-pixel
+// 72 slices of a 72x72 field in a 9x8 atlas. A duplicated one-pixel
 // gutter surrounds every slice, so linear XY filtering cannot cross tiles.
 vec2 atlasUv(float slice,vec2 cell){
-  float column=mod(slice,12.);
-  float row=floor(slice/12.);
-  return (vec2(column,row)*98.+vec2(1.)+cell+.5)/vec2(1176.,784.);
+  float column=mod(slice,9.);
+  float row=floor(slice/9.);
+  return (vec2(column,row)*74.+vec2(1.)+cell+.5)/vec2(666.,592.);
 }
 vec2 cachedGas(vec3 point){
-  vec3 cell=clamp((point-uBoundsMin)/(uBoundsMax-uBoundsMin),vec3(0.),vec3(1.))*95.;
-  float slice0=floor(cell.z),slice1=min(slice0+1.,95.);
+  vec3 cell=clamp((point-uBoundsMin)/(uBoundsMax-uBoundsMin),vec3(0.),vec3(1.))*71.;
+  float slice0=floor(cell.z),slice1=min(slice0+1.,71.);
   vec2 a=texture(tFieldAtlas,atlasUv(slice0,cell.xy)).rg;
   vec2 b=texture(tFieldAtlas,atlasUv(slice1,cell.xy)).rg;
   vec2 field=mix(a,b,fract(cell.z));
@@ -264,13 +264,13 @@ bool reconstructVolume(float depth,out vec4 volume){
 
 void main(){
 #ifdef FIRE_FIELD_BUILD
-  // Rasterise all 96 cubed samples in hearth space. Border pixels duplicate
+  // Rasterise all 72 cubed samples in hearth space. Border pixels duplicate
   // the nearest voxel and isolate bilinear filtering between atlas tiles.
   ivec2 atlasPixel=ivec2(gl_FragCoord.xy);
-  ivec2 tile=atlasPixel/98;
-  ivec2 voxel=clamp(atlasPixel-tile*98-1,ivec2(0),ivec2(95));
-  int slice=tile.y*12+tile.x;
-  vec3 point=mix(uBoundsMin,uBoundsMax,vec3(vec2(voxel)/95.,float(slice)/95.));
+  ivec2 tile=atlasPixel/74;
+  ivec2 voxel=clamp(atlasPixel-tile*74-1,ivec2(0),ivec2(71));
+  int slice=tile.y*9+tile.x;
+  vec3 point=mix(uBoundsMin,uBoundsMax,vec3(vec2(voxel)/71.,float(slice)/71.));
   vec2 field=gas(point);
   fragColour=vec4(field.x,field.x*field.y,0.,1.);
 #else
@@ -319,7 +319,7 @@ void main(){
   for(int slab=0;slab<18;slab++){
 #ifdef FIRE_CACHED_FIELD
     // Trilinear interpolation can extend support by one voxel per axis.
-    vec3 slabPadding=(uBoundsMax-uBoundsMin)/95.;
+    vec3 slabPadding=(uBoundsMax-uBoundsMin)/71.;
 #else
     vec3 slabPadding=vec3(0.);
 #endif
@@ -533,8 +533,8 @@ export class FireRaymarchPass extends Pass {
   setCachedCombustionField(enabled: boolean): void {
     if(this.disposed)throw new Error('Disposed volumetric fire cannot be reconfigured.');
     if(enabled&&!this.fieldTarget){
-      this.fieldTarget=new WebGLRenderTarget(1176,784,{type:HalfFloatType,minFilter:LinearFilter,magFilter:LinearFilter,depthBuffer:false,stencilBuffer:false});
-      this.fieldTarget.texture.name='96-cubed hearth combustion field atlas';
+      this.fieldTarget=new WebGLRenderTarget(666,592,{type:HalfFloatType,minFilter:LinearFilter,magFilter:LinearFilter,depthBuffer:false,stencilBuffer:false});
+      this.fieldTarget.texture.name='72-cubed hearth combustion field atlas';
       this.uniforms.tFieldAtlas.value=this.fieldTarget.texture;
       const shared={glslVersion:GLSL3,uniforms:this.uniforms,vertexShader:this.material.vertexShader,fragmentShader:FRAGMENT,blending:NoBlending,toneMapped:false};
       this.fieldBuildMaterial=new RawShaderMaterial({...shared,name:'Build hearth combustion field',defines:{FIRE_FIELD_BUILD:1},depthTest:false,depthWrite:false});
@@ -580,7 +580,7 @@ export class FireRaymarchPass extends Pass {
       volumeScale:this.volumeScale,volumeResolution:{width:this.uniforms.uVolumeSize.value.x,height:this.uniforms.uVolumeSize.value.y},
       flameLook:this.uniforms.uProofFlameLook.value?'proof':'retained',
       fastVolumeRendering:this.volumeScale<1&&this.fastVolumeRendering,marchSlabs:this.volumeScale<1&&this.fastVolumeRendering?18:0,
-      cachedField:{enabled:this.volumeScale<1&&this.cachedFieldEnabled,resolution:[96,96,96],atlas:[1176,784],estimatedBytes:1176*784*8,samples:this.cachedFieldSamples,updates:this.cachedFieldUpdates,dirty:this.cachedFieldDirty}};
+      cachedField:{enabled:this.volumeScale<1&&this.cachedFieldEnabled,resolution:[72,72,72],atlas:[666,592],estimatedBytes:666*592*8,samples:this.cachedFieldSamples,updates:this.cachedFieldUpdates,dirty:this.cachedFieldDirty}};
   }
 
   render(renderer: any,writeBuffer: any,readBuffer: any): void {

@@ -43,6 +43,7 @@ import { createQhdFinish } from './qhd-finish';
 import { lightSamPortrait } from './sam-portrait';
 import { tryInstallRigidHeadSkinning } from './rigid-heads';
 import { updateHeadDetails, type HeadDetailPolicy } from './head-detail';
+import { installKeyShadowLods } from './key-shadow-lod';
 import { skyShadowRefreshDue } from './hearth-shadow-cadence';
 import { createSamBrowActingAdapter } from './sam-brow-acting';
 import { ACTING_SCORE, createEnsembleActingAdapter, type ActorId } from './ensemble-acting';
@@ -254,6 +255,7 @@ async function start(): Promise<void> {
   let samBrow: ReturnType<typeof createSamBrowActingAdapter> | null = null;
   let forceFireShadows = false;
   let skyKey: DirectionalLight | null = null;
+  let keyShadowLods: ReturnType<typeof installKeyShadowLods> | null = null;
   let lastKeyShadowTick = -1;
   let compressedTextures: ReturnType<typeof createCompressedTextureLoader> | null = null;
   const bodyLodStats: Array<{ id: string; primitives: number; vertices: number; triangles: number }> = [];
@@ -293,6 +295,7 @@ async function start(): Promise<void> {
       adaptiveResolutionChanges: 0,
       resolutionPolicy: 'native',
       pointLightSkipMaterials,
+      keyShadowLods: keyShadowLods?.state() ?? null,
       rigidHeadMaterials,
       compressedTextures: compressedTextures?.diagnostics ?? null,
       castAssetProfile: BALANCED ? 'director-v17-balanced-body' : 'director-v17',
@@ -737,6 +740,10 @@ async function start(): Promise<void> {
     });
 
     world.configureFireShadowCasters(actors.map(actor=>actor.root),headShadowHints);
+    if (QHD) {
+      keyShadowLods = installKeyShadowLods(renderer, scene, key, world.keyShadowCasters());
+      startupDisposers.push(keyShadowLods.dispose);
+    }
     pointLightSkipMaterials = installPointLightSkip(scene);
     updateScene(0);
     for (const actor of actors) {
@@ -847,6 +854,7 @@ async function start(): Promise<void> {
     window.addEventListener('pagehide', () => {
       disposed = true;
       stopFrame();
+      keyShadowLods?.dispose();
       resizeObserver?.disconnect();
       samBrow?.dispose();
       for (const detail of headDetails) { (detail.mesh.geometry === detail.lod ? detail.full : detail.lod).dispose(); }
