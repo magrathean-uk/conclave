@@ -1,0 +1,62 @@
+:root { color-scheme: dark; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #030506; }
+* { box-sizing: border-box; }
+html, body { width: 100%; min-width: 0; min-height: 100%; margin: 0; }
+body { display: grid; min-height: 100dvh; padding-block: .5rem 4.75rem; overflow: hidden; place-items: center; background: radial-gradient(circle at 50% 42%, #15181a 0%, #080b0c 52%, #030506 100%); }
+.experience { position: relative; width: min(100vw, calc((100dvh - 84px) * 1.77777777)); height: auto; aspect-ratio: 16 / 9; isolation: isolate; overflow: visible; background: #05090d; box-shadow: 0 0 0 1px rgb(217 230 238 / .05), 0 24px 70px rgb(0 0 0 / .48); }
+#scene { display: block; width: 100%; height: 100%; outline: none; }
+.masthead { position: absolute; z-index: 1; top: clamp(1rem, 3.5vw, 3rem); left: clamp(1rem, 5vw, 5.4rem); pointer-events: none; text-shadow: 0 2px 18px #000; }
+.masthead p { margin: 0 0 .42rem; color: #e4af76; font-size: .62rem; font-weight: 700; letter-spacing: .2em; }
+.masthead h1 { margin: 0; font-family: ui-serif, Georgia, serif; font-size: clamp(1.35rem, 3.3vw, 3.1rem); font-weight: 500; letter-spacing: -.035em; color: #f0eee8; }
+.masthead h1 span { color: #9bb4c4; font-family: inherit; font-size: .43em; font-style: italic; font-weight: 400; letter-spacing: 0; }
+/* One low-profile control surface keeps the lower scene open. Each target is 44px. */
+.controls { position: absolute; z-index: 1; left: 50%; top: calc(100% + .6rem); transform: translateX(-50%); display: flex; align-items: center; gap: .5rem; width: max-content; max-width: calc(100% - 2rem); padding: .25rem .4rem; border: 1px solid rgb(203 211 212 / .14); border-radius: .8rem; background: rgb(7 13 15 / .78); box-shadow: 0 8px 24px rgb(0 0 0 / .22); backdrop-filter: blur(14px); }
+.playback-controls, .camera-selection, .orbit-controls { display: flex; align-items: center; gap: 0; }
+.camera-controls { display: contents; }
+.camera-selection { padding-inline: .35rem; border-inline: 1px solid rgb(203 211 212 / .13); }
+button { appearance: none; position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; border: 0; border-radius: .5rem; min-width: 44px; min-height: 44px; padding: 0 .7rem; background: transparent; color: #b9c3c6; font: 500 .75rem/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .01em; cursor: pointer; transition: background .18s ease, color .18s ease, box-shadow .18s ease; }
+button:hover { color: #f2ede4; background: rgb(228 185 133 / .08); }
+button:focus-visible { outline: 2px solid #e3b17b; outline-offset: -2px; color: #f2ede4; }
+button[aria-pressed="true"] { color: #f2dcc0; background: rgb(208 166 111 / .13); box-shadow: inset 0 0 0 1px rgb(218 176 124 / .18); }
+button:disabled { opacity: .32; cursor: default; }
+button:disabled:hover { color: #b9c3c6; background: transparent; }
+.icon-button { width: 44px; padding: 0; }
+.icon-button svg { display: block; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* Runtime replaces the Pause/Resume text; its accessible name follows that text. */
+.pause-control { font-size: 0; }
+.pause-control::before { content: ""; width: 12px; height: 14px; border-inline: 4px solid currentColor; }
+.pause-control[aria-pressed="true"]::before { width: 13px; height: 15px; border: 0; background: currentColor; clip-path: polygon(15% 0, 100% 50%, 15% 100%); }
+.closeup-control { color: #98a6ad; font-size: .7rem; padding-inline: .65rem; }
+.loading { position: absolute; z-index: 2; inset: 0; display: grid; place-content: center; gap: .7rem; color: #d6d8d8; font-size: .75rem; letter-spacing: .13em; text-transform: uppercase; background: #05080b; transition: opacity .45s ease, visibility .45s ease; }
+.loading[hidden] { visibility: hidden; opacity: 0; }
+.loading i { display: block; width: 8rem; height: 1px; overflow: hidden; background: #283237; }
+.loading i::after { content: ""; display: block; width: 45%; height: 100%; background: #8fd1e6; animation: loading 1.25s ease-in-out infinite; }
+@keyframes loading { from { transform: translateX(-110%); } to { transform: translateX(245%); } }
+.failure { position: absolute; z-index: 3; inset: 0; display: grid; place-content: center; padding: 2rem; text-align: center; background: #07090a; color: #eee9e5; }
+.failure p { margin: 0 0 .65rem; font: 500 1.3rem ui-serif, Georgia, serif; }
+.failure small { max-width: 32rem; color: #c99874; }
+.loading small { max-width: min(36rem, 85vw); text-transform: none; letter-spacing: normal; line-height: 1.5; }
+.failure button { justify-self: center; margin-top: 1.2rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+[hidden] { display: none !important; }
+
+/* The group camera owns the frame; keep the title quiet above the canopy. */
+.masthead h1 { font-size: clamp(.8rem, 1vw, 1rem); font-family: inherit; letter-spacing: .035em; color: #9fa9ae; }
+
+/* Small screens retain the full 16:9 artwork with controls below the frame. */
+@media (max-width: 900px) {
+  body { overflow: auto; padding-block: 1rem; }
+  .experience { width: 100vw; overflow: visible; margin-bottom: 11rem; }
+  .controls { top: calc(100% + .75rem); bottom: auto; width: min(420px, calc(100% - 1rem)); max-width: none; padding: .3rem; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "views views" "playback orbit"; gap: .2rem; }
+  .camera-selection { grid-area: views; display: grid; grid-template-columns: repeat(7, minmax(44px, 1fr)); padding: 0 0 .2rem; border-inline: 0; border-bottom: 1px solid rgb(203 211 212 / .13); }
+  .camera-selection button { min-width: 0; padding: 0 .1rem; font-size: .7rem; }
+  .playback-controls { grid-area: playback; }
+  .orbit-controls { grid-area: orbit; }
+}
+
+@media (max-width: 350px) {
+  .experience { margin-bottom: 14rem; }
+  .camera-selection { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .camera-selection button { grid-column: span 2; }
+  #camera-wide, #camera-hearth { grid-column: span 5; }
+}

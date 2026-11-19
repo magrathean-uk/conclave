@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; connect-src 'self' data: blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:;">
+  <title>The Conclave — Live Conjuring</title>
+  <!--STYLE-->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 40 40%22%3E%3Ccircle cx=%2220%22 cy=%2220%22 r=%2212%22 fill=%22%234a73ff%22/%3E%3C/svg%3E">
+</head>
+<body>
+  <main class="experience" aria-label="Five-character live conjuring scene, rendered at 1440p">
+    <canvas id="scene" aria-label="Interactive three-dimensional woodland scene of five people conjuring held spells"></canvas>
+    <div id="loading" class="loading" role="status"><span>Preparing the Conclave</span><i></i><small id="loading-detail">0% prepared · Starting the scene…</small><small id="loading-hint">This detailed scene has a large initial download. Keep this tab open.</small></div>
+    <div id="failure" class="failure" hidden role="alert"><p>Unable to prepare the scene.</p><small id="failure-message"></small><button id="retry-loading" type="button">Retry loading</button></div>
+    <header class="masthead"><p>THE CONCLAVE</p><h1>Live conjuring</h1></header>
+    <nav class="controls" aria-label="Scene controls">
+      <div class="playback-controls" role="group" aria-label="Playback and close-up">
+        <button id="pause" class="icon-button pause-control" type="button" aria-pressed="false" title="Pause or resume">Pause</button>
+        <button id="restart" class="icon-button" type="button" aria-label="Restart scene" title="Restart scene"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8a8 8 0 1 1-1 7M5 3v5h5"/></svg></button>
+        <button id="scene-camera" class="closeup-control" type="button" aria-label="Sam close-up" aria-pressed="false" title="Sam close-up">Sam close-up</button>
+      </div>
+      <div class="camera-controls" role="group" aria-label="Camera views and rotation" aria-describedby="camera-hint">
+        <div class="camera-selection" role="group" aria-label="Full-body views">
+          <button id="camera-wide" type="button" aria-label="Scene view" aria-pressed="true">Scene</button>
+          <button id="camera-hearth" type="button" aria-label="Fire and logs close-up" aria-pressed="false">Fire</button>
+          <button id="camera-elon" type="button" data-camera-person="elon" aria-label="Elon full body" aria-pressed="false">Elon</button>
+          <button id="camera-mark" type="button" data-camera-person="mark" aria-label="Mark full body" aria-pressed="false">Mark</button>
+          <button id="camera-jensen" type="button" data-camera-person="jensen" aria-label="Jensen full body" aria-pressed="false">Jensen</button>
+          <button id="camera-sam" type="button" data-camera-person="sam" aria-label="Sam full body" aria-pressed="false">Sam</button>
+          <button id="camera-dario" type="button" data-camera-person="dario" aria-label="Dario full body" aria-pressed="false">Dario</button>
+        </div>
+        <div class="orbit-controls" role="group" aria-label="Orbit camera">
+          <button id="camera-left" class="icon-button" type="button" aria-label="Rotate camera left" title="Rotate camera left" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
+          <button id="camera-right" class="icon-button" type="button" aria-label="Rotate camera right" title="Rotate camera right" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
+        </div>
+      </div>
+      <p id="camera-hint" class="camera-hint sr-only">Choose a person · Left / Right to orbit</p>
+    </nav>
+    <output id="live-status" class="sr-only" aria-live="polite"></output>
+  </main>
+  <!--SCRIPT-->
+</body>
+</html>

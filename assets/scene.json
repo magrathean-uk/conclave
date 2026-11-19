@@ -1,0 +1,195 @@
+{
+  "camera": {
+    "position": [
+      0.0,
+      2.5500006675720215,
+      14.0
+    ],
+    "quaternion": [
+      -0.055877119302749634,
+      0.0,
+      0.0,
+      0.9984377026557922
+    ],
+    "fov": 16.00945771458571,
+    "near": 0.05,
+    "far": 100
+  },
+  "support": [
+    1.1565754413604736,
+    0.9074002504348755,
+    -0.6141743659973145
+  ],
+  "shape": [
+    0.9603405594825745,
+    1.1587646007537842,
+    -0.7763211131095886
+  ],
+  "orb": [
+    1.0682557821273804,
+    1.0514070987701416,
+    -0.6758193969726562
+  ],
+  "samBounds": {
+    "min": [
+      0.8582651019096375,
+      0.0025162799283862114,
+      -1.2547938823699951
+    ],
+    "max": [
+      1.4449336528778076,
+      1.752500057220459,
+      -0.6814011931419373
+    ]
+  },
+  "source": "V46c Sam identity, original 4K, per-actor full-body rig",
+  "poseMotion": "GatheringCast v7: 60-second continuous overlapping palm arcs, planted weight transfer and chest counter-motion; WOTLK pre-release reference; no launch",
+  "duration": 60,
+  "display": {
+    "width": 1920,
+    "height": 1080,
+    "aspect": 1.7777777777777777
+  },
+  "gestures": [
+    {
+      "start": 0.0,
+      "duration": 5.065366616052,
+      "family": "brace",
+      "lead": "R",
+      "handoff": 2.8366053049891202,
+      "nextRole": "side-present"
+    },
+    {
+      "start": 5.065366616052,
+      "duration": 4.267201909839788,
+      "family": "side-present",
+      "lead": "L",
+      "handoff": 7.4549996855622815,
+      "nextRole": "shear"
+    },
+    {
+      "start": 9.332568525891787,
+      "duration": 5.229222302412654,
+      "family": "shear",
+      "lead": "R",
+      "handoff": 12.260933015242873,
+      "nextRole": "upper-fold"
+    },
+    {
+      "start": 14.561790828304442,
+      "duration": 3.4773684237728846,
+      "family": "upper-fold",
+      "lead": "L",
+      "handoff": 16.509117145617257,
+      "nextRole": "charged-hold"
+    },
+    {
+      "start": 18.039159252077326,
+      "duration": 4.283563757709066,
+      "family": "charged-hold",
+      "lead": "L",
+      "handoff": 20.437954956394403,
+      "nextRole": "low-gather"
+    },
+    {
+      "start": 22.322723009786394,
+      "duration": 5.177267011388471,
+      "family": "low-gather",
+      "lead": "R",
+      "handoff": 25.22199253616394,
+      "nextRole": "brace"
+    },
+    {
+      "start": 27.499990021174867,
+      "duration": 4.638330913665089,
+      "family": "brace",
+      "lead": "L",
+      "handoff": 30.097455332827316,
+      "nextRole": "side-present"
+    },
+    {
+      "start": 32.13832093483995,
+      "duration": 3.933303773701425,
+      "family": "side-present",
+      "lead": "R",
+      "handoff": 34.34097104811275,
+      "nextRole": "shear"
+    },
+    {
+      "start": 36.07162470854138,
+      "duration": 3.6937327601667294,
+      "family": "shear",
+      "lead": "L",
+      "handoff": 38.14011505423475,
+      "nextRole": "low-gather"
+    },
+    {
+      "start": 39.76535746870811,
+      "duration": 4.605457958953938,
+      "family": "low-gather",
+      "lead": "L",
+      "handoff": 42.344413925722314,
+      "nextRole": "charged-hold"
+    },
+    {
+      "start": 44.37081542766205,
+      "duration": 3.8981385984207892,
+      "family": "charged-hold",
+      "lead": "R",
+      "handoff": 46.55377304277769,
+      "nextRole": "upper-fold"
+    },
+    {
+      "start": 48.26895402608284,
+      "duration": 3.355174202315371,
+      "family": "upper-fold",
+      "lead": "R",
+      "handoff": 50.14785157937945,
+      "nextRole": "brace"
+    },
+    {
+      "start": 51.624128228398206,
+      "duration": 4.009884106947786,
+      "family": "brace",
+      "lead": "R",
+      "handoff": 53.869663328288965,
+      "nextRole": "side-present"
+    },
+    {
+      "start": 55.63401233534599,
+      "duration": 4.365987664654007,
+      "family": "side-present",
+      "lead": "L",
+      "handoff": 58.078965427552234,
+      "nextRole": "brace"
+    }
+  ],
+  "motionSeed": 20260927,
+  "actor": "Sam",
+  "bodyMatrix": [
+    [
+      0.7052015662193298,
+      0.5937250256538391,
+      0.0,
+      1.1852519512176514
+    ],
+    [
+      -0.5937250256538391,
+      0.7052015662193298,
+      0.0,
+      1.0062432289123535
+    ],
+    [
+      0.0,
+      0.0,
+      0.9218561053276062,
+      0.8789252638816833
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ]
+}

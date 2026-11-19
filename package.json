@@ -1,0 +1,21 @@
+{
+  "name": "the-conclave",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The Conclave interactive live scene.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "verify": "node verify.mjs"
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.9",
+    "meshoptimizer": "^1.3.0"
+  }
+}
