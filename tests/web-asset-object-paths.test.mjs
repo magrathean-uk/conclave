@@ -84,6 +84,33 @@ test('legacy logical chunk manifests and embedded URL overrides remain supported
 
   const overrideApi = await moduleWithWindow({ __CONCLAVE_ASSETS__: { 'cast/offline.glb': 'assets/cast/offline.glb' } });
   assert.equal(overrideApi.webAssetUrl('cast/offline.glb'), 'assets/cast/offline.glb');
+
+  const embeddedBytes = Uint8Array.from([0, 1, 254, 255]);
+  const embeddedId = 'conclave-model-0-0';
+  const oldDocument = globalThis.document;
+  globalThis.document = { getElementById: id => id === embeddedId ? {
+    textContent: btoa(String.fromCharCode(...embeddedBytes)),
+    remove() {},
+  } : null };
+  try {
+    const embeddedApi = await moduleWithWindow({
+      __CONCLAVE_WEB_ASSET_MANIFEST__: {
+        version: 1,
+        base: 'assets/',
+        files: {
+          'cast/embedded.glb': {
+            originalBytes: embeddedBytes.byteLength,
+            packedBytes: 1,
+            mime: 'model/gltf-binary',
+            chunks: [`objects/${'c'.repeat(64)}.bin`],
+          },
+        },
+      },
+      __CONCLAVE_EMBEDDED_MODELS__: { 'cast/embedded.glb': { bytes: embeddedBytes.byteLength, chunks: [embeddedId] } },
+    });
+    const loaded = await embeddedApi.downloadWebModel(embeddedApi.webAssetUrl('cast/embedded.glb'));
+    assert.deepEqual([...new Uint8Array(loaded)], [...embeddedBytes]);
+  } finally { globalThis.document = oldDocument; }
 });
 
 test('object manifest validation rejects path traversal and non-canonical extensions', async () => {

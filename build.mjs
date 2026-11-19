@@ -27,7 +27,6 @@ const expected = new Map();
 const outputFiles = Object.create(null);
 const direct = Object.create(null);
 const objects = new Map();
-let sourceAssetBytes = 0;
 let sourceAssetCount = 0;
 
 for (const [name, original] of Object.entries(sourceManifest.originals)) {
@@ -51,7 +50,7 @@ for (const [name, original] of Object.entries(sourceManifest.originals)) {
   }
   if (total !== packed.packedBytes) throw new Error(`Packed length mismatch: ${name}`);
 }
-for (const name of Object.keys(sourceManifest.files)) if (!Object.hasOwn(sourceManifest.originals, name)) throw new Error(`Unlisted original asset: ${name}`);
+for (const name of Object.keys(sourceManifest.files)) if (!Object.prototype.hasOwnProperty.call(sourceManifest.originals, name)) throw new Error(`Unlisted original asset: ${name}`);
 
 async function inspect(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -77,7 +76,6 @@ async function inspect(directory) {
       outputFiles[specification.logicalName].chunks[specification.chunkIndex] = objectPath;
     }
     if (!objects.has(objectPath)) objects.set(objectPath, { source: path, bytes: info.size });
-    sourceAssetBytes += info.size;
     sourceAssetCount++;
   }
 }
@@ -127,7 +125,7 @@ async function addLicenseBytes(directory) {
 }
 await addLicenseBytes(join(root, 'licenses'));
 await mkdir(dirname(out), { recursive: true });
-await mkdir(out);
+await mkdir(out, { recursive: false });
 await mkdir(join(out, 'assets', 'objects'), { recursive: true });
 await mkdir(join(out, 'licenses'), { recursive: true });
 await Promise.all([...objects].map(async ([name, object]) => {
