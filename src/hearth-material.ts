@@ -9,9 +9,9 @@ export type HearthClock = { value: number };
 const V11_GLOW_PROGRAM_KEY = 'v11-hearth-native-scan-char-ash-contact-heat-v5';
 
 export interface V11HearthMaps {
-  barkColor: Texture;
-  barkNormal: Texture;
-  barkRoughness: Texture;
+  barkColor?: Texture;
+  barkNormal?: Texture;
+  barkRoughness?: Texture;
   crackEmission: Texture;
   ashColor: Texture;
   ashNormal: Texture;
@@ -19,18 +19,59 @@ export interface V11HearthMaps {
   all: Texture[];
 }
 
-export async function loadV11HearthMaps(assetUrl: AssetUrl, loader: TextureLoader | WorldTextureLoader = new TextureLoader()): Promise<V11HearthMaps> {
-  const paths = {
+const V8_LOG_NAME = /^V8(?:_Hearth_Log_| Hearth Log | scanned dead-tree hearth log )\d{2}$/i;
+
+/** Match the same source material selection used by applyV11HearthMaterials. */
+export function requiresV11BarkFallback(model: Group): boolean {
+  const sources: Array<MeshStandardMaterial | undefined> = [];
+  model.traverse((object: Object3D) => {
+    const mesh = object as Mesh;
+    if (!mesh.isMesh || !V8_LOG_NAME.test(mesh.name)) return;
+    const originals: Material[] = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    sources.push(originals.find((material): material is MeshStandardMaterial => material instanceof MeshStandardMaterial));
+  });
+  return sources.length !== 16 || sources.some(source => !source?.map || !source.normalMap || !source.roughnessMap);
+}
+
+export async function loadV11HearthMaps(
+  assetUrl: AssetUrl,
+  loader: TextureLoader | WorldTextureLoader = new TextureLoader(),
+  loadBarkFallbacks: boolean | Promise<boolean> = true,
+  schedule: <T>(task: () => Promise<T>) => Promise<T> = task => task(),
+): Promise<V11HearthMaps> {
+  const barkPaths = {
     barkColor: 'world/v11/hearth/12-charred-bark/base-color.jpg',
     barkNormal: 'world/v11/hearth/12-charred-bark/normal-opengl.png',
     barkRoughness: 'world/v11/hearth/12-charred-bark/roughness.png',
+  };
+  const commonPaths = {
     crackEmission: 'world/v11/hearth/13-crack-emission/crack-emission-mask.png',
     ashColor: 'world/v8/ground-char-diff.jpg',
     ashNormal: 'world/v8/ground-char-nor_gl.webp',
     ashRoughness: 'world/v8/ground-char-rough.jpg',
   };
-  const entries = Object.entries(paths) as Array<[keyof Omit<V11HearthMaps, 'all'>, string]>;
-  const loaded = await Promise.all(entries.map(async ([key, path]) => [key, await loader.loadAsync('diagnostics' in loader ? path : assetUrl(path))] as const));
+  type Entry = [keyof Omit<V11HearthMaps, 'all'>, string];
+  const loadEntries = async (entries: Entry[]): Promise<Array<readonly [Entry[0], Texture]>> => {
+    // Every texture is scheduled and tracked individually. Wait for late
+    // successes as well as failures before the world releases ownership.
+    const pending = entries.map(async ([key, path]) =>
+      [key, await schedule(() => loader.loadAsync('diagnostics' in loader ? path : assetUrl(path)))] as const,
+    );
+    const settled = await Promise.allSettled(pending);
+    const failure = settled.find(result => result.status === 'rejected');
+    if (failure?.status === 'rejected') throw failure.reason;
+    return settled.map(result => (result as PromiseFulfilledResult<readonly [Entry[0], Texture]>).value);
+  };
+  // Common maps can load while the log GLB is still decoding. The three bark
+  // derivatives are requested only if the actual source materials need them.
+  const common = loadEntries(Object.entries(commonPaths) as Entry[]);
+  const bark = Promise.resolve(loadBarkFallbacks).then(required =>
+    required ? loadEntries(Object.entries(barkPaths) as Entry[]) : [],
+  );
+  const settled = await Promise.allSettled([bark, common]);
+  const failure = settled.find(result => result.status === 'rejected');
+  if (failure?.status === 'rejected') throw failure.reason;
+  const loaded = settled.flatMap(result => (result as PromiseFulfilledResult<Array<readonly [Entry[0], Texture]>>).value);
   const maps = Object.fromEntries(loaded) as Omit<V11HearthMaps, 'all'>;
   for (const [key, texture] of loaded) {
     // Match the glTFLoader convention used by the source log GLB so these
@@ -83,6 +124,7 @@ function createBarkMaterial(maps: V11HearthMaps, clock: HearthClock, logSeed: nu
   const barkColor = nativeScan ? source!.map! : maps.barkColor;
   const barkNormal = nativeScan ? source!.normalMap! : maps.barkNormal;
   const barkRoughness = nativeScan ? source!.roughnessMap! : maps.barkRoughness;
+  if (!barkColor || !barkNormal || !barkRoughness) throw new Error('V11 hearth logs need native scan maps or the complete bark fallback set.');
   for (const texture of [barkColor, barkNormal, barkRoughness]) texture.anisotropy = 8;
   const axisValues = V11_LOG_AXES[logSeed - 1];
   if (!axisValues) throw new Error(`Unknown retained hearth log ${logSeed}.`);
@@ -196,7 +238,7 @@ export function applyV11HearthMaterials(model: Group, maps: V11HearthMaps, clock
   const logNames: string[] = [];
   model.traverse((object: Object3D) => {
     const mesh = object as Mesh;
-    if (!mesh.isMesh || !/^V8(?:_Hearth_Log_| Hearth Log | scanned dead-tree hearth log )\d{2}$/i.test(mesh.name)) return;
+    if (!mesh.isMesh || !V8_LOG_NAME.test(mesh.name)) return;
     const originals: Material[] = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     originals.forEach((original) => {
       if (original instanceof MeshStandardMaterial) replacedSourceMaterials.add(original);

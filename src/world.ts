@@ -124,11 +124,12 @@ export class WorldStage {
     const loadTexture = (name: string): Promise<Texture> => track(() => compressedTextures ? compressedTextures.loadAsync(name) : loader.loadAsync(assetUrl(name)));
     const loadModel = (name: string) => track(() => loadGLB(assetUrl(name), creationSignal));
     const loadIndices = (name: string) => runWorldLoad(() => loadIndexLods(assetUrl(name), { signal: creationSignal }));
-    const hearthScheduler: StartupLoadScheduler | undefined = scheduler ? async (lane, task, taskSignal) => {
-      const value = await scheduler(lane, task, taskSignal);
+    // Hearth inputs must be tracked even when no shared scheduler is supplied.
+    const hearthScheduler: StartupLoadScheduler = async (lane, task, taskSignal) => {
+      const value = await (scheduler ? scheduler(lane, task, taskSignal) : task());
       resources.collect(value);
       return value;
-    } : undefined;
+    };
     try {
     // Start the largest world models first, while casts are still downloading.
     // The shared scheduler bounds active work and admits queued cast jobs first.
@@ -136,7 +137,9 @@ export class WorldStage {
     const propsModel = loadModel('world/woodland-props.glb');
     const grassModel = loadModel(BALANCED_RENDERING ? 'world/optimized/grass-balanced-v1.glb' : 'world/v9/grass-medium-02-lod.glb');
     const fernModel = loadModel(BALANCED_RENDERING ? 'world/optimized/fern-balanced-v1.glb' : 'world/v9/fern-02.glb');
-    const hearthPromise = Promise.resolve().then(() => createHearth(assetUrl, compressedTextures, creationSignal, hearthScheduler)).then(value => {
+    const hearthPromise = Promise.resolve().then(() => createHearth(assetUrl, compressedTextures, creationSignal, hearthScheduler, error => {
+      if (!creationSignal.aborted) { creationAbort.abort(error); onLoadFailure?.(error); }
+    })).then(value => {
       loadedHearth = value;
       resources.collect(value);
       return value;

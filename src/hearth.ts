@@ -8,7 +8,7 @@ import { CAST_SHADOW_SIDECAR_PATH, loadShadowSidecar, matchShadowSidecar, type S
 import { CampfireVolume } from './fire-volume';
 import { FireRaymarchPass, deriveFuelSources, type FuelSource } from './fire-raymarch';
 import type { HearthEffectsSample } from './deadline-effects';
-import { applyV11HearthMaterials, configureScannedHearthStone, configureV11CoalKit, createV11AshCoalsPatch, loadV11HearthMaps, type V11HearthMaps } from './hearth-material';
+import { applyV11HearthMaterials, configureScannedHearthStone, configureV11CoalKit, createV11AshCoalsPatch, loadV11HearthMaps, requiresV11BarkFallback, type V11HearthMaps } from './hearth-material';
 import { BALANCED_RENDERING } from './render-quality';
 import type { WorldTextureLoader } from './compressed-textures';
 import { FIRE_SHADOW_CADENCE_HZ, fireShadowBucket, fireShadowRefreshDue, shouldInvalidateFireShadowBucket } from './hearth-shadow-cadence';
@@ -429,24 +429,70 @@ export class Hearth {
   }
 }
 
-export async function createHearth(assetUrl: AssetUrl, compressedTextures: WorldTextureLoader | null = null, signal?: AbortSignal, scheduler?: StartupLoadScheduler): Promise<Hearth> {
-  const shadowSidecar = loadShadowSidecar(assetUrl(CAST_SHADOW_SIDECAR_PATH), signal);
+export async function createHearth(assetUrl: AssetUrl, compressedTextures: WorldTextureLoader | null = null, signal?: AbortSignal, scheduler?: StartupLoadScheduler, onLoadFailure?: (reason: unknown) => void): Promise<Hearth> {
+  const controller = new AbortController();
+  const inheritAbort = (): void => { controller.abort(signal?.reason ?? new Error('Hearth loading cancelled.')); };
+  signal?.addEventListener('abort', inheritAbort, { once: true });
+  if (signal?.aborted) inheritAbort();
+  const loadSignal = controller.signal;
+  let failed = false, firstFailure: unknown;
+  const fail = (error: unknown): void => {
+    if (loadSignal.aborted) return;
+    failed = true; firstFailure = error;
+    controller.abort(error);
+    onLoadFailure?.(error);
+  };
   const loader = new TextureLoader();
-  const schedule = <T>(task: () => Promise<T>): Promise<T> => scheduler ? scheduler('world', task, signal) : task();
-  const [model, scannedRing, logBed, hearthMaps, coalKit, logLods] = await Promise.all([
-    schedule(() => loadGLB(assetUrl('world/scene-hearth.glb'), signal)),
-    schedule(() => loadGLB(assetUrl('world/v7/scanned-hearth.glb'), signal)),
-    schedule(() => loadGLB(assetUrl('world/v8/hearth-log-bed.glb'), signal)),
-    schedule(() => loadV11HearthMaps(assetUrl, compressedTextures ?? loader)),
-    schedule(() => loadGLB(assetUrl('world/v11/hearth/15-ember-kit/ember-coal-kit.glb'), signal)),
-    schedule(() => loadIndexLods(assetUrl(BALANCED_RENDERING ? 'world/optimized/hearth-log-bed-balanced-v1.bin' : 'world/lod/hearth-log-bed-lod-v1.bin'), { signal })),
-  ]);
-  // Reduced triangle lists for the sixteen scanned logs, in source node order.
-  const logs: Mesh[] = [];
-  logBed.scene.traverse((object: Object3D) => { if ((object as Mesh).isMesh) logs.push(object as Mesh); });
-  logs.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
-  if (logs.length !== logLods.length) throw new Error(`Hearth log levels of detail cover ${logLods.length} of ${logs.length} logs.`);
-  logs.forEach((log, index) => { log.geometry = makeIndexLod(log.geometry, logLods[index], log.name); });
-  await Hearth.prepareShadowGeometry();
-  return new Hearth(model.scene, scannedRing.scene, logBed.scene, hearthMaps, coalKit.scene, shadowSidecar);
+  const schedule = <T>(task: () => Promise<T>): Promise<T> => {
+    const run = (): Promise<T> => {
+      if (loadSignal.aborted) throw loadSignal.reason ?? new Error('Hearth loading cancelled.');
+      return task();
+    };
+    return Promise.resolve().then(() => scheduler ? scheduler('world', run, loadSignal) : run()).catch(error => {
+      fail(error);
+      throw error;
+    });
+  };
+  // The sidecar is optional. A queued abort or missing file keeps the native
+  // simplifier path, and its timeout starts only when the job is admitted.
+  const sidecarJob = () => loadShadowSidecar(assetUrl(CAST_SHADOW_SIDECAR_PATH), loadSignal);
+  const shadowSidecar = Promise.resolve().then(() => scheduler ? scheduler('world', sidecarJob, loadSignal) : sidecarJob()).catch(() => null);
+  const model = schedule(() => loadGLB(assetUrl('world/scene-hearth.glb'), loadSignal));
+  const scannedRing = schedule(() => loadGLB(assetUrl('world/v7/scanned-hearth.glb'), loadSignal));
+  const logBed = schedule(() => loadGLB(assetUrl('world/v8/hearth-log-bed.glb'), loadSignal));
+  const barkFallback = logBed.then(loaded => requiresV11BarkFallback(loaded.scene)).catch(error => {
+    fail(error);
+    throw error;
+  });
+  const hearthMaps = loadV11HearthMaps(assetUrl, compressedTextures ?? loader, barkFallback, schedule).catch(error => {
+    fail(error);
+    throw error;
+  });
+  const coalKit = schedule(() => loadGLB(assetUrl('world/v11/hearth/15-ember-kit/ember-coal-kit.glb'), loadSignal));
+  const logLods = schedule(() => loadIndexLods(assetUrl(BALANCED_RENDERING ? 'world/optimized/hearth-log-bed-balanced-v1.bin' : 'world/lod/hearth-log-bed-lod-v1.bin'), { signal: loadSignal }));
+  const pending = [model, scannedRing, logBed, hearthMaps, coalKit, logLods, shadowSidecar] as const;
+  try {
+    // GLTF parsing and texture decoding can finish after abort. Do not let the
+    // world release its tracked inputs until every started job has settled.
+    const settled = await Promise.allSettled(pending);
+    if (failed) throw firstFailure;
+    const rejected = settled.find(result => result.status === 'rejected');
+    if (rejected?.status === 'rejected') throw rejected.reason;
+    if (loadSignal.aborted) throw loadSignal.reason ?? new Error('Hearth loading cancelled.');
+    const [loadedModel, loadedRing, loadedLogBed, loadedMaps, loadedCoalKit, loadedLogLods, loadedSidecar] = await Promise.all(pending);
+    // Reduced triangle lists for the sixteen scanned logs, in source node order.
+    const logs: Mesh[] = [];
+    loadedLogBed.scene.traverse((object: Object3D) => { if ((object as Mesh).isMesh) logs.push(object as Mesh); });
+    logs.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+    if (logs.length !== loadedLogLods.length) throw new Error(`Hearth log levels of detail cover ${loadedLogLods.length} of ${logs.length} logs.`);
+    logs.forEach((log, index) => { log.geometry = makeIndexLod(log.geometry, loadedLogLods[index], log.name); });
+    await Hearth.prepareShadowGeometry();
+    if (loadSignal.aborted) throw loadSignal.reason ?? new Error('Hearth loading cancelled.');
+    return new Hearth(loadedModel.scene, loadedRing.scene, loadedLogBed.scene, loadedMaps, loadedCoalKit.scene, Promise.resolve(loadedSidecar));
+  } catch (error) {
+    fail(error);
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', inheritAbort);
+  }
 }
