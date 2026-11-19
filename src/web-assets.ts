@@ -4,7 +4,7 @@ import { downloadEmbeddedModel } from './embedded-model';
 import type { EmbeddedModelAsset } from './embedded-model';
 
 interface PackedAsset { originalBytes: number; packedBytes: number; mime: string; chunks: string[] }
-interface WebManifest { version: 1; base: string; files: Record<string, PackedAsset> }
+interface WebManifest { version: 1; base: string; files: Record<string, PackedAsset>; direct?: Record<string, string> }
 declare global {
   interface Window {
     __CONCLAVE_WEB_ASSET_MANIFEST__?: WebManifest;
@@ -23,9 +23,16 @@ export function validateWebManifest(value: unknown): WebManifest {
   for (const [name, asset] of entries) {
     if (!safePath(name) || !asset || !Number.isSafeInteger(asset.originalBytes) || asset.originalBytes <= 0 || asset.originalBytes > 2 ** 31 || !Number.isSafeInteger(asset.packedBytes) || asset.packedBytes <= 0 || asset.packedBytes > 2 ** 31 || !/^(image\/[a-zA-Z0-9.+-]+|model\/gltf-binary|application\/octet-stream)$/.test(asset.mime) || !Array.isArray(asset.chunks) || !asset.chunks.length || asset.chunks.length > 256) throw new Error(`Invalid packed asset metadata: ${name}`);
     for (const chunk of asset.chunks) {
-      if (!safePath(chunk) || !chunk.startsWith(`${name}.part-`) || !/\.part-\d{4}\.bin$/.test(chunk) || usedChunks.has(chunk)) throw new Error(`Invalid packed asset chunk: ${name}`);
+      if (!safePath(chunk)) throw new Error(`Invalid packed asset chunk: ${name}`);
+      if (/^objects\/[0-9a-f]{64}\.bin$/.test(chunk)) continue;
+      if (!chunk.startsWith(`${name}.part-`) || !/\.part-\d{4}\.bin$/.test(chunk) || usedChunks.has(chunk)) throw new Error(`Invalid packed asset chunk: ${name}`);
       usedChunks.add(chunk);
     }
+  }
+  const direct = manifest.direct ?? {};
+  if (!direct || typeof direct !== 'object' || Array.isArray(direct) || Object.keys(direct).length > 1024) throw new Error('Invalid direct web asset map.');
+  for (const [name, object] of Object.entries(direct)) {
+    if (!safePath(name) || Object.prototype.hasOwnProperty.call(manifest.files, name) || !safePath(object) || !/^objects\/[0-9a-f]{64}\.[a-z0-9]{1,10}$/.test(object)) throw new Error(`Invalid direct web asset: ${name}`);
   }
   return manifest;
 }
@@ -34,7 +41,9 @@ function manifest(): WebManifest | null {
   return checked;
 }
 export function webAssetUrl(name: string): string {
-  return window.__CONCLAVE_ASSETS__?.[name] ?? overrides.get(name) ?? (manifest() ? `${manifest()!.base}${name}` : `assets/${name}`);
+  const config = manifest();
+  const direct = config?.direct?.[name];
+  return window.__CONCLAVE_ASSETS__?.[name] ?? overrides.get(name) ?? (config ? `${config.base}${direct ?? name}` : `assets/${name}`);
 }
 
 export async function unpackWebAsset(url: string, asset: PackedAsset, base: string, options: DownloadOptions = {}): Promise<ArrayBuffer> {
@@ -77,7 +86,8 @@ export function downloadWebModel(url: string, options: DownloadOptions = {}): Pr
   const embedded = embeddedName && window.__CONCLAVE_EMBEDDED_MODELS__?.[embeddedName];
   if (embedded) return downloadEmbeddedModel(embedded, options.signal, (received, total) => updateLoad(url, { received, total, phase: 'download' }));
   const config = manifest();
-  const asset = config && url.startsWith(config.base) ? config.files[url.slice(config.base.length)] : null;
+  const logicalName = config && url.startsWith(config.base) ? url.slice(config.base.length) : null;
+  const asset = config && logicalName ? config.files[logicalName] : null;
   return asset ? unpackWebAsset(url, asset, config!.base, options) : downloadModel(url, options);
 }
 export async function prepareWebImages(signal: AbortSignal): Promise<void> {
