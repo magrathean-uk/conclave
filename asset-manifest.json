@@ -454,6 +454,10 @@
     "world/v8/ground-char-nor_gl.webp": {
       "bytes": 29340656,
       "sha256": "0104660e5397d03c6fc1211119656b1ae5aa5d5d4b3027cd76ebe7f750b9af5b"
+    },
+    "world/compressed/v8/ground-char-nor_gl.ktx2": {
+      "bytes": 19394511,
+      "sha256": "3702c9156fc04da86402c036379da8417e95717fcd8c3ac0a61f7af0bddb5e84"
     }
   }
 }

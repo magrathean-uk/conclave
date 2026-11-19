@@ -20,6 +20,7 @@ export type TextureDiagnostic = {
 const sourceSpecs: Array<[string, 'srgb' | 'linear', boolean]> = [
   ['world/v8/ground-earth-diff.jpg', 'srgb', true],
   ['world/v8/ground-char-diff.jpg', 'srgb', true],
+  ['world/v8/ground-char-nor_gl.webp', 'linear', true],
   ['world/v8/ground-earth-rough.png', 'linear', true],
   ['world/v8/ground-earth-nor_gl.png', 'linear', true],
   ['world/v8/ground-needles-diff.jpg', 'srgb', true],
