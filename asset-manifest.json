@@ -50,14 +50,12 @@
       ]
     },
     "world/optimized/conifer-balanced-v1.glb": {
-      "originalBytes": 82199680,
-      "packedBytes": 78398602,
+      "originalBytes": 30856892,
+      "packedBytes": 27066192,
       "mime": "model/gltf-binary",
       "chunks": [
         "world/optimized/conifer-balanced-v1.glb.part-0000.bin",
-        "world/optimized/conifer-balanced-v1.glb.part-0001.bin",
-        "world/optimized/conifer-balanced-v1.glb.part-0002.bin",
-        "world/optimized/conifer-balanced-v1.glb.part-0003.bin"
+        "world/optimized/conifer-balanced-v1.glb.part-0001.bin"
       ]
     },
     "world/v7/scanned-hearth.glb": {
@@ -151,8 +149,8 @@
       ]
     },
     "world/woodland-props.glb": {
-      "originalBytes": 3257956,
-      "packedBytes": 2949367,
+      "originalBytes": 2786416,
+      "packedBytes": 2478448,
       "mime": "model/gltf-binary",
       "chunks": [
         "world/woodland-props.glb.part-0000.bin"
@@ -314,8 +312,8 @@
       "sha256": "e4574c4c6f4e17aeb7efec56d3db350c3a4563ddd6f6af247bf151b501ac9556"
     },
     "world/optimized/conifer-balanced-v1.glb": {
-      "bytes": 82199680,
-      "sha256": "cadf31d955510af75c159ae6e3d79e93071bad164d55a0bbcd84d7bcd0ed934c"
+      "bytes": 30856892,
+      "sha256": "ba3aa2d8b1ef06b7c71286067405413bd10dc2163113e35e3ff758c60d78004b"
     },
     "world/optimized/fern-balanced-v1.glb": {
       "bytes": 10719612,
@@ -398,8 +396,8 @@
       "sha256": "b93c34d5d8724fc661aee227cd251bd3b3265f7ee9dd37bc6edf6719bbcd71f0"
     },
     "world/v8/ground-earth-disp.png": {
-      "bytes": 24968299,
-      "sha256": "fbcc020af55c07c35894c897cd9a834e8e30c7ff8656089179ceac319d29a3a1"
+      "bytes": 4133280,
+      "sha256": "e7af861baa6c13f84664498d97893042298de6e633d206f41ba5b555d837b50b"
     },
     "world/v8/ground-earth-nor_gl.png": {
       "bytes": 35119422,
@@ -434,8 +432,8 @@
       "sha256": "1570c305cd7411436f091371ba72777e1c75414069739f73fe9af32e255ac3b2"
     },
     "world/woodland-props.glb": {
-      "bytes": 3257956,
-      "sha256": "eb836df09abc757231bb3215a4f81841f1d37235db3f6a214c76ee7ad67a6fe5"
+      "bytes": 2786416,
+      "sha256": "cf9b4ed71b895b7c56fe19c333f3c6af453bc0dc665c7b1492315206a1a7e3a8"
     },
     "world/material-realism/boulder-normal-2k.webp": {
       "bytes": 8716752,
