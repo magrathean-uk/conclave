@@ -398,15 +398,15 @@ export class Hearth {
   }
 }
 
-export async function createHearth(assetUrl: AssetUrl, compressedTextures: WorldTextureLoader | null = null): Promise<Hearth> {
+export async function createHearth(assetUrl: AssetUrl, compressedTextures: WorldTextureLoader | null = null, signal?: AbortSignal): Promise<Hearth> {
   const loader = new TextureLoader();
   const [model, scannedRing, logBed, hearthMaps, coalKit, logLods] = await Promise.all([
-    loadGLB(assetUrl('world/scene-hearth.glb')),
-    loadGLB(assetUrl('world/v7/scanned-hearth.glb')),
-    loadGLB(assetUrl('world/v8/hearth-log-bed.glb')),
+    loadGLB(assetUrl('world/scene-hearth.glb'), signal),
+    loadGLB(assetUrl('world/v7/scanned-hearth.glb'), signal),
+    loadGLB(assetUrl('world/v8/hearth-log-bed.glb'), signal),
     loadV11HearthMaps(assetUrl, compressedTextures ?? loader),
-    loadGLB(assetUrl('world/v11/hearth/15-ember-kit/ember-coal-kit.glb')),
-    loadIndexLods(assetUrl(BALANCED_RENDERING ? 'world/optimized/hearth-log-bed-balanced-v1.bin' : 'world/lod/hearth-log-bed-lod-v1.bin')),
+    loadGLB(assetUrl('world/v11/hearth/15-ember-kit/ember-coal-kit.glb'), signal),
+    loadIndexLods(assetUrl(BALANCED_RENDERING ? 'world/optimized/hearth-log-bed-balanced-v1.bin' : 'world/lod/hearth-log-bed-lod-v1.bin'), { signal }),
   ]);
   // Reduced triangle lists for the sixteen scanned logs, in source node order.
   const logs: Mesh[] = [];

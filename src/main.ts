@@ -26,7 +26,7 @@ import {
   // @ts-expect-error The installed Three.js package exposes runtime modules without declarations.
 } from 'three';
 import { loadGLB } from './load-glb';
-import { loadSnapshot, mapConcurrent, observeLoads, preparationPercent } from './load-progress';
+import { loadSceneData, loadSnapshot, mapConcurrent, observeLoads, preparationPercent } from './load-progress';
 import { prepareWebImages, releaseWebImages, webAssetUrl } from './web-assets';
 import { loadIndexLods, makeIndexLod } from './index-lod';
 // @ts-expect-error The installed Three.js addons are JavaScript runtime modules.
@@ -487,12 +487,9 @@ async function start(): Promise<void> {
       } catch (error) { startupAbort.abort(error); throw error; }
     });
     const [contract, loadedModels, headLodIndices] = await Promise.all([
-      fetch(assetUrl('scene.json'), { signal: startupAbort.signal }).then(async (response) => {
-        if (!response.ok) throw new Error(`Unable to load scene.json (${response.status}).`);
-        return validateContract(await response.json());
-      }),
+      loadSceneData(assetUrl('scene.json'), { signal: startupAbort.signal }).then(validateContract),
       modelsPromise,
-      Promise.all(CAST.map(actor => { const lod = HEAD_LODS[actor.id]; return lod ? loadIndexLods(assetUrl(lod.file)).then(([only]) => only) : null; })),
+      Promise.all(CAST.map(actor => { const lod = HEAD_LODS[actor.id]; return lod ? loadIndexLods(assetUrl(lod.file), { signal: startupAbort.signal }).then(([only]) => only) : null; })),
     ]);
     const castModels = loadedModels.slice(0, CAST.length);
     const bodyModels = BALANCED ? loadedModels.slice(CAST.length) : [];
@@ -527,11 +524,11 @@ async function start(): Promise<void> {
       reportError(`Shader compile error. Vertex: ${gl.getShaderInfoLog(vertexShader) || 'unknown'} Fragment: ${gl.getShaderInfoLog(fragmentShader) || 'unknown'} Program: ${gl.getProgramInfoLog(program) || 'unknown'}`);
     };
     if (BALANCED) {
-      compressedTextures = createCompressedTextureLoader(renderer, assetUrl);
+      compressedTextures = createCompressedTextureLoader(renderer, assetUrl, undefined, { signal: startupAbort.signal });
       startupDisposers.push(() => compressedTextures?.dispose());
     }
     await prepareWebImages(startupAbort.signal);
-    world = await WorldStage.create(assetUrl, new Vector3(0, 0, 0), compressedTextures);
+    world = await WorldStage.create(assetUrl, new Vector3(0, 0, 0), compressedTextures, startupAbort.signal);
     releaseWebImages();
     if (disposed) { world.dispose(); return; }
     preparationStage = 'renderer';

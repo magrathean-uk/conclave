@@ -63,6 +63,14 @@ export async function readModelResponse(response: Response, progress: (received:
 }
 
 export interface DownloadOptions { signal?: AbortSignal; idleMs?: number; deadlineMs?: number; fetcher?: typeof fetch }
+export async function loadSceneData(url: string, options: DownloadOptions = {}): Promise<unknown> {
+  const bytes = await withDownload(url, options, async (signal, tick, fetcher) => {
+    const response = await fetcher(url, { signal });
+    if (!response.ok) throw new Error(`Unable to load scene.json (${response.status}).`);
+    return readModelResponse(response, () => tick());
+  });
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
 export async function withDownload<T>(url: string, options: DownloadOptions, read: (signal: AbortSignal, tick: () => void, fetcher: typeof fetch) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   const online = !/^(blob:|data:)/i.test(url);

@@ -99,17 +99,17 @@ export class WorldStage {
     this.hearth = hearth; this.fireLight = hearth.fireLight;
     this.root.add(hearth.root, this.undergrowth.root);
   }
-  static async create(assetUrl: AssetUrl, center: Vector3, compressedTextures: WorldTextureLoader | null = null): Promise<WorldStage> {
+  static async create(assetUrl: AssetUrl, center: Vector3, compressedTextures: WorldTextureLoader | null = null, signal?: AbortSignal): Promise<WorldStage> {
     const resources = new WorldCreationResources();
     let world: WorldStage | undefined;
     let loadedHearth: Awaited<ReturnType<typeof createHearth>> | undefined;
     const track = <T>(load: () => T | Promise<T>): Promise<T> => Promise.resolve().then(load).then(value => { resources.collect(value); return value; });
     const loader = new TextureLoader();
     const loadTexture = (name: string): Promise<Texture> => track(() => compressedTextures ? compressedTextures.loadAsync(name) : loader.loadAsync(assetUrl(name)));
-    const loadModel = (name: string) => track(() => loadGLB(assetUrl(name)));
+    const loadModel = (name: string) => track(() => loadGLB(assetUrl(name), signal));
     try {
     const pending = [
-      track(async () => { loadedHearth = await createHearth(assetUrl, compressedTextures); return loadedHearth; }), loadTexture('world/v8/ground-earth-diff.jpg'),
+      track(async () => { loadedHearth = await createHearth(assetUrl, compressedTextures, signal); return loadedHearth; }), loadTexture('world/v8/ground-earth-diff.jpg'),
       loadTexture('world/v8/ground-char-diff.jpg'),
       loadTexture('world/v8/ground-earth-rough.png'),
       loadModel(BALANCED_RENDERING ? 'world/optimized/conifer-balanced-v1.glb' : 'world/v7/woodland-v7.glb'),
@@ -122,13 +122,13 @@ export class WorldStage {
       loadTexture('world/v9/grass-dry-4k.jpg'),
       loadModel(BALANCED_RENDERING ? 'world/optimized/fern-balanced-v1.glb' : 'world/v9/fern-02.glb'),
       loadTexture('world/v9/fern-alpha-4k.png'),
-      loadIndexLods(assetUrl(BALANCED_RENDERING ? 'world/optimized/boulder-balanced-v1.bin' : 'world/lod/boulder-lod-v1.bin')).then(([only]) => only),
-      loadIndexLods(assetUrl(BALANCED_RENDERING ? 'world/optimized/gravel-balanced-v1.bin' : 'world/lod/gravel-lod-v1.bin')).then(([only]) => only),
-      !BALANCED_RENDERING ? loadIndexLods(assetUrl('world/lod/conifer-fast-v1.bin')) : null,
-      QHD_RENDERING ? loadIndexLods(assetUrl('world/optimized/qhd-conifer-middle-v1.bin')) : null,
-      QHD_RENDERING ? loadIndexLods(assetUrl('world/optimized/qhd-conifer-far-v1.bin')) : null,
-      ADAPTIVE_RENDERING && !BALANCED_RENDERING ? loadIndexLods(assetUrl('world/lod/grass-fast-v1.bin')) : null,
-      ADAPTIVE_RENDERING && !BALANCED_RENDERING ? loadIndexLods(assetUrl('world/lod/fern-fast-v1.bin')) : null,
+      loadIndexLods(assetUrl(BALANCED_RENDERING ? 'world/optimized/boulder-balanced-v1.bin' : 'world/lod/boulder-lod-v1.bin'), { signal }).then(([only]) => only),
+      loadIndexLods(assetUrl(BALANCED_RENDERING ? 'world/optimized/gravel-balanced-v1.bin' : 'world/lod/gravel-lod-v1.bin'), { signal }).then(([only]) => only),
+      !BALANCED_RENDERING ? loadIndexLods(assetUrl('world/lod/conifer-fast-v1.bin'), { signal }) : null,
+      QHD_RENDERING ? loadIndexLods(assetUrl('world/optimized/qhd-conifer-middle-v1.bin'), { signal }) : null,
+      QHD_RENDERING ? loadIndexLods(assetUrl('world/optimized/qhd-conifer-far-v1.bin'), { signal }) : null,
+      ADAPTIVE_RENDERING && !BALANCED_RENDERING ? loadIndexLods(assetUrl('world/lod/grass-fast-v1.bin'), { signal }) : null,
+      ADAPTIVE_RENDERING && !BALANCED_RENDERING ? loadIndexLods(assetUrl('world/lod/fern-fast-v1.bin'), { signal }) : null,
       loadTexture('world/material-realism/boulder-albedo-2k.jpg'),
       loadTexture('world/material-realism/boulder-normal-2k.png'),
       loadTexture('world/material-realism/boulder-roughness-2k.png'),

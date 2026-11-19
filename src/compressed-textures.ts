@@ -3,6 +3,8 @@
 import { LoadingManager, NoColorSpace, SRGBColorSpace, TextureLoader } from 'three';
 // @ts-expect-error Three example modules have no local declarations.
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { downloadModel } from './load-progress';
+import type { DownloadOptions } from './load-progress';
 
 export type TextureAssetUrl = (name: string) => string;
 export type TextureDiagnostic = {
@@ -42,6 +44,7 @@ export function createCompressedTextureLoader(
   renderer: { extensions: { has(name: string): boolean } },
   assetUrl: TextureAssetUrl,
   onDiagnostic: (entry: TextureDiagnostic) => void = () => {},
+  downloadOptions: DownloadOptions = {},
 ) {
   const diagnostics: TextureDiagnostic[] = [];
   const record = (entry: TextureDiagnostic): void => {
@@ -72,6 +75,14 @@ export function createCompressedTextureLoader(
   let decoderDisposed = false;
   let initSettled = false;
   let guardedInit: Promise<unknown> | undefined;
+  const pendingCancels = new Set<() => void>();
+  const lifetime = new AbortController();
+  const abortLoads = (): void => {
+    lifetime.abort(downloadOptions.signal?.reason ?? new Error('World texture loader disposed during load'));
+    for (const cancel of pendingCancels) cancel();
+  };
+  downloadOptions.signal?.addEventListener('abort', abortLoads, { once: true });
+  if (downloadOptions.signal?.aborted) abortLoads();
   const releaseDecoder = (): void => {
     // Three 0.180 init creates its worker Blob after decoder downloads settle.
     // Disposing earlier does not prevent that creation or future worker jobs.
@@ -110,7 +121,6 @@ export function createCompressedTextureLoader(
     : originalPost(...args);
   // A decoder worker error may leave a Three worker job pending. Bound that
   // wait so CSP/wasm failures cannot indefinitely prevent original fallback.
-  const pendingCancels = new Set<() => void>();
   const bounded = <T>(pending: Promise<T>): Promise<T> => new Promise((resolve, reject) => {
     let settled = false;
     const finish = (action: () => void): void => {
@@ -120,7 +130,7 @@ export function createCompressedTextureLoader(
       pendingCancels.delete(cancel);
       action();
     };
-    const cancel = (): void => finish(() => reject(new Error('World texture loader disposed during decode')));
+    const cancel = (): void => finish(() => reject(lifetime.signal.reason ?? new Error('World texture loader disposed during decode')));
     const timer = setTimeout(() => finish(() => reject(new Error('Texture decoder exceeded 30-second startup limit'))), 30000);
     pendingCancels.add(cancel);
     pending.then(value => finish(() => resolve(value)), error => finish(() => reject(error)));
@@ -128,7 +138,7 @@ export function createCompressedTextureLoader(
   return {
     diagnostics,
     async loadAsync(source: string) {
-      if (disposed) throw new Error('World texture loader has been disposed');
+      if (disposed || lifetime.signal.aborted) throw lifetime.signal.reason ?? new Error('World texture loader has been disposed');
       const spec = COMPRESSED_WORLD_TEXTURES[source];
       let failure = availability;
       if (spec && !failure) {
@@ -152,9 +162,20 @@ export function createCompressedTextureLoader(
           failure = String(error);
         }
       }
-      if (disposed) { releaseDecoder(); throw new Error('World texture loader disposed during load'); }
-      const texture = await original.loadAsync(assetUrl(source));
-      if (disposed) { texture.dispose(); throw new Error('World texture loader disposed during original load'); }
+      if (disposed || lifetime.signal.aborted) { releaseDecoder(); throw lifetime.signal.reason ?? new Error('World texture loader disposed during load'); }
+      const mime = /\.png$/i.test(source) ? 'image/png' : /\.jpe?g$/i.test(source) ? 'image/jpeg' : /\.webp$/i.test(source) ? 'image/webp' : '';
+      const blob = new Blob([await downloadModel(assetUrl(source), { ...downloadOptions, signal: lifetime.signal })], { type: mime });
+      if (disposed || lifetime.signal.aborted) throw lifetime.signal.reason ?? new Error('World texture loader disposed during original load');
+      const objectUrl = URL.createObjectURL(blob);
+      let timedOut = false;
+      let texture: any;
+      try {
+        const pending = original.loadAsync(objectUrl).then((result: any) => {
+          if (timedOut || disposed || lifetime.signal.aborted) { result.dispose(); throw lifetime.signal.reason ?? new Error('Texture completed after timeout or disposal'); }
+          return result;
+        });
+        try { texture = await bounded(pending); } catch (error) { timedOut = true; throw error; }
+      } finally { URL.revokeObjectURL(objectUrl); }
       if (spec) {
         texture.flipY = spec.flipY;
         texture.colorSpace = spec.colorSpace === 'srgb' ? SRGBColorSpace : NoColorSpace;
@@ -165,7 +186,8 @@ export function createCompressedTextureLoader(
     dispose(): void {
       if (disposed) return;
       disposed = true;
-      for (const cancel of pendingCancels) cancel();
+      abortLoads();
+      downloadOptions.signal?.removeEventListener('abort', abortLoads);
       releaseDecoder();
     },
   };

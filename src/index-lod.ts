@@ -1,6 +1,8 @@
 // @ts-expect-error Runtime Three module has no local declarations.
 import { BufferAttribute, BufferGeometry } from 'three';
 import { BALANCED_RENDERING } from './render-quality';
+import { readModelResponse, withDownload } from './load-progress';
+import type { DownloadOptions } from './load-progress';
 
 /** Compact only vertices referenced by a reduced mesh, preserving raw attributes. */
 export function compactIndexGeometry(source: BufferGeometry, indices: Uint32Array, name: string): BufferGeometry {
@@ -48,10 +50,13 @@ export function compactIndexGeometry(source: BufferGeometry, indices: Uint32Arra
  * list references that primitive's original vertex buffer, so positions, UVs,
  * skin weights and textures are shared with the full mesh.
  */
-export async function loadIndexLods(url: string): Promise<Uint32Array[]> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Unable to load level of detail ${url}: HTTP ${response.status}`);
-  const words = new Uint32Array(await response.arrayBuffer());
+export async function loadIndexLods(url: string, options: DownloadOptions = {}): Promise<Uint32Array[]> {
+  const bytes = await withDownload(url, options, async (signal, tick, fetcher) => {
+    const response = await fetcher(url, { signal });
+    if (!response.ok) throw new Error(`Unable to load level of detail ${url}: HTTP ${response.status}`);
+    return readModelResponse(response, () => tick());
+  });
+  const words = new Uint32Array(bytes);
   const count = words[1] ?? 0;
   if (words[0] !== 0x31444f4c || count === 0) throw new Error(`Level of detail ${url} has an unknown format.`);
   const lists: Uint32Array[] = [];
