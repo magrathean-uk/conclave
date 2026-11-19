@@ -75,10 +75,8 @@ async function addDirectoryBytes(directory) {
   }
 }
 await addDirectoryBytes(join(root, 'licenses'));
-await addDirectoryBytes(join(root, 'reports'));
 await mkdir(out);
 await cp(assetRoot, join(out, 'assets'), { recursive: true, errorOnExist: true });
 await cp(join(root, 'licenses'), join(out, 'licenses'), { recursive: true, errorOnExist: true });
-await cp(join(root, 'reports'), join(out, 'reports'), { recursive: true, errorOnExist: true });
 await Promise.all(Object.entries(textFiles).map(([name, value]) => writeFile(join(out, name), value)));
 console.log(`Built ${assetCount} asset files; site size ${bytes} bytes.`);
