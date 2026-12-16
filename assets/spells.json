@@ -1,0 +1,277 @@
+{
+  "elon": {
+    "id": "elon-shadow-bolt",
+    "dark": [
+      0.004,
+      0.0005,
+      0.012
+    ],
+    "core": [
+      0.012,
+      0.002,
+      0.075
+    ],
+    "primary": [
+      0.44,
+      0.025,
+      1.7
+    ],
+    "secondary": [
+      1.35,
+      0.025,
+      0.72
+    ],
+    "filamentPrimary": [
+      0.3,
+      0.012,
+      1.0
+    ],
+    "filamentSecondary": [
+      0.78,
+      0.02,
+      0.66
+    ],
+    "filamentTertiary": [
+      1.15,
+      0.035,
+      0.92
+    ],
+    "sparkPrimary": [
+      0.62,
+      0.035,
+      1.7
+    ],
+    "sparkSecondary": [
+      1.25,
+      0.04,
+      0.76
+    ],
+    "bridge": [
+      0.38,
+      0.015,
+      1.25
+    ],
+    "lightColor": 9123327,
+    "seed": 3600
+  },
+  "mark": {
+    "id": "mark-ivory",
+    "dark": [
+      0.018,
+      0.019,
+      0.021
+    ],
+    "core": [
+      0.1,
+      0.11,
+      0.12
+    ],
+    "primary": [
+      1.18,
+      1.14,
+      0.91
+    ],
+    "secondary": [
+      0.45,
+      0.57,
+      0.92
+    ],
+    "filamentPrimary": [
+      0.82,
+      0.8,
+      0.67
+    ],
+    "filamentSecondary": [
+      0.63,
+      0.7,
+      0.96
+    ],
+    "filamentTertiary": [
+      1.0,
+      0.98,
+      0.82
+    ],
+    "sparkPrimary": [
+      0.76,
+      0.78,
+      0.82
+    ],
+    "sparkSecondary": [
+      0.59,
+      0.68,
+      1.0
+    ],
+    "bridge": [
+      0.95,
+      0.92,
+      0.75
+    ],
+    "lightColor": 14674175,
+    "seed": 19777
+  },
+  "jensen": {
+    "id": "jensen-emerald",
+    "dark": [
+      0.001,
+      0.014,
+      0.005
+    ],
+    "core": [
+      0.004,
+      0.08,
+      0.026
+    ],
+    "primary": [
+      0.06,
+      1.2,
+      0.31
+    ],
+    "secondary": [
+      0.28,
+      1.65,
+      0.64
+    ],
+    "filamentPrimary": [
+      0.03,
+      0.68,
+      0.19
+    ],
+    "filamentSecondary": [
+      0.11,
+      1.0,
+      0.38
+    ],
+    "filamentTertiary": [
+      0.38,
+      1.25,
+      0.64
+    ],
+    "sparkPrimary": [
+      0.08,
+      0.86,
+      0.25
+    ],
+    "sparkSecondary": [
+      0.32,
+      1.34,
+      0.57
+    ],
+    "bridge": [
+      0.04,
+      0.72,
+      0.22
+    ],
+    "lightColor": 4587384,
+    "seed": 27185
+  },
+  "sam": {
+    "id": "sam-electric-blue",
+    "dark": [
+      0.002,
+      0.008,
+      0.04
+    ],
+    "core": [
+      0.005,
+      0.024,
+      0.1
+    ],
+    "primary": [
+      0.11,
+      0.55,
+      2.4
+    ],
+    "secondary": [
+      0.8,
+      0.15,
+      2.1
+    ],
+    "filamentPrimary": [
+      0.018500220124016652,
+      0.26225065751888765,
+      1.0
+    ],
+    "filamentSecondary": [
+      0.16202937562896222,
+      0.08021982030622662,
+      1.0
+    ],
+    "filamentTertiary": [
+      0.3277780980458375,
+      0.13843161502267545,
+      1.0
+    ],
+    "sparkPrimary": [
+      0.15,
+      0.48,
+      1.0
+    ],
+    "sparkSecondary": [
+      0.57,
+      0.22,
+      1.0
+    ],
+    "bridge": [
+      0.18,
+      0.45,
+      2.1
+    ],
+    "lightColor": 2526463,
+    "seed": 0
+  },
+  "dario": {
+    "id": "dario-terracotta",
+    "dark": [
+      0.045,
+      0.008,
+      0.001
+    ],
+    "core": [
+      0.16,
+      0.035,
+      0.006
+    ],
+    "primary": [
+      1.45,
+      0.25,
+      0.035
+    ],
+    "secondary": [
+      1.8,
+      0.68,
+      0.12
+    ],
+    "filamentPrimary": [
+      0.95,
+      0.16,
+      0.025
+    ],
+    "filamentSecondary": [
+      1.26,
+      0.38,
+      0.045
+    ],
+    "filamentTertiary": [
+      1.75,
+      0.65,
+      0.12
+    ],
+    "sparkPrimary": [
+      1.18,
+      0.27,
+      0.035
+    ],
+    "sparkSecondary": [
+      1.8,
+      0.64,
+      0.12
+    ],
+    "bridge": [
+      1.15,
+      0.2,
+      0.03
+    ],
+    "lightColor": 16751165,
+    "seed": 55920
+  }
+}

@@ -1,30 +1,58 @@
-# The Conclave
+# The Conclave 2
 
-Open the supplied HTML file in a WebGL 2 browser. Everything runs locally. The scene uses five original masked conjurers, a woodland clearing and a ruined arcade. No network requests, account, plug-in or local server are needed after the file is saved.
+An interactive 3D clearing for current Chrome and Safari on recent hardware. C++20 builds the scene in WebAssembly. WebGPU renders the full scene in standard sRGB. The browser handles input, sound and video capture. No account or game engine required.
+
+## Open the player
+
+Open the standalone HTML file directly. It contains the code, textures, foliage, shader sources and sound synthesis. It makes no network requests. Press **9** for the 39-second sequence and **M** for sound. With reduced motion enabled the scene opens paused.
+
+For a website, serve the contents of `dist/site/` together over HTTPS. This edition also works in a subdirectory. Keep the relative `assets/` path. The 16 images have content hashes in their filenames. Cache those images for long periods and revalidate the HTML on each visit. Where available, Cache Storage retains loaded images. There is no server programme, telemetry or upload endpoint.
+
+WebGPU requires browser and GPU support. The WebGL 2 fallback retains the five animated figures, spell colours, fire, cameras and audio. It disables the advanced weather and lens effects. The Display panel identifies the active renderer. For testing, append `?renderer=gpu` or `?renderer=gl` to the URL to request a specific renderer.
+
+## Cast
+
+This edition uses the five original masked figures from the C++ scene. Each position uses the corresponding colour, palette, particle behaviour and sound. The separate original cast archive contains the older rigged models. Those likenesses are pending the owner's upload and are absent from this build.
+
+| Position from the opening camera | Original assignment | Spell | Light |
+|---|---|---|---|
+| Left | Elon | Shadow Bolt | `#8b35ff` |
+| Centre left | Mark | Ivory | `#dfe8ff` |
+| Centre | Jensen | Emerald | `#45ff78` |
+| Centre right | Sam | Electric Blue | `#268cff` |
+| Right | Dario | Terracotta | `#ff9a3d` |
 
 ## Controls
 
-| Action | Input |
+| Input | Action |
 |---|---|
-| Look around | Drag, touch, or arrow keys |
-| Zoom | Scroll, pinch, + or − |
-| Whole circle or hearth | 1 or 2 |
-| Alder, Ember, Sol, Tide and Vesper | 3 through 7 |
-| Moving camera | 8 |
-| Play or pause | Space |
-| Start again at the circle | R |
-| Sound | M |
-| Fullscreen when supported | F |
-| Hide or restore controls | H or double-tap the scene |
-| Save the scene without its controls | Display menu → Save frame |
+| 1, 2 | Circle, hearth |
+| 3 to 7 | Five portraits, left to right |
+| 8, 9, 0 | Drift, director, free flight |
+| Drag, scroll, pinch | Orbit or look around, zoom or move |
+| Arrow keys, plus, minus | Orbit and zoom |
+| W A S D, Q E, Shift | Fly, descend or climb, go faster |
+| Space, comma, full stop | Play or pause, step back or forward by 1/24 second |
+| M, F, H | Sound, fullscreen when available, hide controls |
+| Double tap or Escape | Toggle controls or restore them |
+| R | Restart the scene clock and return to the circle |
 
-Sound starts muted. The scene starts paused if the device requests reduced motion. Camera changes then snap into place. The five conjurers raise their hands together once every 24 seconds. The first peak occurs about four seconds after starting. The other motions follow independent clocks.
+Use the sliders button to open four panels.
 
-Automatic resolution follows the viewport, display density and measured browser frame cadence. The display menu also offers fixed ceilings up to 3840 × 2160. Lower the resolution on slower machines. Portrait mode widens the field of view to keep all five figures in frame. A saved PNG uses the current render size.
+- **Scene** controls weather, light, wind and playback speed. Storm includes lightning flashes. Snow builds up and melts. The rain leaves wet ground that dries over time.
+- **Camera** controls flight, focal length, focus, depth of field and motion blur. Save frame writes a PNG at the current drawing resolution.
+- **Film** saves up to 48 positions in browser storage. Add two or more positions, set the path length and press Play path. Live playback goes there and back. An export makes one trip. Save and Load transfer positions as JSON between browsers. Keep a saved copy if browser storage may be cleared.
+- **Display** controls resolution, exposure and performance figures. Automatic quality measures frame cadence and GPU time where available. It can change resolution while playing. A manual choice caps resolution at that size and the display's pixel budget.
 
-## Build
+## Film
 
-Use Node.js 20 or later and Zig 0.14.1 on a POSIX shell. If Zig is already on PATH, skip the Python commands.
+Choose Director, Current view or Saved path. Select 1080p, 1440p or 4K and press Export MP4. The director runs for 39 seconds at normal speed. Current view starts at the current scene time. Saved paths use the chosen path duration. Press Escape or Cancel to return to the scene.
+
+The exporter advances in fixed 24 fps steps and writes H.264 video in memory. It synthesises the soundtrack independently of live mute and adds AAC stereo at 48 kHz when the browser supports it. The result downloads locally. A long 4K export can use several hundred megabytes. A smaller size or shorter path reduces memory use. The encoder and GPU can differ between machines. The camera timeline and simulation time are fixed.
+
+## Build from source
+
+Use Node.js and Zig. The tested toolchain was Node.js 26.15 and Zig 0.14.1 on macOS. A Zig installation on PATH takes precedence. Alternatively install the compiler inside the project.
 
 ```sh
 python3 -m venv .venv
@@ -32,39 +60,35 @@ python3 -m venv .venv
 npm run build
 ```
 
-The build invokes Zig's C++ compiler, then Node inlines the Wasm, shaders, scripts, styles and four textures in `dist/index.html`. Runtime JavaScript has no package dependencies. To host this version, serve that file as HTML on a static site, including under a subdirectory. No server-side code is needed. A host that imposes an additional Content Security Policy must permit the embedded scripts, styles, data images and WebAssembly compilation.
+The build writes `build/scene.wasm`, `dist/index.html` and `dist/site/`. All required materials are included. Optional asset preparation is documented in [CREDITS.md](CREDITS.md).
 
-## Test
+## Checks
+
+Install Chrome and the development dependency. Use Playwright's WebKit for repeatable checks alongside installed Safari.
 
 ```sh
 npm ci
+npx playwright-core install webkit
 npm test
-npx playwright-core install webkit firefox
 npm run test:engines
-npm run bench
+EXPORT_WIDTH=3840 npm run test:hosted
 ```
 
-The Chrome tests and film exporter use an installed Chrome. WebKit and Firefox use Playwright builds. The engine tests check memory bounds, finite vertices, indices, repeated poses, fixed topology and camera state. The browser tests cover controls, touch emulation, context restoration and fallback. The benchmark samples requestAnimationFrame intervals over 4.2 seconds per resolution. It measures browser cadence, which can differ from GPU completion and physical display rate.
-
-## Reproduce the 16-second preview
-
-A machine with Chrome, Playwright Core, FFmpeg with libx264 and AAC, and sufficient free space can render the film from the built page. Run these from this directory after building and installing test dependencies. The tools refuse to replace existing MP4s.
+On macOS, `EXPORT_WIDTH=3840 npm run test:safari` opens one temporary loopback test page in installed Safari. It uses no browser automation permissions. The page drives only its own copy of the static site and returns test results and a one-second MP4 to the local test server.
 
 ```sh
-npm run film -- build/preview.mp4 3840
-sh tools/finish.sh build/preview.mp4 build/The-Conclave.mp4
+HEIGHTS=1080,1440,2160 SAMPLES=210 npm run bench -- chrome
+HEIGHTS=1080,1440,2160 SAMPLES=210 npm run bench -- webkit
+WEATHER=1 HEIGHTS=1440,2160 SAMPLES=210 npm run bench -- chrome
+npm run film -- build/scene-4k.mp4 3840 39
 ```
 
-The first step samples the browser simulation at fixed 1/24-second intervals. The second adds an offline render of the same sound engine. Camera samples and the random seeds are fixed. Colour, antialiasing and encoded bytes can vary across drivers and codecs.
+The benchmark waits for each group of three GPU submissions after 15 warm-up frames. Results measure rendering throughput. The display refresh rate, window size and browser scheduling also affect live playback. Weather values 0 to 3 select clear, rain, storm and snow. The film command accepts `BROWSER=webkit`, `WEATHER` and `CAMERA_PATH` as environment variables. Give it a fresh output filename.
 
-## Implementation
+## Engine notes
 
-- `src/mesh.hpp` builds indexed geometry in fixed WebAssembly memory. Each vertex has position, normal, colour and a material index. The JavaScript bridge reads a six-word mesh descriptor and a 40-float scene state.
-- `src/woodland.hpp` builds terrain, plants, the broken arcade and the stone fireplace from a fixed seed.
-- `src/circle.hpp` models the five figures, articulated hands, folded cloth, masks and floating orbs. The cloth is animated procedurally. The bodies and costumes are original geometry.
-- `src/scene.cpp` drives the choreography, light intensity, camera interpolation and orbit limits.
-- `shaders/` contains the WebGL 2 passes for surface shading, moon and fire shadows, volumetric fire and smoke, atmospheric scattering, magical particles, bloom and final colour.
-- `web/` handles WebGL resource management, loading, audio, accessibility and input. The static moon shadow is baked on the first frame. The moving fire shadow cube includes the hearth and the five conjurers.
-- `tools/` contains the compiler invocation, single-file packer and offline film exporter.
-
-The original browser player, the VPS repository and The Pearl remain separate. No original likeness meshes, Pearl code or proprietary engines are required. See CREDITS.md for the four texture sources.
+- C++ creates the terrain, ruins, woodland, cast and camera transforms. A SIMD light grid stores sky irradiance and the contribution from reflected firelight. The browser uploads compact scanned plants, pine sprays and material mipmaps. Supported adapters use BC1 for opaque colour maps.
+- WebGPU generates visibility commands from scene bounds. The renderer uses normal and roughness maps, parallax on the soil, anisotropic GGX, approximate foliage scattering, moon shadows, six fire shadow faces and five projections for the spells.
+- A 3D compute grid transports fuel, heat, smoke and velocity at 30 Hz. Ten burning logs settle independently. Advected gas, heat distortion, ash, sparks and wind use the same scene clock. Seeking reconstructs the local fire field, so stepping backwards can give different flames.
+- The renderer integrates mist and light shafts, estimates ambient occlusion from depth, traces reflections on screen and resolves history against the previous camera. Screen-space reflections lose objects outside the frame. Live rendering shortens some filter passes. Film export uses full sampling. All output is SDR.
+- Web Audio builds the fire, wind, weather and five spell voices locally. Distance and camera direction drive stereo placement. The offline mix uses the same sources and an impulse response generated from a fixed seed.

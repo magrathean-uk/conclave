@@ -1,0 +1,68 @@
+[
+  {
+    "texture": "pine",
+    "variant": 0,
+    "vertices": 6487,
+    "indices": 34776
+  },
+  {
+    "texture": "needles",
+    "variant": 0,
+    "vertices": 41233,
+    "indices": 100032
+  },
+  {
+    "texture": "fern",
+    "variant": 1,
+    "vertices": 600,
+    "indices": 2145
+  },
+  {
+    "texture": "fern",
+    "variant": 2,
+    "vertices": 572,
+    "indices": 2022
+  },
+  {
+    "texture": "fern",
+    "variant": 3,
+    "vertices": 200,
+    "indices": 705
+  },
+  {
+    "texture": "fern",
+    "variant": 4,
+    "vertices": 203,
+    "indices": 732
+  },
+  {
+    "texture": "grass",
+    "variant": 5,
+    "vertices": 184,
+    "indices": 441
+  },
+  {
+    "texture": "grass",
+    "variant": 6,
+    "vertices": 423,
+    "indices": 1014
+  },
+  {
+    "texture": "grass",
+    "variant": 7,
+    "vertices": 289,
+    "indices": 699
+  },
+  {
+    "texture": "grass",
+    "variant": 8,
+    "vertices": 609,
+    "indices": 1437
+  },
+  {
+    "texture": "grass",
+    "variant": 9,
+    "vertices": 406,
+    "indices": 960
+  }
+]

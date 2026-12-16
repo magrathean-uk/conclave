@@ -1,0 +1,206 @@
+// ISO BMFF writer for two finite WebCodecs tracks. One chunk per track, fast
+// start metadata, fixed simulation timestamps and no dependency on real time.
+function movieFile(video,audio,width,height,fps,seconds){
+  const u8=(...v)=>Uint8Array.from(v),u16=v=>u8(v>>>8,v),u32=v=>u8(v>>>24,v>>>16,v>>>8,v);
+  const zeros=n=>new Uint8Array(n);
+  const text=s=>new TextEncoder().encode(s);
+  const size=items=>items.reduce((sum,b)=>sum+b.byteLength,0);
+  function concat(...items){
+    const result=zeros(size(items));
+    let i=0;
+    for(const bytes of items){result.set(bytes,i);i+=bytes.length}
+    return result;
+  }
+  const box=(type,...items)=>concat(u32(8+size(items)),text(type),...items);
+  const full=(type,version,flags,...items)=>box(type,u8(version,flags>>16,flags>>8,flags),...items);
+  const matrix=concat(u32(65536),zeros(12),u32(65536),zeros(12),u32(1073741824));
+  const ftyp=box('ftyp',text('isom'),u32(512),text('isomiso2avc1mp41'));
+  const duration=Math.round(seconds*1000);
+  const mvhd=full('mvhd',0,0,zeros(8),u32(1000),u32(duration),u32(65536),u16(256),zeros(10),matrix,zeros(24),u32(3));
+  function avc(){
+    const name=text('The Conclave');
+    return box('avc1',zeros(6),u16(1),zeros(16),u16(width),u16(height),u32(72*65536),u32(72*65536),
+      u32(0),u16(1),u8(name.length),name,zeros(31-name.length),u16(24),u16(65535),box('avcC',video.description));
+  }
+  function aac(){
+    // We always request AAC-LC, 48 kHz, two channels. Form the matching
+    // AudioSpecificConfig here. Some Safari builds supply the entire ES
+    // descriptor as decoderConfig.description, others supply its two bytes.
+    // Nesting an ES descriptor in tag 5 silences those exports.
+    const objectType=2,frequencyIndex=3,channels=2;
+    const description=u16((objectType<<11)|(frequencyIndex<<7)|(channels<<3));
+    const desc=(type,...data)=>concat(u8(type,size(data)),...data);
+    const config=desc(4,u8(64,21),zeros(3),u32(192000),u32(192000),desc(5,description));
+    const esds=full('esds',0,0,desc(3,u16(2),u8(0),config,desc(6,u8(2))));
+    return box('mp4a',zeros(6),u16(1),zeros(8),u16(2),u16(16),zeros(4),u32(48000*65536),esds);
+  }
+  const dinf=box('dinf',full('dref',0,0,u32(1),full('url ',0,1)));
+  function track(info,offset,picture){
+    const samples=info.samples;
+    const n=samples.length,scale=picture?fps*1000:48000,step=picture?1000:1024;
+    const header=full('tkhd',0,7,zeros(8),u32(picture?1:2),u32(0),u32(duration),zeros(12),
+      u16(picture?0:256),u16(0),matrix,u32(picture?width*65536:0),u32(picture?height*65536:0));
+    const priming=picture?0:Math.max(0,Math.round(-samples[0].time*48000/1e6));
+    const edits=box('edts',full('elst',0,0,u32(1),u32(duration),u32(priming),u16(1),u16(0)));
+    const mdhd=full('mdhd',0,0,zeros(8),u32(scale),u32(step*n),u16(0x55c4),u16(0));
+    const hdlr=full('hdlr',0,0,u32(0),text(picture?'vide':'soun'),zeros(12),text(picture?'Video\0':'Stereo\0'));
+    const mh=picture?full('vmhd',0,1,zeros(8)):full('smhd',0,0,zeros(4));
+    const table=[
+      full('stsd',0,0,u32(1),picture?avc():aac()),
+      full('stts',0,0,u32(1),u32(n),u32(step)),
+      full('stsc',0,0,u32(1),u32(1),u32(n),u32(1)),
+      full('stsz',0,0,u32(0),u32(n),...samples.map(s=>u32(s.bytes.length))),
+      full('stco',0,0,u32(1),u32(offset))
+    ];
+    if(picture){
+      const sync=samples.flatMap((s,i)=>s.key?[u32(i+1)]:[]);
+      table.push(full('stss',0,0,u32(sync.length),...sync));
+      const offsets=samples.map((s,i)=>(Math.round(s.time*fps/1e6)-i)*step);
+      if(offsets.some(v=>v!==0))table.push(full('ctts',1,0,u32(n),...offsets.map(v=>concat(u32(1),u32(v)))));
+    }
+    return box('trak',header,edits,box('mdia',mdhd,hdlr,box('minf',mh,dinf,box('stbl',...table))));
+  }
+  const raw=video.samples.map(s=>s.bytes),sound=audio.samples.map(s=>s.bytes);
+  const pictureSize=size(raw),mediaSize=8+pictureSize+size(sound);
+  if(mediaSize>=4290000000)throw Error('Shorten this film to keep it under 4 GB.');
+  function moov(offset){
+    return box('moov',mvhd,track(video,offset,true),...(sound.length?[track(audio,offset+pictureSize,false)]:[]));
+  }
+  const offset=ftyp.length+moov(0).length+8;
+  return new Blob([ftyp,moov(offset),u32(mediaSize),text('mdat'),...raw,...sound],{type:'video/mp4'});
+}
+function outputTrack(){
+  const result={samples:[],description:null,error:null};
+  result.output=(chunk,metadata)=>{
+    const bytes=new Uint8Array(chunk.byteLength);
+    chunk.copyTo(bytes);
+    if(metadata?.decoderConfig?.description)result.description=new Uint8Array(metadata.decoderConfig.description).slice();
+    result.samples.push({key:chunk.type==='key',time:chunk.timestamp,bytes});
+  };
+  result.errorHandler=e=>{result.error=e};
+  return result;
+}
+async function audioTrack(seconds,path,cancelled){
+  const track=outputTrack();
+  const config={codec:'mp4a.40.2',numberOfChannels:2,sampleRate:48000,bitrate:192000};
+  if(!globalThis.AudioEncoder||!(await AudioEncoder.isConfigSupported(config)).supported)return track;
+  const sound=await renderScore(seconds,path);
+  const encoder=new AudioEncoder({output:track.output,error:track.errorHandler});
+  try{
+    encoder.configure(config);
+    const left=sound.getChannelData(0),right=sound.getChannelData(1);
+    for(let i=0;i<sound.length;i+=4096){
+      cancelled();
+      const n=Math.min(4096,sound.length-i);
+      const planes=new Float32Array(2*n);
+      planes.set(left.subarray(i,i+n));planes.set(right.subarray(i,i+n),n);
+      const chunk=new AudioData({format:'f32-planar',numberOfChannels:2,sampleRate:48000,numberOfFrames:n,
+        timestamp:Math.round(i*1e6/48000),data:planes});
+      encoder.encode(chunk);chunk.close();
+      while(encoder.encodeQueueSize>24){
+        cancelled();
+        if(track.error)throw track.error;
+        await new Promise(done=>setTimeout(done,4));
+      }
+      if(track.error)throw track.error;
+    }
+    await encoder.flush();
+    if(track.error)throw track.error;
+  }finally{if(encoder.state!=='closed')encoder.close()}
+  return track;
+}
+async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
+  const {width,seconds,view,start=0,speed=1}=options;
+  const height=width*9/16,fps=24;
+  if(![1280,1920,2560,3840].includes(width)||!(seconds>0&&seconds<=120)||!Number.isInteger(seconds*fps))throw Error('Invalid video dimensions or duration.');
+  if(!globalThis.VideoEncoder)throw Error('Video encoding is unavailable.');
+  const config={codec:width>1920?'avc1.640033':'avc1.64002a',width,height,framerate:fps,
+    bitrate:Math.round(width*height*5.9),avc:{format:'avc'},latencyMode:'realtime'};
+  if(!(await VideoEncoder.isConfigSupported(config)).supported)throw Error('H.264 unavailable at this size. Try a smaller resolution.');
+  const count=seconds*fps;
+  const initial=activeView();
+  const fixed=initial.pose?{...initial,pose:structuredClone(initial.pose)}:{...initial};
+  const path=[];
+  const video=outputTrack();
+  const encoder=new VideoEncoder({output:video.output,error:video.errorHandler});
+  const engine=renderer;
+  const previous={...settings};
+  const check=()=>{
+    cancelled();
+    if(video.error)throw video.error;
+    if(renderer!==engine||engine.errors.length)throw Error('Rendering interrupted.');
+  };
+  const sample=elapsed=>{
+    const t=start+elapsed*speed;
+    let shot=view==='current'?fixed:cinema.evaluate(t,view,1/fps,engine.engine,start);
+    if(!shot)throw Error('Save at least two positions first.');
+    if(view==='director'&&settings.focal)shot={...shot,focal:settings.focal};
+    engine.draw(t,shot,1,60);
+    return t;
+  };
+  try{
+    encoder.configure(config);
+    engine.resize(width,height);engine.reset();
+    if(view!=='current'){
+      settings.since=start;settings.wet=previous.weather===1?.82:previous.weather===2?1:0;
+      settings.snow=previous.weather===3?1:0;
+    }
+    for(let k=0;k<5;k++)sample(0);
+    await engine.settle();
+    for(let i=0;i<count;i++){
+      check();
+      const t=sample(i/fps);
+      if(i%2===0||i===count-1)path.push({t,when:i/fps,state:engine.state().slice(),weather:climate(engine.engine,settings,t).slice()});
+      // Read immediately, before the browser presents and discards the canvas.
+      const timestamp=Math.round(i*1e6/fps);
+      const frame=new VideoFrame(canvas,{timestamp,duration:Math.round((i+1)*1e6/fps)-timestamp});
+      try{encoder.encode(frame,{keyFrame:i%(fps*2)===0})}finally{frame.close()}
+      if(i%3===2){
+        progress(.92*(i+1)/count,'Rendering '+(i+1)+' / '+count);
+        await engine.settle();
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+      while(encoder.encodeQueueSize>9){check();await new Promise(resolve=>setTimeout(resolve,4))}
+    }
+    await encoder.flush();check();
+    if(!video.description||video.samples.length!==count)throw Error('The video encoder dropped frames. Try a smaller size.');
+    progress(.94,'Mixing stereo sound');
+    const audio=await audioTrack(seconds,path,check);
+    check();
+    progress(.99,'Writing film');
+    const blob=movieFile(video,audio,width,height,fps,seconds);
+    progress(1,'Film ready');
+    return {blob,stereo:audio.samples.length>0,frames:video.samples.length};
+  }finally{
+    if(encoder.state!=='closed')encoder.close();
+    Object.assign(settings,previous);
+    engine.reset();
+  }
+}
+async function startExport(){
+  if(!renderer||recording)return;
+  const width=+byId('movie-size').value,view=byId('movie-camera').value;
+  const seconds=view==='path'?cinema.duration:+byId('movie-time').value;
+  const wasClean=clean,prior=paused;
+  recording=true;abortExport=false;paused=true;
+  cancelAnimationFrame(pending);pending=0;
+  panel.hidden=true;clean=true;update();syncSound();
+  byId('rendering').hidden=false;
+  const progress=(amount,message)=>{byId('progress').value=amount;byId('export-label').textContent=message};
+  progress(0,'Preparing film');
+  let error;
+  try{
+    const result=await encodeMovie({width,view,seconds,start:view==='current'?sceneTime:0,speed:view==='path'?1:rate},progress,()=>{
+      if(abortExport)throw new DOMException('Cancelled','AbortError');
+    });
+    download(result.blob,'The-Conclave-'+width+'.mp4');
+    notify(result.stereo?'Film saved':'Film saved without audio');
+  }catch(e){
+    if(e.name==='AbortError')notify('Export cancelled');
+    else error=e.message;
+  }finally{
+    byId('rendering').hidden=true;recording=false;clean=wasClean;paused=prior;prev=0;snap=true;
+    if(error){byId('film-hint').textContent=error;panel.hidden=false;clean=false}
+    update();syncSound();resetMeter();resize();redraw();
+  }
+}

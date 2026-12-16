@@ -1,0 +1,71 @@
+// Optional deterministic asset conversion. Inputs are the Poly Haven landscape
+// exports retained in the older scene. Runtime dependencies stay browser-native.
+import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {gzipSync} from 'node:zlib';
+import {join} from 'node:path';
+const world=process.argv[2];
+if(!world)throw Error('Pass the unpacked assets/world directory');
+fs.mkdirSync('build/plants',{recursive:true});
+const manifest=[];
+const bytes=[];
+function model(name){
+  const data=fs.readFileSync(join(world,'optimized',name+'-balanced-v1.glb'));
+  const length=data.readUInt32LE(12);
+  const glb=JSON.parse(data.subarray(20,20+length));
+  function view(id){
+    const b=glb.bufferViews[id],offset=28+length+(b.byteOffset||0);
+    if(b.byteStride)throw Error('Unexpected interleaved mesh');
+    return data.subarray(offset,offset+b.byteLength);
+  }
+  function array(id){
+    const a=glb.accessors[id];
+    const c={5123:Uint16Array,5125:Uint32Array,5126:Float32Array}[a.componentType];
+    const n={SCALAR:1,VEC2:2,VEC3:3}[a.type];
+    const v=view(a.bufferView);
+    return new c(v.buffer,v.byteOffset+(a.byteOffset||0),n*a.count);
+  }
+  function image(index,key,alpha,size=1024){
+    const file='build/plants/'+key+'.texture';
+    fs.writeFileSync(file,view(glb.images[index].bufferView));
+    const args=[file];
+    if(alpha)args.push(join(world,'v9',alpha),'-alpha','off','-compose','CopyOpacity','-composite');
+    args.push('-resize',size+'x'+size,'-strip','-quality','87','assets/'+key+'.webp');
+    execFileSync('magick',args);
+  }
+  function primitive(mesh,part,texture,variant){
+    const src=glb.meshes[mesh].primitives[part];
+    const [p,n,uv]=['POSITION','NORMAL','TEXCOORD_0'].map(k=>array(src.attributes[k]));
+    const idx=array(src.indices);
+    const vertices=p.length/3;
+    const raw=Buffer.alloc(vertices*16);
+    const sn=(x,k)=>Math.max(-k,Math.min(k,Math.round(x*k)));
+    for(let i=0;i<vertices;i++){
+      const offset=i*16;
+      for(let j=0;j<3;j++){
+        raw.writeInt16LE(sn(p[3*i+j]/12,32767),offset+2*j);
+        raw.writeInt8(sn(n[3*i+j],127),offset+8+j);
+      }
+      for(let j=0;j<2;j++){
+        if(Math.abs(uv[2*i+j])>8)throw Error('UV range');
+        raw.writeInt16LE(sn(uv[2*i+j]/8,32767),offset+12+2*j);
+      }
+    }
+    if(vertices>=65536||!idx.every(i=>i<vertices))throw Error('Invalid index');
+    const indices=Buffer.from(Uint16Array.from(idx).buffer);
+    manifest.push({texture,variant,vertices,indices:idx.length});
+    bytes.push(raw,indices);
+    if(indices.length%4)bytes.push(Buffer.alloc(2));
+  }
+  return {image,primitive};
+}
+const fern=model('fern'),pine=model('conifer'),grass=model('grass');
+pine.image(1,'pine');pine.image(4,'needles',null,1536);
+fern.image(1,'fern','fern-alpha-4k.png',1536);
+grass.image(1,'grass','grass-alpha-4k.png');
+pine.primitive(0,0,'pine',0);
+pine.primitive(0,1,'needles',0);
+for(let i=0;i<4;i++)fern.primitive(i,0,'fern',i+1);
+for(let i=0;i<5;i++)grass.primitive(i,0,'grass',5+i);
+fs.writeFileSync('assets/plants.json',JSON.stringify(manifest,null,2)+'\n');
+fs.writeFileSync('assets/plants.bin.gz',gzipSync(Buffer.concat(bytes),{level:9}));

@@ -1,5 +1,6 @@
 #pragma once
 #include "mesh.hpp"
+#include "canopy.hpp"
 namespace wood {
 F height(F x,F z){
     F d=root(x*x+z*z);
@@ -7,11 +8,14 @@ F height(F x,F z){
             .11f*sn(2.31f*x+.57f*z)*cs(1.7f*z)+max(0,d-7)*(.13f+.1f*cs(.5f*x)*sn(z*.36f)));
 }
 V ground(V p){return {p.x,height(p.x,p.z),p.z};}
-void tree(Mesh& m,Random& r,V p,F h,F radius,bool near){
+}
+#include "forest-detail.hpp"
+namespace wood {
+void tree(Mesh& m,Random& r,V p,F h,F radius,bool near,bool plants){
     V lean=ring(tau*r())*r(.1f,1.6f);
     auto centre=[&](F t){return p+up*(t*h)+lean*(t*t)+right*(.09f*sn(t*7));};
     V bark=rgb(0x614a3b)*r(.6f,1.2f);
-    m.surface(near?12:6,near?9:3,[&](F u,F t){
+    m.surface(near?24:7,near?18:4,[&](F u,F t){
         F a=tau*u;
         return centre(t)+ring(a+.15f*sn(t*7))*(radius*(1.03f-t+.6f*sq(sq(1-t)))*(.94f+.12f*sn(a*5+t)));
     },bark,BARK);
@@ -33,6 +37,7 @@ void tree(Mesh& m,Random& r,V p,F h,F radius,bool near){
             m.rod(elbow,elbow+x*r(-.65f,.65f)+d*.28f+up*.55f,.035f,.003f,bark,BARK,4);
         }
         if(y<.3f&&r()<.65f)continue;
+        if(plants&&!near)m.rod(b,end,.052f,.009f,bark,BARK,3);
         V colour=rgb(0x375540)*r(.65f,1.18f);
         int shoots=near?11:5;
         for(int k=0;k<shoots;k++){
@@ -40,12 +45,21 @@ void tree(Mesh& m,Random& r,V p,F h,F radius,bool near){
             V l=mix(b,end,v0), side=x*((k%2?-1:1)*w*.34f*(1.2f-v0));
             V tip=l+side+d*.32f-up*r(.06f,.42f);
             V e=d*r(.12f,.4f);
-            m.quad(l-e,l+e,tip+e*.25f,tip-e*.2f,colour,LEAF);
+            if(plants){
+                if(near)l=v0<.6f?mix(b,elbow,v0/.6f):mix(elbow,end,(v0-.6f)/.4f);
+                canopy::branch(l,tip,e+up*(.08f*sn(a+k)));
+                if(!near){
+                    canopy::branch(l,tip+d*.31f+up*.19f,e+up*.37f);
+                    canopy::branch(l,tip-side*1.56f-up*.29f,e-up*.32f);
+                }
+            }else m.quad(l-e,l+e,tip+e*.25f,tip-e*.2f,colour,LEAF);
             if(near){
                 for(int q=0;q<4;q++){
                     V u=mix(l,tip,r()), f=d*r(-.23f,.23f)+side*.2f-up*r(.08f,.32f);
                     V z=ring(tau*r())*.105f;
-                    m.quad(u-z,u+z,u+f+z*.19f,u+f-z*.1f,colour*r(.75f,1.22f),LEAF);
+                    F shade=r(.75f,1.22f);
+                    if(plants)canopy::branch(u,u+f*shade,z);
+                    else m.quad(u-z,u+z,u+f+z*.19f,u+f-z*.1f,colour*shade,LEAF);
                 }
             }
         }
@@ -120,7 +134,8 @@ void ruin(Mesh& m,Random& r,Space s){
         m.box(yaw(p,r()*tau),{r(.1f,.44f),r(.08f,.4f),r(.1f,.35f)},rock*r(.6f,1.04f),STONE);
     }
 }
-void hearth(Mesh& m,Random& r){
+U logIndices[11];
+void hearth(Mesh& m,Random& r,bool detailed){
     for(int j=0;j<18;j++){
         F a=tau*j/18;
         Space s=yaw(ring(a)*r(.69f,.73f)+up*.055f,a);
@@ -131,20 +146,38 @@ void hearth(Mesh& m,Random& r){
         m.oval({p},{.077f,.047f,.072f},rgb(0xd43907)*r(.32f,1),COAL,7,4,.21f);
     }
     for(int j=0;j<10;j++){
+        logIndices[j]=m.ni;
+        U start=m.nv;
         F a=j*2.4f;
         V p=ring(a)*.56f+up*.106f;
         V b=ring(a+2.7f)*r(.12f,.32f)+up*r(.21f,.39f);
         F w=r(.054f,.094f);
-        m.rod(p,b,w,w*.82f,rgb(0x462720),BARK,12);
-        m.oval(axis(p,b-p),{w,.008f,w},rgb(0x5f3521),MATTE);
-        for(int k=0;k<6;k++){
-            V off=axis(p,b-p).dir(ring(r()*tau));
-            m.rod(mix(p,b,.26f)+off*(w*.96f),mix(p,b,.9f)+off*(w*.84f),.004f,.002f,rgb(0xff4607)*r(.6f,2.2f),LIGHT,4);
+        Space trunk=axis(p,b-p);
+        auto rim=[&](F u,F t){
+            F radius=w*(1-.18f*t)*(.986f+.062f*sn(11*tau*u+2*t)+.04f*sn(7*t+6*u*tau)+.029f*cs(17*tau*u+3*t));
+            return mix(p,b,t)+trunk.dir(ring(tau*u))*radius;
+        };
+        m.surface(32,14,rim,rgb(0x6d4736),LOG);
+        for(int cap=0;cap<2;cap++){
+            V centre=cap?b:p;
+            m.surface(32,4,[&](F u,F v){
+                F nick=sn(6*tau*u+.78f*sn(8*tau*u))*v*(1-v);
+                return mix(centre,rim(u,cap),v)+trunk.y*(.015f*nick);
+            },rgb(0x513122),detailed?SCORIA:LOG);
+        }
+        // Store log-local coordinates in the unused albedo field. The shader
+        // keeps the grain and fissures attached as each trunk burns down.
+        for(U k=start;k<m.nv;k++){
+            Vertex& vertex=m.v[k];
+            vertex.mat+=F(j)/16.f;
+            V d=vertex.p-p;
+            if(detailed)vertex.c={dot(d,trunk.y),dot(d,trunk.x),dot(d,trunk.z)};
         }
     }
 }
 U hearthOffset;
-void make(Mesh& m){
+void make(Mesh& m,bool plants=false){
+    canopy::count=0;
     Random r{567982};
     m.surface(148,148,[](F u,F v){
         F x=(u-.5f)*70,z=(.5f-v)*70;
@@ -158,7 +191,7 @@ void make(Mesh& m){
         V p=ground(ring(a)*d);
         if(absf(p.x)<5.2f&&p.z<-3&&p.z>-12)continue;
         if(absf(p.x)<2.5f&&p.z>0&&p.z<8)continue;
-        tree(m,r,p-up*.26f,r(8,19),r(.105f,.415f),d<11);
+        tree(m,r,p-up*.26f,r(8,19),r(.105f,.415f),d<11,plants);
     }
     for(int i=0;i<820;i++){
         F a=r()*tau,d=r(1,13);
@@ -175,19 +208,39 @@ void make(Mesh& m){
             V b=p+ring(j*2.4f)*r(0,.16f)-up*.045f;
             V h=up*(size*r(.38f,1.13f)),w=ring(j*2.1f)*r(.008f,.022f),lean=ring(j*2.4f)*(r(.17f,.94f)*size);
             V mid=b+h*.6f+lean*.25f, tip=b+h+lean;
+            if(plants){
+                w=w*.62f;
+                V bend=b+h*.89f+lean*.58f;
+                tip=tip-h*(.11f+.125f*sn(.51f*i+j));
+                m.quad(b-w,b+w,mid+w*.71f,mid-w*.71f,col*.74f,LEAF);
+                m.quad(mid-w*.71f,mid+w*.71f,bend+w*.37f,bend-w*.37f,col*.88f,LEAF);
+                m.quad(bend-w*.37f,bend+w*.37f,tip+w*.022f,tip,col,LEAF);
+                continue;
+            }
             m.quad(b-w,b+w,mid+w*.67f,mid-w*.67f,col,LEAF);
             m.quad(mid-w*.67f,mid+w*.67f,tip+w*.04f,tip,col,LEAF);
         }
     }
-    for(int i=0;i<74;i++)fern(m,r,ground(ring(tau*r())*r(3.15f,7.9f)),r(.33f,1));
+    if(!plants)for(int i=0;i<74;i++)fern(m,r,ground(ring(tau*r())*r(3.15f,7.9f)),r(.33f,1));
     // Slender trunks behind the main stand break up gaps in the far silhouette.
     for(int i=0;i<320;i++){
         V p=ground(ring(r()*tau)*r(18,33));
         V b=p+up*r(10,21)+ring(tau*r())*r(.12f,2.f);
         m.rod(p-up,b,r(.09f,.31f),.025f,rgb(0x3c3431),BARK,5);
+        if(plants)for(int j=0;j<19;j++){
+            F f=j/19.f,a=j*2.4f+i;
+            V v=mix(p,b,.43f+.57f*f);
+            V tip=v+ring(a)*(.63f+1.74f*(1-f))-up*(.32f+.51f*sn(a*3));
+            canopy::branch(v,tip,ring(a+pi*.5f)+up*(.84f*cs(a)));
+        }
     }
     ruin(m,r,yaw({1,0,-9},-.19f));
+    Random extra{72389};
+    litter(m,extra);
+    tracery(m,extra,yaw({1,0,-9},-.19f));
+    mountains(m);
     hearthOffset=m.ni;
-    hearth(m,r);
+    hearth(m,r,plants);
+    logIndices[10]=m.ni;
 }
 }

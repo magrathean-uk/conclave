@@ -8,7 +8,7 @@ try{
   const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(url);
+  await page.goto(url+'?renderer=gl');
   await page.waitForFunction(()=>document.body.dataset.ready);
   await page.locator('#play').tap();
   const session=await page.context().newCDPSession(page);
@@ -34,10 +34,21 @@ try{
   await page.waitForFunction(()=>renderer&&document.getElementById('loader').hidden);
   assert(await page.evaluate(()=>shot.id===5&&paused&&renderer.gl.getError()===0));
   assert.deepEqual(errors,[]);
+  const modern=await browser.newPage({reducedMotion:'reduce'});
+  await modern.goto(url+'?renderer=gpu');
+  await modern.waitForFunction(()=>document.body.dataset.ready);
+  await modern.evaluate(()=>{choose(3);changeWeather(1);window.initialDevice=renderer.device;initialDevice.destroy()});
+  await modern.waitForFunction(()=>renderer?.device&&renderer.device!==initialDevice&&document.body.dataset.ready);
+  assert(await modern.evaluate(()=>shot.id===3&&settings.weather===1&&paused));
+  const unavailable=await browser.newPage({reducedMotion:'reduce'});
+  await unavailable.addInitScript(()=>Object.defineProperty(navigator,'gpu',{value:undefined}));
+  await unavailable.goto(url);
+  await unavailable.waitForFunction(()=>document.body.dataset.ready);
+  assert.equal(await unavailable.evaluate(()=>renderer.kind),'WebGL 2');
   const fallback=await browser.newPage();
   await fallback.addInitScript(()=>{HTMLCanvasElement.prototype.getContext=()=>null;});
-  await fallback.goto(url);
+  await fallback.goto(url+'?renderer=gl');
   await fallback.waitForSelector('#failure');
   assert.match(await fallback.locator('#failure p').textContent(),/WebGL 2/);
-  console.log('Touch drag, pinch, restored context and no-WebGL fallback passed');
+  console.log('Touch drag, pinch, device loss, restored WebGL context and capability fallbacks passed');
 }finally{await browser.close()}

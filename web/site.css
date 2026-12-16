@@ -71,3 +71,64 @@ dd{margin:0;text-align:right;color:#ccd1d4}
 }
 @media(max-width:355px){h1 svg{display:none}}
 @media(prefers-reduced-motion:reduce){button{transition:none}}
+
+/* Controls stay out of the picture when recording or taking a still. */
+#director[aria-pressed=true],#panel button[aria-pressed=true]{color:#ffe6ae;border-color:#d8b6798c;background:#4a3926}
+#director svg rect{stroke-width:1.5}
+#panel{width:min(350px,calc(100vw - 24px));padding:15px 19px 19px;max-height:calc(100dvh - 105px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overscroll-behavior:contain;scrollbar-color:#bb9c65 transparent;scrollbar-width:thin;background:linear-gradient(153deg,#181d20f5,#0b1014f5);box-shadow:0 16px 70px #0007}
+.panel-head,.setting,.slider,.row,.weather-grid,.tabbar{display:flex;align-items:center;justify-content:space-between;gap:7px}
+#panel .kicker,.subhead{color:#efd5a4;font-size:11px;letter-spacing:.17em;text-transform:uppercase;font-weight:550}
+.subhead{margin:18px 0 11px}
+#panel .kicker{font:16px Georgia,serif;letter-spacing:.065em;text-transform:none}
+#panel button{height:36px;min-width:0;flex:1;border:1px solid #d9c9a430;background:#c3d3d90b;padding:0 9px;border-radius:9px;font-size:13px;white-space:nowrap}
+#panel button:hover:enabled,#panel button:focus-visible{background:#f9dfae20;border-color:#f0d5a484}
+#panel button:disabled,#panel input:disabled,#panel select:disabled{opacity:.41;cursor:auto}
+#panel #close-panel{width:29px;height:29px;padding:4px;flex:none;border:0;border-radius:50%;background:transparent}
+#panel #close-panel svg{width:17px}
+#panel .tabbar{margin:12px 0;gap:0;border-bottom:1px solid #ebcf9626}
+#panel .tabbar button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:0 5px;color:#b8c0c4}
+#panel .tabbar button[aria-pressed=true]{color:#f5d69d;border-color:#ebcf96}
+#panel .weather-grid button{height:64px;flex-direction:column;gap:6px;font-size:12px;padding:8px 2px}
+#panel .weather-grid button[aria-pressed=true],#panel .row button[aria-pressed=true]{color:#ffdfa4;background:#55412b;border-color:#d6b26b8c}
+#panel .row{margin-top:14px}
+#panel .setting{margin:17px 0;font-size:13px}
+#panel select{font-size:13px;padding:6px 8px;border-radius:7px;max-width:62%;margin-left:0}
+#panel .slider{margin-top:14px;font-size:13px}
+#panel output{margin:0;font-size:12px;font-variant-numeric:tabular-nums}
+#panel input[type=range]{margin:4px 0 0;width:100%;accent-color:#edd09a;cursor:pointer;height:20px}
+#panel p{font-size:12px;line-height:1.46;color:#bec7c8;margin:10px 0 0}
+#panel hr{border:0;border-top:1px solid #c09a673b;margin:15px 0}
+#panel dl{font-size:13px}
+#panel #stats{padding:14px 0;line-height:1.7}
+#panel #diagnostics,#panel #hide,#panel .primary{width:100%}
+#panel #record{background:#efd5a4;color:#211e17;border-color:#f5d6a3;font-weight:600}
+#film-hint{text-align:center}
+#panel #storm-warning.active{color:var(--gold)}
+#rendering{position:fixed;z-index:6;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;background:#050b136b;backdrop-filter:blur(5px)}
+#rendering span{font:22px Georgia,serif;letter-spacing:.04em;text-shadow:0 1px 6px #000}
+#rendering button{background:#0b0e11ce;border:1px solid #ebcf9670;padding:0 18px}
+progress{accent-color:#edd09a;width:min(300px,75vw)}
+#performance{position:fixed;top:88px;left:var(--gap);white-space:pre;pointer-events:none;border-radius:10px;background:#071017da;padding:10px 14px;color:#ffdfa4;font:12px/1.6 ui-monospace,monospace}
+#flight{position:fixed;bottom:92px;left:var(--gap);touch-action:none}
+#flight button{touch-action:none;user-select:none;-webkit-user-select:none}
+.clean :is(#flight,#performance,#panel){display:none!important}
+@media(max-width:900px){#flight{bottom:150px}}
+@media(max-width:620px){
+  #panel{right:12px;top:calc(max(14px,env(safe-area-inset-top)) + 48px);max-height:calc(100dvh - 80px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  #performance{top:54px;font-size:10px}
+  h1{font-size:13px}
+}
+@media(max-width:390px){
+  h1{font-size:12px;letter-spacing:.075em}
+  h1 svg{width:25px}
+  .tools button{min-width:31px;padding:5px}
+}
+@media(max-width:340px){
+  #panel{padding:10px 13px}
+  .tools button{min-width:29px;padding:4px}
+  h1{font-size:11px;white-space:nowrap}
+}
+@media(max-height:520px){
+  #panel{top:9px;max-height:calc(100dvh - 18px)}
+  #flight{bottom:65px}
+}

@@ -1,5 +1,5 @@
 #pragma once
-// Freestanding C++20. The buffers stay at fixed addresses for WebGL uploads.
+// Freestanding C++20. The buffers stay at fixed addresses for browser GPU uploads.
 using U = unsigned;
 using F = float;
 constexpr F pi=3.14159265f, tau=2*pi;
@@ -48,7 +48,7 @@ struct Random {
     F operator()(){s^=s<<13;s^=s>>17;s^=s<<5;return (s>>8)*(1.f/16777216);}
     F operator()(F lo,F hi){return lo+(hi-lo)*(*this)();}
 };
-enum Material {MATTE,SOIL,STONE,BARK,LEAF,CLOTH,METAL,DARK,LIGHT,CRYSTAL,COAL,WATER};
+enum Material {MATTE,SOIL,STONE,BARK,LEAF,CLOTH,METAL,DARK,LIGHT,CRYSTAL,COAL,WATER,MOSS,CLIFF,LOG,SCORIA,PRISM};
 struct Vertex {V p,n,c; F mat;};
 struct Mesh {
     Vertex* v; U* i; U cap,ic, nv=0,ni=0;

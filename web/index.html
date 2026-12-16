@@ -19,18 +19,86 @@
     <h1><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17"/><path d="M24 1 37 33H11ZM24 47 11 15H37ZM2 24H46"/><path fill="currentColor" d="m24 15 3 9-3 9-3-9Z"/></svg>The Conclave</h1>
     <div class="tools rail">
       <button id="sound" aria-label="Enable sound" aria-pressed="false" title="Sound (M)"></button>
-      <button id="settings" aria-label="Display and controls" title="Display and controls" aria-expanded="false" aria-controls="panel"><svg><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button>
+      <button id="director" aria-label="Play director sequence" title="Director (9)" aria-pressed="false"><svg><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4M8 9v6l4-3Z"/></svg></button>
+      <button id="settings" aria-label="Scene and camera controls" title="Scene and camera controls" aria-expanded="false" aria-controls="panel"><svg><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button>
       <button id="expand" aria-label="Enter fullscreen" title="Fullscreen (F)"><svg><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
     </div>
   </header>
-  <aside id="panel" hidden aria-label="Display and controls">
-    <label for="quality">Resolution</label>
-    <select id="quality"><option value="auto">Automatic</option><option value="720">Up to 720p</option><option value="1080">Up to 1080p</option><option value="1440">Up to 1440p</option><option value="2160">Up to 4K</option></select>
-    <output id="stats"></output>
-    <dl><dt>Orbit</dt><dd>Drag or ← →</dd><dt>Zoom</dt><dd>Pinch, scroll or + −</dd><dt>Camera</dt><dd>1 – 8</dd><dt>Pause</dt><dd>Space</dd><dt>Hide controls</dt><dd>H or double-tap</dd></dl>
-    <button id="snapshot">Save frame</button>
-    <button id="hide">Hide controls</button>
+  <aside id="panel" hidden aria-label="Scene controls">
+    <div class="panel-head">
+      <span class="kicker">The clearing</span>
+      <button id="close-panel" aria-label="Close controls"><svg><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="tabbar" role="group" aria-label="Control sections">
+      <button data-tab="scene-options" aria-pressed="true">Scene</button>
+      <button data-tab="lens-options" aria-pressed="false">Camera</button>
+      <button data-tab="film-options" aria-pressed="false">Film</button>
+      <button data-tab="display-options" aria-pressed="false">Display</button>
+    </div>
+    <section id="scene-options">
+      <div class="subhead">Weather</div>
+      <div class="weather-grid" role="group" aria-label="Weather">
+        <button data-weather="0" aria-pressed="true"><svg><path d="M21 13.4A9.3 9.3 0 0 1 10.6 3 9.3 9.3 0 1 0 21 13.4Z"/><path d="M17 3v6m-3-3h6"/></svg>Clear</button>
+        <button data-weather="1" aria-pressed="false"><svg><path d="M6 14a4 4 0 0 1-1-7.9 6 6 0 0 1 11.6 1.2A3.5 3.5 0 1 1 18 14M8 13l-2 5m7-5-3 8m8-8-2 5"/></svg>Rain</button>
+        <button data-weather="2" aria-describedby="storm-warning" title="Storm with lightning flashes" aria-pressed="false"><svg><path d="M5 15A5 5 0 0 1 5 5a6 6 0 0 1 11.5 2A4 4 0 1 1 18 15M13 9l-5 7h5l-1 6 5-9h-5Z"/></svg>Storm</button>
+        <button data-weather="3" aria-pressed="false"><svg><path d="M12 2v20M3.4 7l17.2 10M3.4 17 20.6 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l4-1-1-4m10 12-1-4 4-1M4 13l4 1-1 4M17 6l-1 4 4 1"/></svg>Snow</button>
+      </div>
+      <div class="setting"><label for="light">Time of day</label><select id="light"><option value="0">Moonlight</option><option value=".42">Blue hour</option><option value="1">Dawn</option></select></div>
+      <label class="slider" for="wind">Wind <output id="wind-v">100%</output></label>
+      <input id="wind" type="range" min="0" max="180" value="100" step="5">
+      <div class="setting"><label for="speed">Playback</label><select id="speed"><option value=".125">⅛ speed</option><option value=".25">¼ speed</option><option value=".5">½ speed</option><option value="1" selected>Normal</option></select></div>
+      <div class="row"><button id="step-back" title="Previous frame (,)">−1 frame</button><button id="step-next" title="Next frame (.)">+1 frame</button></div>
+      <p id="storm-warning">Storm includes lightning flashes.</p>
+    </section>
+    <section id="lens-options" hidden>
+      <div class="subhead">Movement</div>
+      <div class="row"><button id="auto-director">Director</button><button id="free">Free flight</button></div>
+      <p id="flight-help" hidden>Drag to look. Use W A S D to fly, Q E to descend or climb. Hold Shift to move faster.</p>
+      <label class="slider" for="lens">Focal length <output id="lens-v">35 mm</output></label>
+      <input id="lens" type="range" min="18" max="85" value="35">
+      <label class="slider" for="focus">Focus <output id="focus-v">Auto</output></label>
+      <input id="focus" type="range" min="0" max="160" value="0">
+      <label class="slider" for="aperture">Depth of field <output id="aperture-v">22%</output></label>
+      <input id="aperture" type="range" min="0" max="100" value="22">
+      <label class="slider" for="motion">Motion blur <output id="motion-v">Off</output></label>
+      <input id="motion" type="range" min="0" max="100" value="0" step="5">
+      <div class="row"><button id="reset-lens">Reset lens</button><button id="snapshot">Save frame</button></div>
+    </section>
+    <section id="film-options" hidden>
+      <div class="setting"><span>Camera path</span><output id="mark-count">0 points</output></div>
+      <div class="row"><button id="add-mark">Add position</button><button id="remove-mark">Undo</button></div>
+      <label class="slider" for="duration">Path length <output id="duration-v">16 s</output></label>
+      <input id="duration" type="range" min="2" max="120" value="16">
+      <div class="row"><button id="play-path">Play path</button><button id="save-path">Save</button><button id="load-path">Load</button></div>
+      <input id="path-file" type="file" accept=".json,application/json" hidden>
+      <p>Add at least two camera positions. Play traces the path in both directions.</p>
+      <hr>
+      <div class="setting"><label for="movie-camera">Film</label><select id="movie-camera"><option value="director">Director</option><option value="current">Current view</option><option value="path" id="custom-track">Saved path</option></select></div>
+      <div class="setting"><label for="movie-size">Size</label><select id="movie-size"><option value="1920">1080p</option><option value="2560">1440p</option><option value="3840" selected>4K</option></select></div>
+      <div class="setting"><label for="movie-time">Duration</label><select id="movie-time"><option value="6">6 s</option><option value="16">16 s</option><option value="24">24 s</option><option value="39" selected>39 s</option></select></div>
+      <button id="record" class="primary">Export MP4</button>
+      <p id="film-hint">24 fps · Stereo · Full sequence takes 39 s</p>
+    </section>
+    <section id="display-options" hidden>
+      <div class="setting"><label for="quality">Resolution</label><select id="quality"><option value="auto">Automatic</option><option value="720">Up to 720p</option><option value="1080">Up to 1080p</option><option value="1440">Up to 1440p</option><option value="2160">Up to 4K</option></select></div>
+      <label class="slider" for="exposure">Exposure <output id="exposure-v">0 EV</output></label>
+      <input id="exposure" type="range" min="-12" max="12" value="0">
+      <output id="stats"></output>
+      <button id="diagnostics">Show performance</button>
+      <dl><dt>Orbit</dt><dd>Drag or ← →</dd><dt>Zoom</dt><dd>Pinch, scroll or + −</dd><dt>Camera</dt><dd>1 – 8</dd><dt>Director / Flight</dt><dd>9 / 0</dd><dt>Pause</dt><dd>Space</dd><dt>Hide controls</dt><dd>H or double-tap</dd></dl>
+      <button id="hide">Hide controls</button>
+    </section>
+    <p id="compatibility" hidden>WebGL mode. Advanced lighting, weather and lens effects need WebGPU.</p>
   </aside>
+  <output id="performance" hidden></output>
+  <div id="rendering" hidden role="status">
+    <span id="export-label">Preparing film</span><progress id="progress" max="1" value="0"></progress>
+    <button id="stop-export">Cancel</button>
+  </div>
+  <div id="flight" class="rail" hidden>
+    <button data-fly="w" aria-label="Forward">↑</button><button data-fly="s" aria-label="Backwards">↓</button>
+    <button data-fly="q" aria-label="Descend">−</button><button data-fly="e" aria-label="Climb">+</button>
+  </div>
   <footer>
     <div class="rail playback">
       <button id="play" title="Play or pause (Space)" aria-label="Pause"></button>
@@ -40,11 +108,11 @@
       <button data-id="0" aria-pressed="true"><svg><circle cx="12" cy="12" r="8"/><path d="m12 5 6 11H6z"/></svg>Circle</button>
       <button data-id="1"><svg><path d="M12 2c1 6-7 7-7 13a7 7 0 1 0 14 0c0-3-2-5-2-7l-2 3c1-5-3-9-3-9Zm0 20c-5-2-2-6 0-8 3 3 4 6 0 8Z"/></svg>Hearth</button>
       <span class="divider"></span>
-      <button data-id="2" aria-label="Alder" title="Alder (3)" style="--tone:#82e4c4"><svg><path d="M12 22V2M3 7l9 9 9-9M6 3l6 6 6-6M7 21l5-5 5 5"/></svg></button>
-      <button data-id="3" aria-label="Ember" title="Ember (4)" style="--tone:#ffa48d"><svg><path d="m12 2 9 15H3zM6 10h12l-6 12z"/></svg></button>
-      <button data-id="4" aria-label="Sol" title="Sol (5)" style="--tone:#ffce79"><svg><circle cx="12" cy="12" r="5"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5M4 4l4 4m8 8 4 4M4 20l4-4m8-8 4-4"/></svg></button>
-      <button data-id="5" aria-label="Tide" title="Tide (6)" style="--tone:#94daff"><svg><path d="m12 2 7 10-7 10-7-10zM2 10c6-6 14 6 20 0M2 14c6-6 14 6 20 0"/></svg></button>
-      <button data-id="6" aria-label="Vesper" title="Vesper (7)" style="--tone:#cda4ff"><svg><path d="M15 3a9.3 9.3 0 1 0 6 13A9.3 9.3 0 0 1 15 3ZM18 4v6m-3-3h6"/></svg></button>
+      <button data-id="2" aria-label="Shadow Bolt" title="Shadow Bolt (3)" style="--tone:#8b35ff"><svg><path d="M12 22V2M3 7l9 9 9-9M6 3l6 6 6-6M7 21l5-5 5 5"/></svg></button>
+      <button data-id="3" aria-label="Ivory" title="Ivory (4)" style="--tone:#dfe8ff"><svg><path d="m12 2 9 15H3zM6 10h12l-6 12z"/></svg></button>
+      <button data-id="4" aria-label="Emerald" title="Emerald (5)" style="--tone:#45ff78"><svg><circle cx="12" cy="12" r="5"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5M4 4l4 4m8 8 4 4M4 20l4-4m8-8 4-4"/></svg></button>
+      <button data-id="5" aria-label="Electric Blue" title="Electric Blue (6)" style="--tone:#268cff"><svg><path d="m12 2 7 10-7 10-7-10zM2 10c6-6 14 6 20 0M2 14c6-6 14 6 20 0"/></svg></button>
+      <button data-id="6" aria-label="Terracotta" title="Terracotta (7)" style="--tone:#ff9a3d"><svg><path d="M15 3a9.3 9.3 0 1 0 6 13A9.3 9.3 0 0 1 15 3ZM18 4v6m-3-3h6"/></svg></button>
       <span class="divider"></span>
       <button data-id="7" aria-label="Drift" title="Moving camera (8)"><svg><ellipse cx="12" cy="12" rx="11" ry="5" transform="rotate(-35 12 12)"/><circle cx="12" cy="12" r="2.5"/></svg><span>Drift</span></button>
     </nav>

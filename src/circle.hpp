@@ -4,8 +4,8 @@ namespace circle {
 constexpr V feet[]={{-2.14f,0,.18f},{-1.38f,0,-1.58f},{0,0,-2.16f},{1.38f,0,-1.58f},{2.14f,0,.18f}};
 constexpr F turns[]={1.18f,.55f,0,-.55f,-1.18f};
 constexpr F scales[]={.97f,.94f,1.07f,.99f,1.02f};
-constexpr U fabrics[]={0x245358,0x68343b,0x363058,0x254361,0x61402d};
-constexpr U colours[]={0x55f4ce,0xff8365,0xfdd079,0x8be4ff,0xd1a0ff};
+constexpr U fabrics[]={0x3d284c,0x5f5753,0x193f35,0x243456,0x5b3020};
+constexpr U colours[]={0x8b35ff,0xdfe8ff,0x45ff78,0x268cff,0xff9a3d};
 const V gold=rgb(0xe5aa59), iron=rgb(0x453026),black=rgb(0x0d0a11);
 
 void mask(Mesh& m,Space s,int id,V glow,V cloth){
@@ -147,7 +147,21 @@ V actor(Mesh& m,int id,F time,F pulse){
             F a=t*tau;
             return s(.284f*sn(a),(.867f+j*.102f)*h+.032f*sn(a),.222f*cs(a)-.017f);
         },.006f,gold,METAL);
-    m.box({s(0,.917f*h,.213f),s.x,s.y,s.z},{.062f,.051f,.012f},gold,METAL);
+    // A recessed enamel fastening with a gilt bezel and a faceted centre.
+    F waist=.917f*h;
+    m.oval({s(0,waist,.207f),s.x,s.y,s.z},{.079f,.063f,.018f},iron,METAL,16,8);
+    m.oval({s(0,waist,.221f),s.x,s.y,s.z},{.055f,.043f,.008f},cloth*.58f,CLOTH,16,7);
+    for(int k=0;k<2;k++){
+        m.wire(32,[&](F t){
+            return s((.064f-.016f*k)*sn(tau*t),waist+(.053f-.015f*k)*cs(tau*t),.223f+.004f*k);
+        },.0042f,gold*.78f,METAL,5);
+    }
+    for(int k=0;k<4;k++){
+        F a=tau*k*.25f,b=a+pi*.5f;
+        m.rod(s(.025f*sn(a),waist+.034f*cs(a),.233f),
+              s(.025f*sn(b),waist+.034f*cs(b),.233f),.004f,.003f,gold,METAL,5);
+    }
+    m.oval({s(0,waist,.233f),s.x,s.y,s.z},{.011f,.016f,.009f},glow*.84f, METAL,7,5);
     F lift=.114f*sn(phase)*(1-.6f*call)+call*.256f+.04f*answer;
     V orb=s(.092f*cs(phase*.8f)+.036f*turn,1.235f*h+lift,.626f+.055f*sn(phase*.65f)+.079f*call);
     F nod=.163f+.08f*sn(phase+.6f)-lift*.43f;
@@ -167,11 +181,21 @@ V actor(Mesh& m,int id,F time,F pulse){
         hand(m,s,wrist,orb+s.y*(roll-.063f),k,phase);
     }
     F radius=.091f+pulse*.019f+.005f*sn(phase*3);
-    m.oval({orb},{radius,radius,radius},glow,CRYSTAL,24,16);
-    for(int j=0;j<3;j++){
+    // The crystal material is indexed by its nearest light in both renderers.
+    m.oval({orb},{radius,radius,radius},glow,CRYSTAL,28,18);
+    for(int chip=0;chip<(id==1?12:id==4?9:0);chip++){
+        F a=chip*2.4f+phase*(id==1?.8f:1.47f);
+        V p=orb+ring(a)*(.147f+.035f*sn(phase+chip))+up*(.084f*cs(3*a+chip));
+        V y=unit(p-orb+up*(.12f*sn(phase+chip)));
+        if(id==1){
+            m.rod(p-y*.043f,p,.001f,.014f,rgb(0xd2d8f2),METAL,5);
+            m.rod(p,p+y*.026f,.014f,.0003f,glow,LIGHT,5);
+        }else m.oval({p},{.014f,.009f,.016f},rgb(0xc33a0c),COAL,6,5,.22f);
+    }
+    for(int j=0;j<(id==1?2:id==2?3:0);j++){
         F a=phase+j*2.0944f;
         V x=ring(a),y=up*cs(a*.7f)+ring(a+pi/2)*sn(a*.7f);
-        m.wire(42,[&](F t){return orb+(x*sn(t*tau)+y*cs(t*tau))*(radius*(1.31f+.139f*j));},.0021f,glow*1.8f,LIGHT,4);
+        m.wire(id==2?6:42,[&](F t){return orb+(x*sn(t*tau)+y*cs(t*tau))*(radius*(1.31f+.139f*j));},.0021f,glow*1.8f,LIGHT,4);
     }
     return orb;
 }

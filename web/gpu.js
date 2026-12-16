@@ -1,0 +1,237 @@
+async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
+  const {device,adapter,format}=platform;
+  const {queue}=device;
+  const errors=[];
+  let released=false,ready=false;
+  const lose=reason=>{
+    if(released)return;
+    released=true;
+    onLoss(reason);
+  };
+  device.lost.then(info=>{if(ready)lose(info.message||'WebGPU device lost')});
+  device.addEventListener('uncapturederror',event=>{
+    errors.push(event.error.message);
+    console.error(event.error.message);
+    lose(event.error.message);
+  });
+  device.pushErrorScope('validation');
+  const tools=gpuTools(device);
+  const {buffer,texture,group,base}=tools;
+  const shaders=tools.compile(data,format);
+  const engine=await openEngine(data);
+  const groups=engine.prepare();
+  const memory=engine.memory.buffer;
+  const mapsPromise=materials(device,engine,tools,data,progress);
+  const {STORAGE,INDIRECT,UNIFORM,VERTEX,INDEX}=GPUBufferUsage;
+  const uniforms=buffer('View, weather, camera history and spell centres',UNIFORM,352);
+  const noise=texture('Turbulence','r8unorm',48,48,48,'volume');
+  queue.writeTexture({texture:noise.tex},volumeNoise(),{bytesPerRow:48,rowsPerImage:48},[48,48,48]);
+  const probe=texture('Sky and fire transfer','rgba8unorm',48,24,48,'volume');
+  queue.writeTexture({texture:probe.tex},new Uint8Array(memory,engine.probes(),48*24*48*4),{bytesPerRow:192,rowsPerImage:24},[48,24,48]);
+  const tiles=device.createSampler({addressModeU:'repeat',addressModeV:'repeat',addressModeW:'repeat',minFilter:'linear',magFilter:'linear',mipmapFilter:'linear'});
+  const clampLinear=device.createSampler({minFilter:'linear',magFilter:'linear'});
+  const compare=device.createSampler({compare:'less-equal',minFilter:'linear',magFilter:'linear'});
+  const spectrum=Object.values(data.spells);
+  const colours=spectrum.flatMap(s=>['dark','core','primary','secondary','filamentPrimary','filamentSecondary','filamentTertiary','sparkPrimary','sparkSecondary','bridge'].flatMap(part=>[...s[part],0]));
+  const common=group(base,[uniforms,tiles,clampLinear,noise,buffer('Five original spell palettes',UNIFORM,new Float32Array(colours))]);
+  const boxes=buffer('Forest bounds',STORAGE,new Uint8Array(memory,engine.groups(),groups*48));
+  const draws=buffer('Visible section commands',INDIRECT|STORAGE,groups*20);
+  let state=new Float32Array(memory,engine.frame(0),40);
+  const spans=new Uint32Array(memory,engine.spans(),6);
+  function mesh(dynamic){
+    const info=new Uint32Array(memory,engine.buffers(dynamic),6);
+    const data=()=>new Float32Array(memory,info[0],info[4]*10);
+    const name=dynamic?'Ensemble':'Forest';
+    const vbo=buffer(name+' vertices',VERTEX,data());
+    const ibo=buffer(name+' topology',INDEX,new Uint32Array(memory,info[1],info[5]));
+    return {
+      vertices:info[4],count:info[5],
+      bind(pass){pass.setVertexBuffer(0,vbo);pass.setIndexBuffer(ibo,'uint32')},
+      upload(){queue.writeBuffer(vbo,0,data())}
+    };
+  }
+  const forest=mesh(0),cast=mesh(1);
+  const hearth=engine.hearthStart();
+  const coarse=matchMedia('(pointer: coarse)').matches;
+  const moonSize=coarse?1536:2048;
+  const lightSize=coarse?256:384;
+  const sun=texture('Moon visibility','depth24plus',moonSize,moonSize);
+  const near=texture('Six hearth faces and five spell projections','depth24plus',lightSize,lightSize,11);
+  const faces=Array.from({length:11},(_,i)=>near.layer(i));
+  const grid=coarse?[32,48,32]:[48,72,48];
+  const field=label=>[0,1].map(i=>texture(label+' '+i,'rgba8unorm',...grid,'field'));
+  const gas=field('Fuel, heat, smoke and emission'),flow=field('Velocity and pressure');
+  const [pipelines,maps,plants]=await Promise.all([shaders,mapsPromise,plantMeshes(data,engine,tools)]);
+  const initError=await device.popErrorScope();
+  if(initError)throw Error(initError.message);
+  device.pushErrorScope('validation');
+  const cull=pipelines.cull.bind(boxes,draws);
+  const surfaces=['earth','soil','stone','rock','bark','fibre','ash','slag','terrain','coals','crag'].map(k=>maps[k]);
+  const terrain=pipelines.surface.bind(...surfaces);
+  const soil=pipelines.ground.bind(...surfaces);
+  const steps=Array.from({length:5},(_,j)=>{
+    const tick=buffer('Substep '+j,UNIFORM,16);
+    return {tick,bind:[0,1].map(i=>pipelines.combustion.bind(gas[i],flow[i],gas[1-i],flow[1-i],tick))};
+  });
+  const rw='rgba8unorm';
+  const bundle=device.createRenderBundleEncoder({colorFormats:[rw,rw,rw,rw],depthStencilFormat:'depth24plus'});
+  bundle.setPipeline(pipelines.ground.pipe);
+  bundle.setBindGroup(0,common);bundle.setBindGroup(1,soil);
+  forest.bind(bundle);bundle.drawIndexedIndirect(draws,0);
+  bundle.setPipeline(pipelines.surface.pipe);
+  bundle.setBindGroup(0,common);bundle.setBindGroup(1,terrain);
+  forest.bind(bundle);
+  for(let i=1;i<groups;i++)bundle.drawIndexedIndirect(draws,i*20);
+  cast.bind(bundle);
+  bundle.drawIndexed(cast.count);
+  plants(bundle,pipelines.botany,common,maps);
+  const shadowPlants=device.createRenderBundleEncoder({colorFormats:[],depthStencilFormat:'depth24plus'});
+  plants(shadowPlants,pipelines.plantShadows,common,maps);
+  const foliageShadows=shadowPlants.finish();
+  const surface=bundle.finish({label:'Culled clearing and ensemble'});
+  const setupError=await device.popErrorScope();
+  if(setupError)throw Error(setupError.message);
+  // Claim the visible canvas only after every module and texture is ready.
+  const context=canvas.getContext('webgpu');
+  if(!context)throw Error('Cannot create a WebGPU canvas');
+  context.configure({device,format,alphaMode:'opaque',colorSpace:'srgb'});
+  let buffers,bindings,previous,oldTime,oldWeather,oldBreeze,lastShot,frame=0,index=0,simFrame=-1,fieldIndex=0;
+  const g=new Float32Array(88);
+  const timer=gpuClock(device);
+  const result={timings:timer?.metrics,kind:'WebGPU',adapter:adapter.info?.architecture||'hardware',compression:device.features.has('texture-compression-bc')?'BC1':'RGBA',groups,engine,
+    errors,draw,resize,device,settle:()=>queue.onSubmittedWorkDone(),state:()=>state,
+    reset(){previous=null;oldTime=undefined;simFrame=-1;frame=0;index=0;fieldIndex=0},
+    dispose(){released=true;context.unconfigure();device.destroy()}
+  };
+  function resize(w,h){
+    if(buffers&&canvas.width===w&&canvas.height===h)return;
+    if(buffers)for(const b of Object.values(buffers))b.free();
+    canvas.width=w;canvas.height=h;
+    const target=(label,div=1,fmt=rw)=>texture(label,fmt,Math.ceil(w/div),Math.ceil(h/div));
+    buffers={
+      albedo:target('Albedo'),emit:target('Emissive'),params:target('Material'),shade:target('Opaque light'),shape:target('Normals and reflection'),
+      z:target('View depth',1,'depth24plus'),air:target('Integrated fog',2),flame:target('Fire volume',2),contact:target('Horizon occlusion',2,'r8unorm'),
+      gloss:target('Wet reflections',2),lit:target('Volume and sparks'),ping:target('Temporal A'),pong:target('Temporal B'),
+      small:target('Bloom X',4),soft:target('Bloom Y',4)
+    };
+    const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,ping,pong,small,soft}=buffers;
+    const history=[ping,pong];
+    bindings={
+      lighting:pipelines.lighting.bind(sun,compare,near,probe,albedo,shape,emit,params,z),
+      aerial:gas.map(field=>pipelines.aerial.bind(sun,compare,z,shape,field)),
+      puddles:pipelines.puddles.bind(shade,z,shape,air,flame,maps.sky),
+      atmosphere:pipelines.atmosphere.bind(shade,z,shape,air,flame,maps.sky,contact,buffers.gloss),
+      history,temporal:history.map((_,i)=>pipelines.temporal.bind(lit,history[1-i],z)),
+      horizontal:history.map(tex=>pipelines.horizontal.bind(tex)),
+      vertical:pipelines.vertical.bind(small),
+      finish:history.map(tex=>pipelines.finish.bind(tex,soft,z))
+    };
+    previous=null;
+  }
+  const jitter=[[0,-.1667],[-.25,.1667],[.25,-.3889],[-.375,-.0556],[.125,.2778],[-.125,-.2778],[.375,.0556],[-.4375,.3889]];
+  function writeFrame(t,shot,blend,quality){
+    if(t!==oldTime){
+      state=new Float32Array(memory,engine.frame(t),40);
+      cast.upload();
+    }
+    updateCamera(engine,state,shot,canvas.width/canvas.height,blend);
+    const weather=climate(engine,settings,t);
+    const changed=oldWeather!==settings.weather||oldBreeze!==settings.breeze;
+    const cut=!previous||changed||t<oldTime||t-oldTime>.25||(lastShot!==shot.id&&blend===1)||(shot.cut&&oldTime!==t);
+    const jittering=!shot.still&&!settings.noTAA;
+    const delta=jittering?jitter[frame%8]:[0,0];
+    const focus=settings.focus||shot.pose?.focus||Math.hypot(state[30]-state[33],state[31]-state[34],state[32]-state[35]);
+    g.set(state.subarray(30,33));g[3]=state[36];
+    g.set(state.subarray(33,36),4);g[7]=t;
+    g.set(cut?g.subarray(0,8):previous.subarray(0,8),8);
+    g.set([canvas.width,canvas.height,...delta],16);
+    g.set([cut?0:previous[18],cut?0:previous[19],cut||!jittering?0:.81,frame%8],20);
+    g.set([state[37],state[38]*weather[8],focus,settings.aperture],24);
+    g.set(weather,28);
+    g.set([Math.min(1,quality/48)*settings.detail,settings.motion,settings.exposure,quality>48?1:0],40);
+    g[44]=quality<=48&&weather[2]>.04&&canvas.width*canvas.height>=3200000?1:0;
+    for(let j=0;j<5;j++){
+      g.set(state.subarray(j*3,j*3+3),48+4*j);g[51+j*4]=spectrum[j].seed;
+      g.set(state.subarray(15+j*3,18+j*3),68+4*j);
+    }
+    queue.writeBuffer(uniforms,0,g);
+    if(!previous)previous=new Float32Array(20);
+    previous.set(g.subarray(0,20));
+    oldWeather=settings.weather;oldBreeze=settings.breeze;lastShot=shot.id;
+    return {cut,changed};
+  }
+  function dispatch(encoder,stage,bind,x,y=1,z=1){
+    const pass=encoder.beginComputePass({label:stage,timestampWrites:timer?.mark(stage)});
+    pass.setPipeline(pipelines[stage].pipe);pass.setBindGroup(0,common);pass.setBindGroup(1,bind);
+    pass.dispatchWorkgroups(x,y,z);pass.end();
+  }
+  function simulate(encoder,t,changed){
+    const target=Math.floor(t*30+0.00001);
+    const reset=simFrame<0||simFrame>target||target-simFrame>steps.length||changed;
+    // Warm the gas on a seek. Keep simulation independent of camera cuts.
+    if(reset)simFrame=target-steps.length;
+    for(let j=0;simFrame<target;j++){
+      const step=steps[j];
+      simFrame++;
+      queue.writeBuffer(step.tick,0,new Float32Array([Math.max(0,simFrame)/30,1/30,reset&&j===0?1:0,g[25]]));
+      dispatch(encoder,'combustion',step.bind[fieldIndex],...grid.map(n=>n/4));
+      fieldIndex=1-fieldIndex;
+    }
+  }
+  const depth=(view,load='clear')=>({view,depthClearValue:1,depthLoadOp:load,depthStoreOp:'store'});
+  const attachment=(target,load='clear')=>({view:target.view,loadOp:load,storeOp:'store',clearValue:[0,0,0,0]});
+  function shadow(encoder,view,face){
+    const pass=encoder.beginRenderPass({label:'Shadow '+face,timestampWrites:timer?.mark(face===0?'moon':'shadow'),colorAttachments:[],depthStencilAttachment:depth(view)});
+    pass.setPipeline(pipelines.shadows.pipe);pass.setBindGroup(0,common);
+    if(face<=6){
+      forest.bind(pass);
+      const start=face===0?0:hearth;
+      pass.drawIndexed(forest.count-start,1,start,0,face);
+    }
+    cast.bind(pass);
+    if(face===0)pass.drawIndexed(cast.count);
+    else for(let i=0;i<5;i++){
+      // Caster bounds are expanded to include all extremities throughout the cycle.
+      if(face>=7&&i!==face-7)continue;
+      if(face<=6&&![ [3,4],[0,1],[0,1,2,3,4],[],[0,4],[1,2,3] ][face-1].includes(i))continue;
+      pass.drawIndexed(spans[i+1]-spans[i],1,spans[i],0,face);
+    }
+    if(face===0)pass.executeBundles([foliageShadows]);
+    pass.end();
+  }
+  function screen(encoder,stage,target,bind){
+    const pass=encoder.beginRenderPass({label:stage,timestampWrites:timer?.mark(stage),colorAttachments:(Array.isArray(target)?target:[target]).map(t=>attachment(t))});
+    pass.setPipeline(pipelines[stage].pipe);pass.setBindGroup(0,common);pass.setBindGroup(1,bind);
+    pass.draw(3);pass.end();
+  }
+  function draw(t,shot,blend=1,quality=48){
+    if(released)return;
+    const {cut,changed}=writeFrame(t,shot,blend,quality);
+    const encoder=device.createCommandEncoder({label:'Clearing '+frame});
+    timer?.begin(frame%24===0||frame===8||settings.profile);
+    dispatch(encoder,'cull',cull,Math.ceil(groups/64));
+    simulate(encoder,t,changed);
+    if(cut||(t!==oldTime&&frame%5===0))shadow(encoder,sun.view,0);
+    if(t!==oldTime||changed)for(let j=0;j<11;j++)shadow(encoder,faces[j],j+1);
+    const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,small,soft}=buffers;
+    const pass=encoder.beginRenderPass({label:'PBR surfaces',timestampWrites:timer?.mark('materials'),colorAttachments:[attachment(albedo),attachment(shape),attachment(emit),attachment(params)],depthStencilAttachment:depth(z.view)});
+    pass.executeBundles([surface]);pass.end();
+    screen(encoder,'lighting',shade,bindings.lighting);
+    screen(encoder,'aerial',[air,flame,contact],bindings.aerial[fieldIndex]);
+    if(g[44])screen(encoder,'puddles',buffers.gloss,bindings.puddles);
+    screen(encoder,'atmosphere',lit,bindings.atmosphere);
+    const sparks=encoder.beginRenderPass({label:'Particles and spells',timestampWrites:timer?.mark('particles'),colorAttachments:[attachment(lit,'load')],depthStencilAttachment:depth(z.view,'load')});
+    sparks.setPipeline(pipelines.particles.pipe);sparks.setBindGroup(0,common);
+    sparks.draw(6,2292+(settings.weather?(coarse?2100:6600):0));sparks.end();
+    screen(encoder,'temporal',bindings.history[index],bindings.temporal[index]);
+    screen(encoder,'horizontal',small,bindings.horizontal[index]);
+    screen(encoder,'vertical',soft,bindings.vertical);
+    screen(encoder,'finish',{view:context.getCurrentTexture().createView()},bindings.finish[index]);
+    timer?.resolve(encoder);
+    queue.submit([encoder.finish()]);
+    timer?.submit();
+    oldTime=t;index=1-index;frame++;
+  }
+  ready=true;
+  return result;
+}

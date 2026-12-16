@@ -55,7 +55,7 @@ void main(){
         float band=min(abs(d-1.61),abs(d-1.48));
         float marks=max(1.-smoothstep(.002,.009,band),step(k,.046)*step(abs(d-1.545),.053));
         ember=fireColour*marks*(.24+pulse)*smoothstep(.21,.72,noise3(pos*9.));
-    }else if(kind==2){
+    }else if(kind==2||kind==12||kind==13){
         vec3 an=abs(N);
         vec2 uv=an.y>max(an.x,an.z)?pos.xz:an.x>an.z?pos.zy:pos.xy;
         vec3 surf=texture(stone,uv*.7).rgb;
@@ -65,7 +65,7 @@ void main(){
         N=normalize(N+.57*(bump.x*T+bump.y*cross(T,N)));
         rough=.54;
         ao=mix(.47,1.,smoothstep(-.02,.19,pos.y));
-    }else if(kind==3){
+    }else if(kind==3||kind==14){
         vec3 q=pos*vec3(23.,2.,23.);
         float flake=noise3(q)*.62+noise3(q*3.6)*.38;
         base*=.34+1.47*flake;
@@ -81,7 +81,7 @@ void main(){
         base*=.68+.57*noise3(pos*67.);
     }else if(kind==7){
         base*=.1;
-    }else if(kind==8){
+    }else if(kind==8||kind==15){
         frag=vec4(encode(col*col*1.83),1);return;
     }else if(kind==9){
         float flick=noise3(pos*20.+clockTime*.8)+noise3(pos*42.-clockTime*1.4)*.52;

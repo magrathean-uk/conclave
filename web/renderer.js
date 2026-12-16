@@ -1,5 +1,5 @@
 // Browser boundary. C++ owns the scene, animation, cameras and mesh memory.
-async function makeRenderer(canvas, data) {
+async function makeWebGL(canvas, data, settings) {
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,powerPreference:'high-performance'});
   if (!gl) throw Error('Enable WebGL 2 in a browser with hardware acceleration.');
   const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -77,10 +77,8 @@ async function makeRenderer(canvas, data) {
     return t;
   }
   const textures={};
-  await Promise.all(Object.entries(data.images).map(async ([name,src])=>{
-    const image=new Image();
-    image.src='data:image/jpeg;base64,'+src;
-    await image.decode();
+  await Promise.all(['earth','soil','stone','rock'].map(async name=>{
+    const image=await loadImage(data,name);
     textures[name]=texture(tex2,gl.LINEAR_MIPMAP_LINEAR,true);
     gl.texImage2D(tex2,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
     gl.generateMipmap(tex2);
@@ -159,7 +157,7 @@ async function makeRenderer(canvas, data) {
       state=new Float32Array(mem,engine.frame(t),40);
       cast.upload();
     }
-    engine.camera(shot.id,shot.yaw,shot.pitch,shot.zoom,base.w/base.h,blend);
+    updateCamera(engine,state,shot,base.w/base.h,blend);
     gl.enable(gl.DEPTH_TEST);
     if(lastTime===undefined){
       pass(shadow,sun);gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -196,5 +194,5 @@ async function makeRenderer(canvas, data) {
     gl.uniform2f(bloom.u.delta,0,1/small.h);gl.uniform1i(bloom.u.first,0);plane();
     pass(finish,null,{source:lit.c,bloom:soft.c});plane();
   }
-  return {resize,draw,gl};
+  return {resize,draw,gl,kind:'WebGL 2',engine,errors:[],settle:async()=>gl.finish(),reset(){lastTime=undefined},state:()=>state};
 }
