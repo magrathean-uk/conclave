@@ -35,6 +35,16 @@ try{
     await page.locator('[data-id="'+i+'"]').click();
     await check();
     assert.equal(await page.locator('nav [aria-pressed=true]').getAttribute('data-id'),String(i));
+    if(i>=2&&i<=6){
+      const select=page.locator('[data-id="'+i+'"]');
+      await select.click();
+      await check();
+      assert.equal(await page.evaluate(()=>activeView().portrait),1);
+      assert(await page.evaluate(()=>renderer.state()[36]<.47));
+      await select.click();
+      await check();
+      assert.equal(await page.evaluate(()=>activeView().portrait),0);
+    }
   }
   await page.waitForFunction(()=>sceneTime>.1);
   await page.locator('#play').click();
@@ -76,6 +86,12 @@ try{
   await page.locator('#settings').click();
   await page.locator('[data-tab=scene-options]').click();
   const old=await page.evaluate(()=>sceneTime);
+  await page.selectOption('#outfit','0');
+  await check();
+  assert.equal(await page.evaluate(()=>settings.mantles),false);
+  await page.selectOption('#outfit','1');
+  await check();
+  assert.equal(await page.evaluate(()=>settings.mantles),true);
   await page.locator('#step-next').click();
   assert(Math.abs((await page.evaluate(()=>sceneTime))-old-1/24)<1e-6);
   await page.locator('#step-back').click();

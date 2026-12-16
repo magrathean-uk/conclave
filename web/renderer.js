@@ -2,10 +2,7 @@
 async function makeWebGL(canvas, data, settings) {
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,powerPreference:'high-performance'});
   if (!gl) throw Error('Enable WebGL 2 in a browser with hardware acceleration.');
-  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-  const {instance:{exports:engine}}=await WebAssembly.instantiate(bytes(data.wasm));
-  engine.__wasm_call_ctors();
-  engine.init();
+  const engine=await openEngine(data,0);
   const mem=engine.memory.buffer;
   const shader=(type,file,defines='')=>{
     const sh=gl.createShader(type);
@@ -17,7 +14,7 @@ async function makeWebGL(canvas, data, settings) {
   };
   function program(v,f,defines){
     const p=gl.createProgram();
-    for(const s of [shader(gl.VERTEX_SHADER,v,defines),shader(gl.FRAGMENT_SHADER,f)]){
+    for(const s of [shader(gl.VERTEX_SHADER,v,defines),shader(gl.FRAGMENT_SHADER,f,defines)]){
       gl.attachShader(p,s);
       gl.deleteShader(s);
     }
@@ -33,6 +30,8 @@ async function makeWebGL(canvas, data, settings) {
   const scene=program('scene.vert','scene.frag');
   const shadow=program('scene.vert',null,'#define SHADOW');
   const candle=program('scene.vert',null,'#define CANDLE');
+  const people=program('scene.vert','scene.frag','#define SKIN');
+  const silhouettes=program('scene.vert',null,'#define SKIN\n#define CANDLE');
   const air=program('screen.vert','air.frag');
   const sparks=program('sparks.vert','sparks.frag');
   const bloom=program('screen.vert','bloom.frag');
@@ -60,9 +59,10 @@ async function makeWebGL(canvas, data, settings) {
     }
     let uploaded=false;
     if(!dynamic)upload();
+    const spans=new Uint32Array(mem,engine.spans(),11);
     return {upload,draw(start=0){
       gl.bindVertexArray(vao);
-      gl.drawElements(gl.TRIANGLES,desc[5]-start,gl.UNSIGNED_INT,start*4);
+      gl.drawElements(gl.TRIANGLES,(dynamic&&!settings.mantles?spans[5]:desc[5])-start,gl.UNSIGNED_INT,start*4);
     }};
   }
   const world=geometry(0),cast=geometry(1);
@@ -77,12 +77,13 @@ async function makeWebGL(canvas, data, settings) {
     return t;
   }
   const textures={};
-  await Promise.all(['earth','soil','stone','rock'].map(async name=>{
+  await Promise.all(['earth','soil','stone','rock','brocade'].map(async name=>{
     const image=await loadImage(data,name);
     textures[name]=texture(tex2,gl.LINEAR_MIPMAP_LINEAR,true);
     gl.texImage2D(tex2,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
     gl.generateMipmap(tex2);
   }));
+  const actors=await glActors(data,gl,engine,texture);
   const noise=new Uint8Array(48**3);
   let seed=37;
   for(let j=0;j<noise.length;j++){
@@ -155,7 +156,7 @@ async function makeWebGL(canvas, data, settings) {
   function draw(t,shot,blend,quality){
     if(lastTime!==t){
       state=new Float32Array(mem,engine.frame(t),40);
-      cast.upload();
+      cast.upload();actors.upload();
     }
     updateCamera(engine,state,shot,base.w/base.h,blend);
     gl.enable(gl.DEPTH_TEST);
@@ -164,20 +165,24 @@ async function makeWebGL(canvas, data, settings) {
       world.draw();
     }
     if(lastTime!==t){
-      const u=pass(candle,fireMap);
       for(let side=0;side<6;side++){
+        const u=pass(candle,fireMap);
         gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_CUBE_MAP_POSITIVE_X+side,textures.fireDepth,0);
         if(lastTime===undefined&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)
           throw Error('Incomplete fire shadow map');
         gl.uniform1i(u.face,side);
         gl.clear(gl.DEPTH_BUFFER_BIT);
         world.draw(hearthStart);cast.draw();
+        const shadowUniforms=pass(silhouettes,fireMap);
+        gl.uniform1i(shadowUniforms.face,side);
+        actors.shadow(side+1);
       }
     }
     lastTime=t;
     pass(scene,base,textures);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     world.draw();cast.draw();
+    actors.draw(state,maps=>pass(people,base,{...textures,...maps}));
     gl.disable(gl.DEPTH_TEST);
     pass(air,lit,{...textures,colourMap:base.c,depthMap:base.z});
     gl.uniform1i(air.u.steps,quality);plane();

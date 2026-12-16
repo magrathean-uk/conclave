@@ -1,18 +1,20 @@
-# The Conclave 2
+# The Conclave 2.1
 
 An interactive 3D clearing for current Chrome and Safari on recent hardware. C++20 builds the scene in WebAssembly. WebGPU renders the full scene in standard sRGB. The browser handles input, sound and video capture. No account or game engine required.
 
 ## Open the player
 
-Open the standalone HTML file directly. It contains the code, textures, foliage, shader sources and sound synthesis. It makes no network requests. Press **9** for the 39-second sequence and **M** for sound. With reduced motion enabled the scene opens paused.
+Open the standalone HTML file directly. It contains the code, cast, motion, textures, foliage, shaders and sound synthesis. It makes no network requests. Press **3–7** to choose a performer. Press the same number again for a close-up. Press **9** for the 39-second sequence and **M** for sound. With reduced motion enabled the scene opens paused.
 
-For a website, serve the contents of `dist/site/` together over HTTPS. This edition also works in a subdirectory. Keep the relative `assets/` path. The 16 images have content hashes in their filenames. Cache those images for long periods and revalidate the HTML on each visit. Where available, Cache Storage retains loaded images. There is no server programme, telemetry or upload endpoint.
+For a website, serve the contents of `dist/site/` together over HTTPS. This edition also works in a subdirectory. Keep the relative `assets/` path. The 42 images and six binary streams have content hashes in their filenames. Cache the assets for long periods and revalidate the HTML on each visit. Where available, Cache Storage retains loaded assets. Serve the `.bin` files as `application/octet-stream`. They contain gzip data that the player decompresses itself. Keep the original payload intact and leave `Content-Encoding` unset for those files. There is no server programme, telemetry or upload endpoint.
 
 WebGPU requires browser and GPU support. The WebGL 2 fallback retains the five animated figures, spell colours, fire, cameras and audio. It disables the advanced weather and lens effects. The Display panel identifies the active renderer. For testing, append `?renderer=gpu` or `?renderer=gl` to the URL to request a specific renderer.
 
 ## Cast
 
-This edition uses the five original masked figures from the C++ scene. Each position uses the corresponding colour, palette, particle behaviour and sound. The separate original cast archive contains the older rigged models. Those likenesses are pending the owner's upload and are absent from this build.
+The five characters use the owner's original four-minute motion and casting tracks. Each has a newly shaped face and eye sockets, moving eyelids, a separate gaze and hands fitted to his wrist motion. Jensen and Dario wear individually modelled frames. The ceremonial costumes have embroidered collars, fastenings and wind-driven capes. Choose **Scene → Costume → Jackets** for the alternative look.
+
+Open [the comparison guide](references/index.html) from the extracted private source to see the new portraits alongside the originals. Select a face for the reference photo, profile or texture. The images are local. Author and licence links are in the guide and [photo credits](PHOTO-CREDITS.md). The hosted edition only needs the contents of `dist/site`.
 
 | Position from the opening camera | Original assignment | Spell | Light |
 |---|---|---|---|
@@ -27,7 +29,7 @@ This edition uses the five original masked figures from the C++ scene. Each posi
 | Input | Action |
 |---|---|
 | 1, 2 | Circle, hearth |
-| 3 to 7 | Five portraits, left to right |
+| 3 to 7 | Select a performer, left to right. Select again to switch between spell and face |
 | 8, 9, 0 | Drift, director, free flight |
 | Drag, scroll, pinch | Orbit or look around, zoom or move |
 | Arrow keys, plus, minus | Orbit and zoom |
@@ -39,7 +41,7 @@ This edition uses the five original masked figures from the C++ scene. Each posi
 
 Use the sliders button to open four panels.
 
-- **Scene** controls weather, light, wind and playback speed. Storm includes lightning flashes. Snow builds up and melts. The rain leaves wet ground that dries over time.
+- **Scene** controls costume, weather, light, wind and playback speed. Storm includes lightning flashes. Snow builds up and melts. The rain leaves wet ground that dries over time.
 - **Camera** controls flight, focal length, focus, depth of field and motion blur. Save frame writes a PNG at the current drawing resolution.
 - **Film** saves up to 48 positions in browser storage. Add two or more positions, set the path length and press Play path. Live playback goes there and back. An export makes one trip. Save and Load transfer positions as JSON between browsers. Keep a saved copy if browser storage may be cleared.
 - **Display** controls resolution, exposure and performance figures. Automatic quality measures frame cadence and GPU time where available. It can change resolution while playing. A manual choice caps resolution at that size and the display's pixel budget.
@@ -52,25 +54,49 @@ The exporter advances in fixed 24 fps steps and writes H.264 video in memory. It
 
 ## Build from source
 
-Use Node.js and Zig. The tested toolchain was Node.js 26.15 and Zig 0.14.1 on macOS. A Zig installation on PATH takes precedence. Alternatively install the compiler inside the project.
+Extract the whole private source archive first. Use Node.js and Zig. The tested toolchain was Node.js 26.15 and Zig 0.14.1 on macOS. A Zig installation on PATH takes precedence. Alternatively install the compiler inside the project.
 
 ```sh
+npm ci
 python3 -m venv .venv
 .venv/bin/python -m pip install ziglang==0.14.1
 npm run build
 ```
 
-The build writes `build/scene.wasm`, `dist/index.html` and `dist/site/`. All required materials are included. Optional asset preparation is documented in [CREDITS.md](CREDITS.md).
+The build writes `build/scene.wasm`, `dist/index.html` and `dist/site/`. The private source ZIP includes prepared materials and the original archive. The Git checkout includes all five credited reference photographs, their metadata and the prompt list. The owner's artwork remains in the private archive. Copy `assets/cast/`, `references/` and `Conclave-original-cast.zip` from the private package to the same paths when developing in Git.
+
+### Rebuild the cast or guide
+
+For changes to the sculpt, motion or textures, use the original archive in the project root. This step also needs `unzip`, a C++17 compiler and `cwebp` from libwebp. Set `CXX` to select another compiler. The supplied face and cloth studies are the inputs. There is no image generation or network step during the build.
+
+```sh
+npm run cast
+npm run build
+npm run stills
+```
+
+The first command also accepts `npm run cast -- /path/to/Conclave-original-cast.zip`. It verifies the source revision, cast order, original spell definitions and runtime model hashes. It remakes the geometry, bakes occlusion, encodes three detail levels and compresses the four-minute animation into a single stream. See [credits and preparation](CREDITS.md) for provenance.
+
+The last command uses installed Chrome to capture eleven WebGPU stills and regenerate the comparison guide. Run `npm run gallery` to reuse the supplied stills and write `references/index.html`, `references/SHA256SUMS` and the single-file `dist/cast.html`. Keep the guide, source archive and the earlier player in `comparison/` private. The comparison copy shows the restored rigs before the new faces and clothing.
+
+| Reference folder | Contents |
+|---|---|
+| `photos/` and `photos.json` | Five photographs as published, with credit and licence URLs |
+| `casts/` | Five head projections from the supplied models |
+| `plates/` and `brocade.png` | Five face textures and one cloth atlas |
+| `prompts.json` | Exact prompts and source image names for the six synthetic studies |
+| `renders/` | Five portraits, five profiles and the 4K circle image |
 
 ## Checks
 
-Install Chrome and the development dependency. Use Playwright's WebKit for repeatable checks alongside installed Safari.
+After the build, install Chrome and use Playwright's WebKit for repeatable checks alongside installed Safari.
 
 ```sh
-npm ci
 npx playwright-core install webkit
 npm test
 npm run test:engines
+npm run test:gestures
+npm run test:gallery
 EXPORT_WIDTH=3840 npm run test:hosted
 ```
 
@@ -87,6 +113,7 @@ The benchmark waits for each group of three GPU submissions after 15 warm-up fra
 
 ## Engine notes
 
+- C++ samples 205 skeletal joints, five head transforms and five expression vectors. The browser shares one set of vertices between close, wide and shadow passes. WebGPU and WebGL 2 skin those vertices on the GPU.
 - C++ creates the terrain, ruins, woodland, cast and camera transforms. A SIMD light grid stores sky irradiance and the contribution from reflected firelight. The browser uploads compact scanned plants, pine sprays and material mipmaps. Supported adapters use BC1 for opaque colour maps.
 - WebGPU generates visibility commands from scene bounds. The renderer uses normal and roughness maps, parallax on the soil, anisotropic GGX, approximate foliage scattering, moon shadows, six fire shadow faces and five projections for the spells.
 - A 3D compute grid transports fuel, heat, smoke and velocity at 30 Hz. Ten burning logs settle independently. Advected gas, heat distortion, ash, sparks and wind use the same scene clock. Seeking reconstructs the local fire field, so stepping backwards can give different flames.

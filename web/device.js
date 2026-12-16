@@ -58,6 +58,11 @@ function gpuTools(device) {
       return modules[name];
     };
     const vertexLayout=[{arrayStride:40,attributes:[0,1,2,3].map(i=>({shaderLocation:i,offset:12*i,format:i===3?'float32':'float32x3'}))}];
+    const skinLayout=[{arrayStride:32,attributes:[
+      {shaderLocation:0,format:'snorm16x4',offset:0},{shaderLocation:1,format:'snorm8x4',offset:8},
+      {shaderLocation:2,format:'unorm16x2',offset:12},{shaderLocation:3,format:'uint8x4',offset:16},
+      {shaderLocation:4,format:'unorm8x4',offset:20},{shaderLocation:5,format:'snorm16x4',offset:24}
+    ]}];
     const plantLayout=[
       {arrayStride:16,attributes:[{shaderLocation:0,format:'snorm16x4',offset:0},{shaderLocation:1,format:'snorm8x4',offset:8},{shaderLocation:2,format:'snorm16x2',offset:12}]},
       {arrayStride:32,stepMode:'instance',attributes:[{shaderLocation:3,format:'float32x4',offset:0},{shaderLocation:4,format:'float32x4',offset:16}]}
@@ -65,13 +70,13 @@ function gpuTools(device) {
     const rgba='rgba8unorm';
     async function stage(name,types,options={}){
       const {vertex='plane',frag=name,compute=false,depth=false,mesh=false,targets=[rgba],additive=false,shaderName=name}=options;
-      const extra=types.length?layout(name,input(types),compute?COMPUTE:FRAGMENT):null;
+      const extra=types.length?layout(name,input(types),compute?COMPUTE:mesh==='skin'?VERTEX|FRAGMENT:FRAGMENT):null;
       const pipeLayout=device.createPipelineLayout({label:name,bindGroupLayouts:extra?[base,extra]:[base]});
       const module=shader(shaderName);
       let pipe;
       if(compute)pipe=await device.createComputePipelineAsync({label:name,layout:pipeLayout,compute:{module,entryPoint:name}});
       else{
-        const desc={label:name,layout:pipeLayout,vertex:{module,entryPoint:vertex,buffers:mesh==='plant'?plantLayout:mesh?vertexLayout:[]},primitive:{topology:'triangle-list'}};
+        const desc={label:name,layout:pipeLayout,vertex:{module,entryPoint:vertex,buffers:mesh==='skin'?skinLayout:mesh==='plant'?plantLayout:mesh?vertexLayout:[]},primitive:{topology:'triangle-list'}};
         if(depth)desc.depthStencil={format:'depth24plus',depthCompare:'less',depthWriteEnabled:!additive};
         if(targets.length||frag==='alphaDepth')desc.fragment={module,entryPoint:frag,targets:targets.map(format=>({
           format,...(additive?{blend:{color:{srcFactor:'one',dstFactor:'one',operation:'add'},alpha:{srcFactor:'zero',dstFactor:'one',operation:'add'}}}:{})
@@ -84,10 +89,12 @@ function gpuTools(device) {
       stage('cull',['read-only-storage','storage'],{compute:true}),
       stage('combustion',['volume','volume','field','field','uniform'],{compute:true}),
       stage('shadows',[],{vertex:'shadow',depth:true,mesh:true,targets:[]}),
+      stage('people',['uniform','map','map','map','map','map'],{vertex:'person',frag:'dress',depth:true,mesh:'skin',targets:[rgba,rgba,rgba,rgba]}),
+      stage('peopleShadows',['uniform'],{shaderName:'people',vertex:'silhouette',depth:true,mesh:'skin',targets:[]}),
       stage('botany',['map'],{vertex:'foliage',frag:'leaf',depth:true,mesh:'plant',targets:[rgba,rgba,rgba,rgba]}),
       stage('plantShadows',['map'],{shaderName:'botany',vertex:'sprigShadow',frag:'alphaDepth',depth:true,mesh:'plant',targets:[]}),
       stage('ground',Array(11).fill('map'),{vertex:'scene',frag:'shade',depth:true,mesh:true,targets:[rgba,rgba,rgba,rgba]}),
-      stage('surface',Array(11).fill('map'),{vertex:'scene',frag:'shade',depth:true,mesh:true,targets:[rgba,rgba,rgba,rgba]}),
+      stage('surface',Array(12).fill('map'),{vertex:'scene',frag:'shade',depth:true,mesh:true,targets:[rgba,rgba,rgba,rgba]}),
       stage('lighting',['depth','comparison','arrayDepth','volume','map','map','map','map','depth']),
       stage('aerial',['depth','comparison','depth','map','volume'],{targets:[rgba,rgba,'r8unorm']}),
       stage('puddles',['map','depth','map','map','map','map'],{shaderName:'atmosphere'}),

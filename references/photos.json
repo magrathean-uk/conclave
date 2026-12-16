@@ -1,0 +1,57 @@
+[
+  {
+    "key": "elon",
+    "name": "Elon Musk",
+    "photo": "Elon_Musk_in_2023_(cropped).jpg",
+    "credit": "Marcel Grabowski / UK Government",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "url": "https://commons.wikimedia.org/wiki/File:Elon_Musk_in_2023_%28cropped%29.jpg",
+    "spell": "Purple",
+    "hex": "#8b35ff"
+  },
+  {
+    "key": "mark",
+    "name": "Mark Zuckerberg",
+    "photo": "Mark_Zuckerberg_(2025)_(cropped).jpg",
+    "credit": "Jeff Sainlar / Meta",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "url": "https://commons.wikimedia.org/wiki/File:Mark_Zuckerberg_%282025%29_%28cropped%29.jpg",
+    "spell": "Ivory",
+    "hex": "#dfe8ff"
+  },
+  {
+    "key": "jensen",
+    "name": "Jensen Huang",
+    "photo": "Jensen_Huang_20231109_(cropped2).jpg",
+    "credit": "總統府 (Office of the President, Taiwan)",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "url": "https://commons.wikimedia.org/wiki/File:Jensen_Huang_20231109_%28cropped2%29.jpg",
+    "spell": "Emerald",
+    "hex": "#45ff78"
+  },
+  {
+    "key": "sam",
+    "name": "Sam Altman",
+    "photo": "Sam_Altman_speaking_at_TED_(cropped).jpg",
+    "credit": "Steve Jurvetson",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "url": "https://commons.wikimedia.org/wiki/File:Sam_Altman_speaking_at_TED_%28cropped%29.jpg",
+    "spell": "Electric blue",
+    "hex": "#268cff"
+  },
+  {
+    "key": "dario",
+    "name": "Dario Amodei",
+    "photo": "Dario_Amodei_at_TechCrunch_Disrupt_2023_02_(close_up_cropped).jpg",
+    "credit": "TechCrunch",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "url": "https://commons.wikimedia.org/wiki/File:Dario_Amodei_at_TechCrunch_Disrupt_2023_02_%28close_up_cropped%29.jpg",
+    "spell": "Terracotta",
+    "hex": "#ff9a3d"
+  }
+]

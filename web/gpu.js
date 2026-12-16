@@ -37,7 +37,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const boxes=buffer('Forest bounds',STORAGE,new Uint8Array(memory,engine.groups(),groups*48));
   const draws=buffer('Visible section commands',INDIRECT|STORAGE,groups*20);
   let state=new Float32Array(memory,engine.frame(0),40);
-  const spans=new Uint32Array(memory,engine.spans(),6);
+  const spans=new Uint32Array(memory,engine.spans(),11);
   function mesh(dynamic){
     const info=new Uint32Array(memory,engine.buffers(dynamic),6);
     const data=()=>new Float32Array(memory,info[0],info[4]*10);
@@ -61,13 +61,16 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const grid=coarse?[32,48,32]:[48,72,48];
   const field=label=>[0,1].map(i=>texture(label+' '+i,'rgba8unorm',...grid,'field'));
   const gas=field('Fuel, heat, smoke and emission'),flow=field('Velocity and pressure');
-  const [pipelines,maps,plants]=await Promise.all([shaders,mapsPromise,plantMeshes(data,engine,tools)]);
+  const [pipelines,maps,plants,people]=await Promise.all([
+    shaders,mapsPromise,plantMeshes(data,engine,tools),gpuActors(data,device,tools,engine)
+  ]);
   const initError=await device.popErrorScope();
   if(initError)throw Error(initError.message);
   device.pushErrorScope('validation');
+  const actors=people.bind(pipelines,maps);
   const cull=pipelines.cull.bind(boxes,draws);
   const surfaces=['earth','soil','stone','rock','bark','fibre','ash','slag','terrain','coals','crag'].map(k=>maps[k]);
-  const terrain=pipelines.surface.bind(...surfaces);
+  const terrain=pipelines.surface.bind(...surfaces,maps.brocade);
   const soil=pipelines.ground.bind(...surfaces);
   const steps=Array.from({length:5},(_,j)=>{
     const tick=buffer('Substep '+j,UNIFORM,16);
@@ -83,7 +86,13 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   forest.bind(bundle);
   for(let i=1;i<groups;i++)bundle.drawIndexedIndirect(draws,i*20);
   cast.bind(bundle);
-  bundle.drawIndexed(cast.count);
+  bundle.drawIndexed(spans[5]);
+  const cloth=device.createRenderBundleEncoder({colorFormats:[rw,rw,rw,rw],depthStencilFormat:'depth24plus'});
+  cloth.setPipeline(pipelines.surface.pipe);
+  cloth.setBindGroup(0,common);cloth.setBindGroup(1,terrain);
+  cast.bind(cloth);
+  cloth.drawIndexed(spans[10]-spans[5],1,spans[5]);
+  const wardrobe=cloth.finish({label:'Ceremonial mantles'});
   plants(bundle,pipelines.botany,common,maps);
   const shadowPlants=device.createRenderBundleEncoder({colorFormats:[],depthStencilFormat:'depth24plus'});
   plants(shadowPlants,pipelines.plantShadows,common,maps);
@@ -130,9 +139,10 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   }
   const jitter=[[0,-.1667],[-.25,.1667],[.25,-.3889],[-.375,-.0556],[.125,.2778],[-.125,-.2778],[.375,.0556],[-.4375,.3889]];
   function writeFrame(t,shot,blend,quality){
-    if(t!==oldTime){
+    if(t!==oldTime||oldBreeze!==settings.breeze||oldWeather!==settings.weather){
+      engine.clothWind(settings.breeze*(settings.weather===2?1.85:1));
       state=new Float32Array(memory,engine.frame(t),40);
-      cast.upload();
+      cast.upload();actors.upload();
     }
     updateCamera(engine,state,shot,canvas.width/canvas.height,blend);
     const weather=climate(engine,settings,t);
@@ -140,13 +150,26 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     const cut=!previous||changed||t<oldTime||t-oldTime>.25||(lastShot!==shot.id&&blend===1)||(shot.cut&&oldTime!==t);
     const jittering=!shot.still&&!settings.noTAA;
     const delta=jittering?jitter[frame%8]:[0,0];
-    const focus=settings.focus||shot.pose?.focus||Math.hypot(state[30]-state[33],state[31]-state[34],state[32]-state[35]);
+    const distance=Math.hypot(state[30]-state[33],state[31]-state[34],state[32]-state[35]);
+    let focus=settings.focus||shot.pose?.focus||distance;
+    let aperture=settings.aperture;
+    if(!shot.pose&&shot.id>=2&&shot.id<=6){
+      // Automatic focus measures depth along the optical axis, not the
+      // distance to the far side of the face or the nearer fingertips.
+      if(!settings.focus){
+        const eyes=new Float32Array(memory,engine.headCentres()+12*(shot.id-2),3);
+        let z=0;
+        for(let i=0;i<3;i++)z+=(eyes[i]-state[30+i])*(state[33+i]-state[30+i]);
+        focus=Math.max(.1,z/Math.max(.01,distance));
+      }
+      aperture=Math.min(1,aperture*(1.83+1.27*(shot.portrait||0)));
+    }
     g.set(state.subarray(30,33));g[3]=state[36];
     g.set(state.subarray(33,36),4);g[7]=t;
     g.set(cut?g.subarray(0,8):previous.subarray(0,8),8);
     g.set([canvas.width,canvas.height,...delta],16);
     g.set([cut?0:previous[18],cut?0:previous[19],cut||!jittering?0:.81,frame%8],20);
-    g.set([state[37],state[38]*weather[8],focus,settings.aperture],24);
+    g.set([state[37],state[38]*weather[8],focus,aperture],24);
     g.set(weather,28);
     g.set([Math.min(1,quality/48)*settings.detail,settings.motion,settings.exposure,quality>48?1:0],40);
     g[44]=quality<=48&&weather[2]>.04&&canvas.width*canvas.height>=3200000?1:0;
@@ -189,13 +212,14 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
       pass.drawIndexed(forest.count-start,1,start,0,face);
     }
     cast.bind(pass);
-    if(face===0)pass.drawIndexed(cast.count);
+    if(face===0)pass.drawIndexed(settings.mantles?spans[10]:spans[5]);
     else for(let i=0;i<5;i++){
       // Caster bounds are expanded to include all extremities throughout the cycle.
-      if(face>=7&&i!==face-7)continue;
-      if(face<=6&&![ [3,4],[0,1],[0,1,2,3,4],[],[0,4],[1,2,3] ][face-1].includes(i))continue;
+      if(!castsInto(face,i))continue;
       pass.drawIndexed(spans[i+1]-spans[i],1,spans[i],0,face);
+      if(settings.mantles)pass.drawIndexed(spans[i+6]-spans[i+5],1,spans[i+5],0,face);
     }
+    actors.shadow(pass,common,face);
     if(face===0)pass.executeBundles([foliageShadows]);
     pass.end();
   }
@@ -215,7 +239,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     if(t!==oldTime||changed)for(let j=0;j<11;j++)shadow(encoder,faces[j],j+1);
     const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,small,soft}=buffers;
     const pass=encoder.beginRenderPass({label:'PBR surfaces',timestampWrites:timer?.mark('materials'),colorAttachments:[attachment(albedo),attachment(shape),attachment(emit),attachment(params)],depthStencilAttachment:depth(z.view)});
-    pass.executeBundles([surface]);pass.end();
+    pass.executeBundles(settings.mantles?[surface,wardrobe]:[surface]);actors.draw(pass,common,state);pass.end();
     screen(encoder,'lighting',shade,bindings.lighting);
     screen(encoder,'aerial',[air,flame,contact],bindings.aerial[fieldIndex]);
     if(g[44])screen(encoder,'puddles',buffers.gloss,bindings.puddles);

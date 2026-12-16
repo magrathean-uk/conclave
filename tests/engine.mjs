@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {gunzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 const {instance:{exports:e}}=await WebAssembly.instantiate(fs.readFileSync('build/scene.wasm'));
 e.__wasm_call_ctors();
 assert(e.init()>100000);
 const memory=e.memory.buffer;
+const rawRig=gunzipSync(fs.readFileSync('assets/cast/performance.bin.gz'));
+assert(rawRig.length<=e.rigCapacity());
+const rig=new Uint8Array(memory,e.rigBuffer(),rawRig.length);
+rig.set(rawRig);
+assert(!e.bindRig(rawRig.length-1),'Truncated animation rejected');
+assert(e.bindRig(rawRig.length),'The complete animation binds');
+
 function mesh(which){
   const [vertices,indices,cap,ic,nv,ni]=new Uint32Array(memory,e.buffers(which),6);
   assert(nv>10000&&nv<=cap&&ni>nv&&ni<=ic&&ni%3===0);
@@ -21,6 +29,35 @@ const ground=mesh(0);
 assert(e.hearthStart()>0 && e.hearthStart()<ground.ni && !(e.hearthStart()%3));
 const state=new Float32Array(memory,e.frame(0),40);
 const start=mesh(1);
+const spans=new Uint32Array(memory,e.spans(),11);
+assert.equal(spans[0],0);
+assert.equal(spans[10],start.ni);
+for(let i=1;i<spans.length;i++)assert(spans[i]>spans[i-1]&&spans[i]%3===0);
+const paletteView=new Float32Array(memory,e.jointPalette(),210*12+20);
+const initial=paletteView.slice();
+e.frame(240);
+assert.deepEqual(paletteView,initial);
+e.frame(13.1);
+assert.notDeepEqual(paletteView,initial);
+e.frame(0);
+const eyes=new Float32Array(memory,e.headCentres(),15);
+const closed=new Array(5).fill(false);
+for(let step=0;step<360;step++){
+  e.frame(step/30);
+  assert(paletteView.every(Number.isFinite));
+  for(let i=0;i<5;i++){
+    assert(eyes[3*i+1]>1.29&&eyes[3*i+1]<1.78);
+    const blink=paletteView[2520+i*4];
+    assert(blink>=0&&blink<=1);
+    closed[i]||=blink>.92;
+    e.camera(i+2,0,0,1,16/9,1,1);
+    const d=(a,b)=>Math.hypot(...a.map((x,k)=>x-b[k]));
+    assert(d(eyes.slice(3*i,3*i+3),state.slice(33,36))<.136);
+    assert(state[36]>.35&&state[36]<.52);
+  }
+}
+assert(closed.every(Boolean),'All ten lids blink');
+console.log('Five head mounts, eyelid motion, close-ups and 240-second skeletal wrap passed');
 for(const t of [1,2.5,3.66,4.18,8.2,12,17.5,30,60,119,120,145.2,5400]){
   e.frame(t);
   const cast=mesh(1);

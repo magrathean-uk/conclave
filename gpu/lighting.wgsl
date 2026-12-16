@@ -83,6 +83,7 @@ fn brdf(m:Material,n:vec3f,v:vec3f,l:vec3f,tan:vec3f)->vec3f{
     let a=textureLoad(albedo,xy,0);
     let normal=textureLoad(normals,xy,0);
     let m=Material(a.rgb*a.rgb,a.a,glow.a,surface.x,surface.y);
+    let portrait=surface.a>.12&&surface.a<.4;
     let ao=surface.b;
     let emission=decode(glow.rgb);
     let reflection=normal.a;
@@ -100,18 +101,25 @@ fn brdf(m:Material,n:vec3f,v:vec3f,l:vec3f,tan:vec3f)->vec3f{
     let amb=mix(vec3f(0.047,0.046,0.061),vec3f(0.225,0.372,0.61),sky);
     var result=m.base*amb*(0.31+gi.rgb)*(1.0+1.3*day+1.9*flash);
     result+=m.base*gi.a*flameLight*f.power.y*0.83*(0.48+sat(-n.y));
-    let offset=pos+geometric*0.012;
+    if(portrait){
+        // Broad sky bounce, with a cool modelling light opposite the hearth.
+        let key=norm(vec3f(-pos.x-1.48,2.55,1.92-pos.z));
+        let soft=sat(.32+.68*dot(n,key));
+        result+=m.base*vec3f(.59,.68,.83)*(.16+.94*soft)*(1.0+.38*day);
+    }
+    let offset=pos+geometric*select(.012,.0045,portrait);
     if(dot(n,l)>0.0||m.scatter>0.0){
         let sun=softMoon(offset)*canopy(pos);
         result+=brdf(m,n,v,l,tan)*skyIrradiance()*(sun+0.24*flash);
     }
     let fresnel=pow(1.0-sat(dot(v,n)),3.0);
+    if(portrait){result+=vec3f(.036,.059,.092)*fresnel*(.18+sat(dot(n,l)+.28));}
     if(surface.a>0.5){result+=vec3f(0.078,0.146,0.25)*fresnel*(0.22+1.13*sat(dot(n,l)+0.51));}
     if(d<9.0){
         let delta=source()-pos;
         let intensity=f.power.y*8.85/(0.36+dot(delta,delta));
         if(dot(n,delta)>0.0||m.scatter>0.0){
-            result+=brdf(m,n,v,norm(delta),tan)*flameLight*intensity*visibility(offset,cubeSide(-delta),0.98+0.37*d);
+            result+=brdf(m,n,v,norm(delta),tan)*flameLight*intensity*select(1.0,.42,portrait)*visibility(offset,cubeSide(-delta),0.98+0.37*d);
         }
         for(var j=0u;j<5u;j++){
             let dir=f.orb[j].xyz-pos;
@@ -120,7 +128,7 @@ fn brdf(m:Material,n:vec3f,v:vec3f,l:vec3f,tan:vec3f)->vec3f{
                 let light=f.tint[j].rgb*f.tint[j].rgb;
                 let s=visibility(offset,6u+j,1.07);
                 let falloff=(0.225+0.1*f.power.x)*sq(1.0-d2/3.1)/(0.033+d2);
-                result+=brdf(m,n,v,norm(dir),tan)*light*falloff*s;
+                result+=brdf(m,n,v,norm(dir),tan)*light*falloff*s*select(1.0,.48,portrait);
             }
         }
     }

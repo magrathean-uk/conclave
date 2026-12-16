@@ -4,3 +4,15 @@ build/
 .zig-cache/
 dist/
 .DS_Store
+
+# Private, reproducible derivatives of the owner-supplied archive
+assets/cast/
+
+# Keep the credited source photographs. The owner-supplied character
+# meshes, derived artwork and local guide belong to the private archive.
+references/*
+!references/photos/
+!references/photos.json
+!references/prompts.json
+Conclave-original-cast.zip
+comparison/

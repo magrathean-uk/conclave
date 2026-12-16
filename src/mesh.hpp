@@ -48,7 +48,7 @@ struct Random {
     F operator()(){s^=s<<13;s^=s>>17;s^=s<<5;return (s>>8)*(1.f/16777216);}
     F operator()(F lo,F hi){return lo+(hi-lo)*(*this)();}
 };
-enum Material {MATTE,SOIL,STONE,BARK,LEAF,CLOTH,METAL,DARK,LIGHT,CRYSTAL,COAL,WATER,MOSS,CLIFF,LOG,SCORIA,PRISM};
+enum Material {MATTE,SOIL,STONE,BARK,LEAF,CLOTH,METAL,DARK,LIGHT,CRYSTAL,COAL,WATER,MOSS,CLIFF,LOG,SCORIA,PRISM,ACETATE,DERMIS,NAIL,LEATHER,VELVET,BROCADE,CAPE,LINING};
 struct Vertex {V p,n,c; F mat;};
 struct Mesh {
     Vertex* v; U* i; U cap,ic, nv=0,ni=0;
@@ -78,7 +78,9 @@ struct Mesh {
         surface(w,h,[&](F u,F v0){
             F a=tau*u,b=pi*(v0-.5f)*.998f;
             V d=ring(a)*cs(b)+up*sn(b);
-            return s.p+s.dir(d*r)*(1+rag*sn(d.z*5+d.x*7)*cs(d.y*7+d.x*3));
+            V offset=s.dir(d*r);
+            if(rag==0)return s.p+offset;
+            return s.p+offset*(1+rag*sn(d.z*5+d.x*7)*cs(d.y*7+d.x*3));
         },c,m);
     }
     void rod(V a,V b,F r,F t,V c,Material m,int w=8){
@@ -86,10 +88,12 @@ struct Mesh {
         surface(w,1,[&](F u,F v0){return mix(a,b,v0)+s.dir(ring(u*tau))*(r+(t-r)*v0);},c,m);
     }
     template<class Path> void wire(int n,Path p,F r,V c,Material m,int w=5){
+        // Each row of surface() starts at u=0. All its vertices share one
+        // path point and tangent, including the more expensive cloth seams.
+        Space section;
         surface(w,n,[&](F u,F t){
-            V a=p(t);
-            Space s=axis(a,p(t+.001f)-p(t-.001f));
-            return a+s.dir(ring(u*tau))*r;
+            if(u==0)section=axis(p(t),p(t+.001f)-p(t-.001f));
+            return section.p+section.dir(ring(u*tau))*r;
         },c,m);
     }
     void box(Space s,V r,V c,Material m){

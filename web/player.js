@@ -7,7 +7,7 @@ const byId=id=>document.getElementById(id);
 const canvas=byId('scene'),panel=byId('panel'),quality=byId('quality');
 const buttons=[...document.querySelectorAll('[data-id]')];
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-const shot={id:0,yaw:0,pitch:0,zoom:1};
+const shot={id:0,yaw:0,pitch:0,zoom:1,portrait:0};
 let paused=reduced.matches, sound=false, clean=false, audio, renderer;
 let sceneTime=0,prev=0,pending=0,moveUntil=0,snap=true,noticeTimer;
 let nextSound=0;
@@ -140,12 +140,14 @@ function activeView(dt=0){
   return {...view,focal:mode==='path'?0:settings.focal};
 }
 function choose(id){
+  const person=id>=2&&id<=6;
+  const portrait=person&&mode==='orbit'&&shot.id===id&&!shot.portrait?1:0;
   if(mode!=='orbit')snap=true;
   mode='orbit';cinema.keys.clear();settings.focal=0;
-  Object.assign(shot,{id,yaw:0,pitch:0,zoom:1});resetFocal();
+  Object.assign(shot,{id,yaw:0,pitch:0,zoom:1,portrait});resetFocal();
   if(id===7&&paused){paused=false;prev=0;syncSound();}
   const label=buttons[id].getAttribute('aria-label')||buttons[id].textContent.trim();
-  notify(label);update();move();
+  notify(person?label+(portrait?' · Close-up':' · Select again for close-up'):label);update();move();
 }
 function steer(){
   if(mode==='director'||mode==='path')flight();
@@ -343,7 +345,7 @@ function flight(){
 }
 function resetFocal(){
   const lens=mode==='fly'?cinema.freeLens:renderer?.state()?.[36]||.685;
-  const mm=mode==='orbit'?Math.round(24/[.685,.773,.945,.945,1.035,.945,.945,.68][shot.id]):Math.round(24/lens);
+  const mm=mode==='orbit'?Math.round(24/(shot.portrait?.41:[.685,.773,.659,.659,.659,.659,.659,.68][shot.id])):Math.round(24/lens);
   byId('lens').value=settings.focal||mm;
   byId('lens-v').textContent=mode==='path'?'Path':mode==='director'&&!settings.focal?'Auto':(settings.focal||mm)+' mm';
   byId('lens').disabled=mode==='path';
@@ -379,6 +381,7 @@ byId('free').onclick=flight;
 byId('step-next').onclick=()=>step(1);
 byId('step-back').onclick=()=>step(-1);
 byId('speed').onchange=e=>{rate=+e.target.value;prev=0;redraw()};
+byId('outfit').onchange=e=>{settings.mantles=e.target.value==='1';renderer.reset();redraw()};
 byId('light').onchange=e=>{settings.dawn=+e.target.value;redraw()};
 byId('play-path').onclick=()=>playMode('path');
 byId('add-mark').onclick=()=>{

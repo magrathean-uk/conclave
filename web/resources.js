@@ -1,10 +1,31 @@
 // Both the offline and static-site editions use this loader. A hosted asset is
 // identified by its content digest, so a new edition can reuse untouched maps.
 const decode64=s=>typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(s):Uint8Array.from(atob(s),x=>x.charCodeAt(0));
-async function openEngine(data){
-  const {instance:{exports:e}}=await WebAssembly.instantiate(decode64(data.wasm));
+async function loadAsset(source){
+  const path=new URL(source,document.baseURI).href;
+  const store=await globalThis.caches?.open('conclave-materials-v2').catch(()=>null);
+  const cached=await store?.match(path).catch(()=>null);
+  if(cached)return cached;
+  const response=await fetch(path);
+  if(!response.ok)throw Error('Missing asset '+source);
+  if(store)store.put(path,response.clone()).catch(()=>{});
+  return response;
+}
+async function unpackAsset(data,key){
+  const source=data.binary[key];
+  const input=data.external?(await loadAsset(source)).body:new Blob([decode64(source)]).stream();
+  const stream=input.pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function openEngine(data,plants=1){
+  const [{instance:{exports:e}},rig]=await Promise.all([
+    WebAssembly.instantiate(decode64(data.wasm)),unpackAsset(data,'performance')
+  ]);
   e.__wasm_call_ctors();
-  e.init(1);
+  if(rig.length>e.rigCapacity())throw Error('Animation data is too large');
+  new Uint8Array(e.memory.buffer,e.rigBuffer(),rig.length).set(rig);
+  if(!e.bindRig(rig.length))throw Error('Incompatible animation data');
+  e.init(plants);
   return e;
 }
 async function loadImage(data,key){
@@ -13,15 +34,7 @@ async function loadImage(data,key){
   let url;
   try{
     if(data.external){
-      const path=new URL(source,document.baseURI).href;
-      const store=await globalThis.caches?.open('conclave-materials-v2').catch(()=>null);
-      let response=await store?.match(path).catch(()=>null);
-      if(!response){
-        response=await fetch(path);
-        if(!response.ok)throw Error('Missing texture '+key);
-        const clone=response.clone();
-        if(store)store.put(path,clone).catch(()=>{});
-      }
+      const response=await loadAsset(source);
       url=URL.createObjectURL(await response.blob());
       image.src=url;
     }else image.src='data:image/'+(source.startsWith('UklG')?'webp':'jpeg')+';base64,'+source;
@@ -47,9 +60,9 @@ function updateCamera(engine,state,shot,aspect,blend){
     state.set(shot.pose.eye,30);
     state.set(shot.pose.aim,33);
     state[36]=shot.pose.lens;
-  }else engine.camera(shot.id,shot.yaw,shot.pitch,shot.zoom,aspect,blend);
+  }else engine.camera(shot.id,shot.yaw,shot.pitch,shot.zoom,aspect,blend,shot.portrait||0);
   if(shot.focal)state[36]=24/shot.focal;
   state[36]*=shot.lens??1;
 }
-const modes={weather:0,since:0,wet:0,snow:0,dawn:0,breeze:1,aperture:0.22,focus:0,motion:0,exposure:0.88,detail:1};
+const modes={mantles:true,weather:0,since:0,wet:0,snow:0,dawn:0,breeze:1,aperture:0.22,focus:0,motion:0,exposure:0.88,detail:1};
 function makeInitialSettings(){return {...modes}}

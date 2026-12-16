@@ -6,14 +6,14 @@ function cinemaCamera(){
   let marks=[],free=null,routeStart=0,routeDuration=16;
   const limit=(t,a,b)=>Math.min(b,Math.max(a,t));
   const track=[
-    // Duration, view, horizontal arc, elevation, distance.
+    // Duration, view, horizontal arc, elevation, distance and portrait blend.
     [5.6,0,-.19,.055,.076,-.016,1.07,.92],
     [3.8,1,-.42,.28,.04,-.02,1.08,1.01],
-    [3.9,2,-.15,.13,.055,-.015,1.055,.935],
-    [3.8,3,.12,-.14,-.03,.04,.95,1.04],
-    [4.0,4,.073,-.11,.054,-.01,1.085,.986],
-    [3.9,5,.13,-.16,-.02,.072,1.055,.955],
-    [3.9,6,-.083,.11,.068,-.018,.98,1.047],
+    [3.9,2,-.15,.13,.055,-.015,1.055,.947,.18,.84],
+    [3.8,3,.12,-.14,-.03,.04,.95,1.04,.62,.08],
+    [4.0,4,.073,-.11,.054,-.01,1.03,.958,.14,.89],
+    [3.9,5,.13,-.16,-.02,.072,.97,1.032,.74,.04],
+    [3.9,6,-.083,.11,.068,-.018,1.052,.97,.11,.75],
     [5.3,0,.41,.06,.04,.137,.97,1.1],
     [4.8,0,-.01,-.19,.63,.076,.895,1.07]
   ];
@@ -92,10 +92,10 @@ function cinemaCamera(){
     }
     if(mode!=='director')return null;
     let s=elapsed%total;
-    for(const [seconds,id,a,b,c,d,e,g] of track){
+    for(const [seconds,id,a,b,c,d,e,g,p=0,q=0] of track){
       if(s<seconds){
         const u=s/seconds;
-        return {id,yaw:lerp(a,b,u),pitch:lerp(c,d,u),zoom:lerp(e,g,u),cut:s<Math.max(dt,1e-5)};
+        return {id,yaw:lerp(a,b,u),pitch:lerp(c,d,u),zoom:lerp(e,g,u),portrait:lerp(p,q,smooth(u)),cut:s<Math.max(dt,1e-5)};
       }
       s-=seconds;
     }

@@ -2,19 +2,20 @@
 #include "woodland.hpp"
 #define API(name) extern "C" __attribute__((export_name(#name)))
 Storage<990000,3600000> worldData;
-Storage<190000,900000> castData;
+Storage<112000,650000> castData;
 Mesh world,cast;
 API(buffers) Mesh* buffers(int dynamic){return dynamic?&cast:&world;}
 API(init) U init(int plants){Mesh w=worldData.mesh();wood::make(w,plants!=0);world=w;cast=castData.mesh();return world.nv;}
 API(hearthStart) U hearthStart(){return wood::hearthOffset;}
 API(count) U count(int dynamic,int indices){Mesh& m=dynamic?cast:world;return indices?m.ni:m.nv;}
 #include "circle.hpp"
+#include "mantle.hpp"
 struct State {
     V orbs[5],colours[5];
     V eye,target;
     F fov,pulse,fire,time;
 } state;
-U actorRanges[6];
+U actorRanges[11];
 API(frame) State* frame(F t){
     cast=castData.mesh();
     state.time=t;
@@ -26,21 +27,31 @@ API(frame) State* frame(F t){
         state.colours[j]=rgb(circle::colours[j]);
     }
     actorRanges[5]=cast.ni;
+    for(int j=0;j<5;j++){
+        attire::mantle(cast,j,t,state.pulse,state.colours[j],circle::feet[j],circle::turns[j]);
+        actorRanges[6+j]=cast.ni;
+    }
     return &state;
 }
 struct Shot {V target; F angle,pitch,range,lens;};
 Shot live;
-API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend){
+API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend,F detail){
+    const F portrait=detail>0?sat(detail):0.f;
     Shot s={{0,1.07f,-.45f},0,.146f,6.55f,.685f};
     if(mode==1)s={{0,.57f,0},.22f,.419f,2.51f,.773f};
     if(mode>=2&&mode<=6){
         int id=mode-2;
-        // Look across the casting arm to keep each face above the orb.
-        // The central crest needs a little more vertical room.
-        constexpr F side[]={-.57f,-.56f,.48f,.56f,.665f};
-        F y=(id==2?1.432f:1.365f)*circle::scales[id];
-        s={circle::feet[id]+up*y+ring(circle::turns[id])*.26f,
-           circle::turns[id]+side[id],id==2?.007f:.062f,1.56f,id==2?1.035f:.945f};
+        // Frame face and palms with a longer lens than the wide scene.
+        constexpr F side[]={-.33f,-.28f,.29f,.303f,.32f};
+        constexpr F y[]={1.43f,1.276f,1.28f,1.317f,1.34f};
+        V centre=circle::feet[id]+up*y[id]+ring(circle::turns[id])*.147f;
+        const Space& face=ensemble::skull[id];
+        // The eyes move with the original breathing track. Keep a little
+        // movement in frame, without transmitting each glance to the camera.
+        V eye=ensemble::heads[id]-unit(face.z)*.041f;
+        V close=mix(eye,circle::feet[id]+up*(y[id]+.205f)+ring(circle::turns[id])*.129f,.24f)-up*.068f;
+        s={mix(centre,close,portrait),circle::turns[id]+side[id]*(1-.32f*portrait),
+           .058f-.036f*portrait,1.603f-.307f*portrait,.659f-.249f*portrait};
     }
     if(mode==7){
         F a=state.time*.14f;
@@ -51,7 +62,7 @@ API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend){
     s.range*=max(.45f,min(1.26f,zoom));
     V aim=ring(s.angle);
     if(mode==0||mode==7){
-        // Lift the rear orbit gradually so the viewer can see over the cloaks.
+        // Lift the rear orbit gradually so the viewer can see over their shoulders.
         s.pitch=max(s.pitch,.11f+.39f*smooth((.6f-aim.z)*.67f));
         F safe=6.92f/max(.01f,cs(s.pitch));
         if(s.range>safe){s.lens*=s.range/safe;s.range=safe;}
@@ -72,7 +83,7 @@ API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend){
         }
         s.lens*=s.range/limit;s.range=limit;
     }
-    F fit=(mode==0||mode==7)?1.51f:mode==1?1.19f:.63f;
+    F fit=(mode==0||mode==7)?1.51f:mode==1?1.19f:.68f+.077f*portrait;
     s.lens*=max(1,fit/max(.33f,aspect));
     // Fixed shots must be independent of the previous view. Interpolating a
     // full turn through the nearest angle can retain a few bits of rounding.

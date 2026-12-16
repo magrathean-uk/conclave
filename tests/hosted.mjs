@@ -1,7 +1,7 @@
 // Standalone browser acceptance check. A parent page opens the unmodified site
 // in an iframe and runs scripted UI actions against that document only.
 import {createServer} from 'node:http';
-import {readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {readFileSync,writeFileSync,existsSync,readdirSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {once} from 'node:events';
@@ -18,6 +18,7 @@ let report,film;
 const complete=new Promise(resolve=>report=resolve);
 const counts={};
 const index=readFileSync('dist/site/index.html');
+const materials=readdirSync('dist/site/assets').filter(k=>/\.(jpg|webp|bin)$/.test(k));
 const script=String.raw`
 const frame=document.querySelector('iframe');
 const post=(file,body)=>fetch(file,{method:'POST',body});
@@ -48,6 +49,20 @@ async function test(){
   click('[data-id="4"]');
   await wait(750);
   const camera=w.activeView().id;
+  click('[data-id="4"]');
+  await wait(360);
+  const portrait=w.activeView().portrait;
+  const outfit=sel('#outfit');
+  const wear=value=>{
+    outfit.value=value;
+    outfit.dispatchEvent(new w.Event('change',{bubbles:true}));
+  };
+  wear('0');
+  await wait(360);
+  const jacket=w.activeView().portrait===1&&outfit.value==='0';
+  wear('1');
+  await wait(360);
+  const ceremonial=w.activeView().portrait===1&&outfit.value==='1';
   click('[data-weather="${weatherId}"]');
   click('[data-tab="display-options"]');
   await wait(5150);
@@ -58,10 +73,17 @@ async function test(){
   const size=[sel('canvas').width,sel('canvas').height];
   const cache=await w.caches?.open('conclave-materials-v2').catch(()=>null);
   const cached=cache?(await cache.keys()).filter(k=>k.url.startsWith(frame.src+'assets/')):[];
-  if(cached.length)await w.loadImage({external:true,images:{test:cached[0].url}},'test');
-  const record=await w.encodeMovie({width:${width},seconds:1,start:0,view:'director'});
+  if(cached.length){
+    const texture=cached.find(k=>/\.(jpg|webp)$/.test(k.url));
+    const animation=cached.find(k=>k.url.includes('/performance-'));
+    if(!texture||!animation)throw Error('Missing cached cast or textures');
+    await w.loadImage({external:true,images:{test:texture.url}},'test');
+    const rig=await w.unpackAsset({external:true,binary:{test:animation.url}},'test');
+    if(new DataView(rig.buffer).getUint32(0,true)!==0x52494731)throw Error('Cached rig failed');
+  }
+  const record=await w.encodeMovie({width:${width},seconds:1,start:18.25,view:'current'});
   await post('film',record.blob);
-  const result={ua:navigator.userAgent,weatherId:${weatherId},exportWidth:${width},engine,camera,weather,startStats,wide,stats,size,loadTime,cache:cache?cached.length:null,stereo:record.stereo,frames:record.frames,bytes:record.blob.size};
+  const result={ua:navigator.userAgent,weatherId:${weatherId},exportWidth:${width},engine,camera,portrait,jacket,ceremonial,weather,startStats,wide,stats,size,loadTime,cache:cache?cached.length:null,stereo:record.stereo,frames:record.frames,bytes:record.blob.size};
   document.title='The Conclave · Checked';
   await post('report',JSON.stringify(result));
   document.body.innerHTML='<p>Local check complete. You can close this tab.</p>';
@@ -98,9 +120,9 @@ const server=createServer(async(req,res)=>{
   if(path===prefix)return send('text/html;charset=utf-8',index);
   if(path.startsWith(prefix)){
     const file=path.slice(prefix.length);
-    if(/^assets\/[a-z]+-[a-f0-9]{24}\.(jpg|webp)$/.test(file)&&existsSync('dist/site/'+file)){
+    if(/^assets\/[a-z]+-[a-f0-9]{24}\.(jpg|webp|bin)$/.test(file)&&existsSync('dist/site/'+file)){
       counts[file]=(counts[file]||0)+1;
-      return send(file.endsWith('jpg')?'image/jpeg':'image/webp',readFileSync('dist/site/'+file));
+      return send(file.endsWith('bin')?'application/octet-stream':file.endsWith('jpg')?'image/jpeg':'image/webp',readFileSync('dist/site/'+file));
     }
   }
   if(path==='/favicon.ico')return send('image/x-icon','',204);
@@ -126,6 +148,8 @@ try{
   assert.equal(result.engine,'WebGPU');
   assert.equal(result.exportWidth,width);
   assert.equal(result.camera,4);assert.equal(result.weather,'true');
+  assert.equal(result.portrait,1);
+  assert(result.jacket&&result.ceremonial);
   assert.equal(result.frames,24);assert.equal(result.stereo,true);
   assert(result.bytes>30000);
   assert.equal(film.length,result.bytes);
@@ -133,8 +157,9 @@ try{
   assert(audio>0&&film.subarray(audio,audio+34).includes(Buffer.from([5,2,0x11,0x90])),
     'AAC-LC 48 kHz stereo AudioSpecificConfig');
   assert(result.size.every(value=>value>0));
-  assert.equal(Object.keys(counts).length,16);
-  if(result.cache!==null)assert.equal(result.cache,16);
+  assert.equal(materials.filter(k=>k.endsWith('.bin')).length,6);
+  assert.deepEqual(Object.keys(counts).map(name=>name.split('/').at(-1)).sort(),materials.sort());
+  if(result.cache!==null)assert.equal(result.cache,materials.length);
   assert(Object.values(counts).every(n=>n===1),'A cached asset was fetched again');
 }finally{
   clearTimeout(timeout);

@@ -1,7 +1,16 @@
 in vec3 pos,n,col;
 flat in int kind;
 out vec4 frag;
-uniform sampler2D earth,soil,stone,rock;
+#ifdef SKIN
+uniform sampler2D coat,cloth,faceMap,skin,portrait;
+in vec4 layer;
+flat in vec3 gaze;
+flat in int actor;
+const vec3 irisTones[5]=vec3[5](vec3(.35,.39,.34),vec3(.31,.419,.469),vec3(.258,.166,.122),
+    vec3(.292,.394,.433),vec3(.321,.205,.105));
+#else
+uniform sampler2D earth,soil,stone,rock,brocade;
+#endif
 uniform samplerCubeShadow fireDepth;
 float fireVisibility(vec3 delta,vec3 N){
     vec3 d=-delta+N*.009;
@@ -35,6 +44,32 @@ void main(){
     float d=length(pos.xz);
     float ao=1.;
     vec3 ember=vec3(0);
+#ifdef SKIN
+    float head=step(.01,abs(layer.w));
+    float pixel=lens/(resolution.y*gl_FragCoord.w);
+    float lod=log2(max(1.,pixel*mix(663.,2400.,head)/max(.49,dot(V,N))));
+    vec3 srgb=mix(textureLod(coat,col.xy,lod).rgb,textureLod(faceMap,col.xy,lod).rgb,head);
+    float roughness=mix(textureLod(cloth,col.xy,lod-1.).g,textureLod(skin,col.xy,lod-1.).g,head);
+    bool lid=layer.w>.025&&layer.w<.08;
+    srgb=mix(srgb,textureLod(portrait,layer.xy,lod).rgb,lid?1.:sat((layer.w-.1)/.9));
+    if(lid)srgb*=1.-(layer.w>.055?.59:.18)*col.x*(1.-smoothstep(.0002,.00104+pixel*.4,col.y*.025));
+    if(head<.5)srgb=mix(srgb,vec3(.071,.062,.075),layer.x);
+    float flesh=smoothstep(.04,.15,srgb.r-srgb.b)*smoothstep(.26,.55,srgb.r);
+    base=srgb*srgb*(1.-.24*flesh);
+    rough=.47+.31*roughness;
+    ao=mix(.3,1.,smoothstep(-.03,.17,pos.y))*(.19+.81*layer.z);
+    if(layer.w<-.5){
+        vec2 xy=layer.xy*.025;
+        float r=length(xy-gaze.xy)/.0071;
+        vec3 iris=irisTones[actor]*(1.-.52*smoothstep(.72,.96,r));
+        vec3 col=mix(vec3(.042),iris,smoothstep(.36,.49,r));
+        col=mix(col,vec3(.622,.571,.536),smoothstep(.92,1.08,r));
+        base=col*col*(.46+.43*smoothstep(-.004,.001,-xy.y));
+        rough=.32;
+        vec2 window=(xy-gaze.xy-vec2(-.0024,.00189))/max(.00076,pixel*.63);
+        ember=vec3(.78,.86,1.)*(pow(sat(dot(N,normalize(V+normalize(vec3(-.34,.62,.78))))),310.)+.75*exp(-dot(window,window)));
+    }
+#else
     if(kind==1){
         vec2 uv=pos.xz*.297;
         vec3 surf=texture(earth,uv).rgb;
@@ -73,7 +108,7 @@ void main(){
     }else if(kind==4){
         base*=.8+.52*noise3(pos*2.);
         N=normalize(N+vec3(0,.33,0));
-    }else if(kind==5){
+    }else if(kind==5||kind==21){
         base*=.51+.60*noise3(pos*73.);
         rough=.91;
     }else if(kind==6){
@@ -87,9 +122,34 @@ void main(){
         float flick=noise3(pos*20.+clockTime*.8)+noise3(pos*42.-clockTime*1.4)*.52;
         vec3 c=base*(.73+4.*flick*flick+3.*pow(1.-sat(dot(N,V)),2.));
         frag=vec4(encode(c+vec3(1.28)*smoothstep(.76,1.15,flick)),1);return;
+    }else if(kind>=22&&kind<=24){
+        int index=int(col.z+.5);
+        const vec3 dye[5]=vec3[5](vec3(.215,.079,.279),vec3(.54,.482,.41),vec3(.056,.193,.151),vec3(.063,.137,.259),vec3(.316,.081,.056));
+        float ornaments=kind==23?.07+.69*smoothstep(.83,.93,max(col.y,abs(2.*col.x-1.))):kind==24?.21:1.;
+        vec2 uv=col.xy;
+        if(kind==23)uv=vec2(col.x,fract(col.y*5.));
+        if(kind==24)uv.y=1.-uv.y;
+        vec3 c=textureLod(brocade,vec2(uv.x+.168,(float(index)+.045+.899*uv.y)*.2),log2(max(1.,lens*952./(resolution.y*gl_FragCoord.w)))).rgb;
+        vec3 fabric=mix(dye[index],c*.77+dye[index]*.29,ornaments);
+        base=fabric*fabric*(.75+.28*noise3(pos*180.));
+        float thread=smoothstep(.284,.67,c.g)*ornaments;
+        rough=mix(.86,.38,thread);
+        metal=.53*thread;
+    }else if(kind==17){
+        metal=.21;rough=.235;
+    }else if(kind==18||kind==19){
+        base*=.75;rough=kind==18?.64:.39;
+    }else if(kind==20){
+        rough=.49;
+        base*=.72+.52*noise3(pos*251.);
     }else if(kind==10){
         ember=base*blaze*(.26+4.*smoothstep(.45,.91,noise3(pos*12.+vec3(clockTime*.27))));
     }
+#endif
+    float direct=(kind==18||kind==19)?.47:1.;
+#ifdef SKIN
+    direct=mix(1.,.47,head);
+#endif
     float sky=sat(N.y*.5+.5);
     vec3 result=base*mix(vec3(.054,.04,.053),vec3(.23,.39,.68),sky);
     vec3 L=normalize(moon);
@@ -97,15 +157,19 @@ void main(){
     result+=light(N,V,L,base,rough,metal)*vec3(.65,1.04,1.44)*sun;
     float rim=pow(1.-sat(dot(V,N)),3.);
     if(kind==4)result+=vec3(.24,.46,.25)*(.1+sun*.48)*pow(sat(dot(L,-V)),4.);
-    if(kind==5||kind==6)result+=vec3(.13,.27,.45)*rim*(.24+.96*sat(dot(N,L)+.38));
+    if(kind==5||kind==6||kind>=20)result+=vec3(.13,.27,.45)*rim*(.24+.96*sat(dot(N,L)+.38));
+#ifdef SKIN
+    result+=base*(.12+.42*sat(dot(N,normalize(vec3(-.46,.54,1.)))))*vec3(.89,.91,1.);
+    result+=vec3(.075,.114,.17)*rim*(.18+.95*sat(dot(N,L)+.47));
+#endif
     if(d<9.){
         vec3 delta=sourcePos()-pos;
-        float power=blaze*8.7/(.37+dot(delta,delta));
+        float power=direct*blaze*8.7/(.37+dot(delta,delta));
         result+=light(N,V,normalize(delta),base,rough,metal)*fireColour*power*fireVisibility(delta,N);
         for(int j=0;j<5;j++){
             vec3 a=orb[j]-pos;
             float r2=dot(a,a);
-            if(r2<2.25)result+=light(N,V,normalize(a),base,rough,metal)*tint[j]*tint[j]*(.142+.1*pulse)*sq(1.-r2/2.25)/(.034+r2);
+            if(r2<2.25)result+=light(N,V,normalize(a),base,rough,metal)*tint[j]*tint[j]*direct*(.142+.1*pulse)*sq(1.-r2/2.25)/(.034+r2);
         }
     }
     frag=vec4(encode(result*ao+ember),1);

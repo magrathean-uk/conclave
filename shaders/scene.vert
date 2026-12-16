@@ -1,11 +1,40 @@
+#ifdef SKIN
+layout(location=0) in vec4 vertex;
+layout(location=1) in vec4 normal;
+layout(location=2) in vec2 texcoord;
+layout(location=3) in uvec4 bones;
+layout(location=4) in vec4 weights;
+layout(location=5) in vec4 detail;
+layout(std140) uniform Palette {mat3x4 joint[210];vec4 expression[5];};
+out vec4 layer;
+flat out vec3 gaze;
+flat out int actor;
+#else
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec3 colour;
 layout(location=3) in float type;
+#endif
 out vec3 pos,n,col;
 flat out int kind;
 uniform int face;
 void main(){
+#ifdef SKIN
+    mat3x4 skin=joint[bones.x]*weights.x+joint[bones.y]*weights.y+
+                joint[bones.z]*weights.z+joint[bones.w]*weights.w;
+    actor=clamp(int(bones.x)-205,0,4);
+    vec4 mood=expression[actor];
+    gaze=mood.yzw;
+    layer=vec4(detail.xy,normal.w,vertex.w);
+    vec3 live=vertex.xyz+vec3(0.,detail.zw)*(mood.x/64.);
+    if(vertex.w>.025&&vertex.w<.08){
+        live.y+=texcoord.x*mood.z*mix(vertex.w>.055?.79:.21,.4,mood.x);
+    }
+    pos=vec4(live,1.)*skin;
+    n=vec4(normal.xyz,0.)*skin;
+    col=vec3(texcoord,vertex.w);
+    kind=17;
+#else
     kind=int(type);
     n=normal;
     col=colour;
@@ -14,6 +43,7 @@ void main(){
         float wind=sin(position.x*.88+position.z*.38+clockTime*1.35)+sin(clockTime*2.32+position.z*1.22)*.47;
         pos.x+=wind*(.012+.017*min(4.,position.y))*smoothstep(.06,.5,position.y);
     }
+#endif
 #ifdef CANDLE
     vec3 d=pos-sourcePos();
     // Cube map convention, in +X, -X, +Y, -Y, +Z, -Z order.

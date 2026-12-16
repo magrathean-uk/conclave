@@ -1,3 +1,8 @@
+@group(1) @binding(11) var brocade:texture_2d<f32>;
+const velvetTones=array<vec3f,5>(vec3f(.215,.079,.279),vec3f(.54,.482,.41),
+    vec3f(.056,.193,.151),vec3f(.063,.137,.259),vec3f(.316,.081,.056));
+const clothStart=array<f32,5>(2,256,508,758,995);
+const clothEnd=array<f32,5>(247,499,750,984,1248);
 @fragment fn shade(a:Model)->Surface{
     let pos=a.world;
     let v=norm(f.eye.xyz-pos);
@@ -117,13 +122,71 @@
         return glowing(m.base*1.58);
     }else if(kind==9){
         return glowing(crystal(pos,n,v));
+    }else if(kind==17){
+        m.rough=.235;
+        m.metal=.21;
+        m.base*=.84;
+    }else if(kind==18||kind==19){
+        m.rough=select(.64,.39,kind==19);
+        m.scatter=.29;
+        m.base*=.75+.046*noise(pos*410.0);
+    }else if(kind>=22&&kind<=24){
+        let index=u32(round(a.colour.b));
+        let dye=velvetTones[index];
+        let panel=a.colour.xy;
+        let lining=kind==24;
+        let cape=kind==23;
+        let border=abs(2.0*panel.x-1.0);
+        var texcoord=vec2f(panel.x+.168,panel.y);
+        var ornament=1.0;
+        if(cape){
+            // Mirror at the fold and keep the strongest embroidery near
+            // the selvedge, letting the centre read as dark woven cloth.
+            let bottom=smoothstep(.823,.88,panel.y);
+            let strip=smoothstep(.823,.91,border);
+            let sideBand=vec2f(panel.y+.103,1.0-sat((1.0-border)*6.0));
+            let hem=vec2f(panel.x+.156,sat((panel.y-.836)/.158));
+            texcoord=mix(sideBand,hem,bottom);
+            ornament=.063+.733*max(strip,bottom);
+        }
+        if(lining){texcoord.y=1.0-texcoord.y;ornament=.21;}
+        let lod=min(5.2,log2(max(1.0,pixel*927.0)));
+        let top=clothStart[index];let bottom=clothEnd[index];
+        let pad=.54*exp2(lod);
+        let uv=vec2f(texcoord.x,mix(top+pad,bottom-pad,sat(texcoord.y))/1254.0);
+        let c=textureSampleLevel(brocade,tiles,uv,lod).rgb;
+        let value=dot(c,vec3f(.448,.481,.071));
+        let thread=smoothstep(.284,.67,value)*ornament;
+        let weft=noise(vec3f(panel*vec2f(731,227),a.colour.b));
+        let tint=mix(dye,c*.77+dye*.29,ornament);
+        m.base=tint*tint*(.727+.33*weft)*select(1.0,.63,lining);
+        m.rough=mix(.858,.377,thread)-.078*wet;
+        m.metal=.53*thread;
+        m.aniso=.54;
+        m.scatter=.095*(1-thread);
+        ao=.84+.16*smoothstep(.04,.7,panel.y);
+        let tangent=norm(cross(n,select(up,vec3f(0,0,1),abs(n.y)>.89)));
+        n=norm(n+tangent*((weft-.5)*.093+(value-.38)*.13*ornament));
+        emission=tint*pow(1.0-sat(dot(n,v)),3.2)*.117;
+    }else if(kind==21){
+        let grain=noise(pos*351.0);
+        let sheen=pow(1.0-sat(dot(n,v)),3.0);
+        m.base*=.71+.35*grain+.21*noise(pos*74.0);
+        m.rough=.88-.14*wet;
+        m.aniso=.59;
+        m.scatter=.11;
+        emission+=sqrt(m.base)*sheen*.115;
+    }else if(kind==20){
+        m.rough=.49-.18*wet;
+        m.aniso=.17;
+        m.base*=.72+.52*noise(pos*251.0);
     }else if(kind==13){
         let uv=vec2f(atan2(pos.x,pos.z)/tau*4.0,1.0-pos.y*0.046);
         let albedo=textureSampleLevel(crag,tiles,uv,1.0).rgb;
         m.base=albedo*albedo*0.44;
         m.base+=smoothstep(11.4,18.5,pos.y+noise(pos*0.68)*3.1)*vec3f(0.4,0.52,0.71);
     }
-    if(kind<8||kind==12||kind==13){
+    if(kind<8||kind==12||kind==13||kind>=20){
         m.rough=mix(m.rough,0.224,wet*(0.26+0.58*frost));
         m.base*=1.0-0.17*wet;
         let cover=snow*frost*smoothstep(0.21,0.55,noise(pos*8.1)+0.46*snow);
@@ -132,6 +195,7 @@
         n=norm(mix(n,geometric,cover*0.63));
     }
     let reflection=clamp(puddle+wet*smoothstep(0.72,1.0,n.y)*0.18+0.16*m.metal,0.0,1.0);
+    let layer=select(select(0.0,1.0,kind==5||kind==6||kind>=20),.25,kind==18||kind==19);
     return Surface(vec4f(sqrt(positive(m.base)),m.rough),vec4f(n*0.5+0.5,reflection),
-        vec4f(encode(emission),m.metal),vec4f(m.aniso,m.scatter,ao,select(0.0,1.0,kind==5||kind==6)));
+        vec4f(encode(emission),m.metal),vec4f(m.aniso,m.scatter,ao,layer));
 }

@@ -1,31 +1,41 @@
-# Local verification on 16 December 2026
+# The Conclave 2.1 verification
 
-The test machine was a Mac with an Apple M3 Pro, 36 GB of unified memory and macOS 27.2. The only browser targets were current Chrome and Safari. WebKit automation and direct Safari checks are listed separately.
+Checked locally on 16 December 2026. The test machine was an Apple M3 Pro Mac with 36 GB of unified memory and macOS 27.2. Chrome and Safari were the two target browsers.
 
-## Drawing speed
+## Cast and comparison guide
 
-The standalone HTML ran on hardware WebGPU with BC1 textures. Each run used 15 warm-up frames. The camera moved across the clearing. Every third frame waited for GPU completion. These figures measure the number of frames rendered per second, independent of the display refresh rate.
+- The private source rebuilt the scene with Node.js 26.15.0 and Zig 0.14.1. The runtime assets were also regenerated separately from the original cast ZIP, five face studies and the brocade atlas using libwebp 1.6.0 and a native C++ compiler.
+- All five body and head pairs decoded. Together they have 997,699 skinned vertices. The close, wide and shadow index lists contain 1,132,460, 307,104 and 59,251 triangles respectively across the five performers. The renderer selects a level for each view.
+- The checks covered joint indices, skin weights, head positions, blink shapes, the 240-second loop, camera framing, all five original spell palettes and rejection of a truncated motion file.
+- The finger test sampled each actor eight times per second for four minutes. The smallest gap between a sampled finger vertex and its own spell core was 12.4 mm. The test excludes the surrounding light trails and particles.
+- A speed improvement shares each path tangent across a ring of stitching. All vertex and index bytes matched the previous calculation at 120 sampled poses with three wind settings.
+- Chrome and Playwright WebKit loaded both editions of the guide, displayed all 27 images, switched comparison views and checked the credit links and a 375-pixel layout. The five embedded photographs matched the source files byte for byte.
 
-| Engine | Weather | Measured frames per size | 2560 × 1440 | 3840 × 2160 |
-|---|---|---|---|---|
-| Chrome 159 | Clear | 240 | 110.2 | 66.3 |
-| Playwright WebKit | Clear | 240 | 105.7 | 65.5 |
-| Chrome 159 | Rain | 210 | 108.4 | 64.7 |
-| Playwright WebKit | Rain | 210 | 104.5 | 56.9 |
+## Browser checks
 
-A separate 450-frame WebKit run at 4K averaged 61.7 fps in rain and 65.5 fps in clear weather. Performance varies with weather, camera position, GPU load and browser scheduling. Automatic resolution is the default.
+Chrome 159 and Playwright WebKit ran the WebGPU and WebGL 2 checks. They covered both costumes, each portrait and close-up, reduced motion, controls, responsive layouts, saved camera paths and invalid files. Chrome also exercised touch drag, pinch, device loss, restored WebGL state and unavailable graphics APIs.
 
-Installed Safari 27.2 ran the packaged site on a temporary local server. It showed 58 fps at 2924 × 1457 in the wide view and 60 fps at 3143 × 1566 during rain in the emerald portrait. The snow run showed 61 and 60 fps respectively. These are brief playback readings at automatic resolution. First visits can take several seconds while shaders compile.
+Chrome, Playwright WebKit and installed Safari 27.2 opened the hosted build from a subdirectory on a temporary local server. Each engine requested all 48 assets once and read a texture and the motion stream back from Cache Storage. The checks switched the central character to close-up, changed both outfits and exported 24 frames at 3840 × 2160 with stereo audio. Safari ran in rain. Chrome and automated WebKit ran in snow.
 
-## Checks performed
+## Rendering throughput
 
-- The C++ engine tests covered finite vertices, topology reuse, bounds, fixed poses, camera angles, spatial ranges, 71,640 pine sprays, probe data, compression, weather transitions and the five light colours.
-- Both automated engines exercised the WebGPU scene, WebGL fallback, reduced motion, camera controls, responsive layouts, path persistence, invalid files and high-resolution wet ground. Two repeated camera sequences produced the same final pixels within each engine.
-- Chrome also exercised touch drag, pinch, GPU device loss, restored WebGL state and unavailable graphics APIs.
-- Both automated engines downloaded 144-frame 1080p films using the player controls. Cancelling an export restored the previous scene. Chrome, WebKit and installed Safari exported 24-frame 4K films from a hosted subdirectory. All 16 material images loaded once and the cache served a repeated read.
-- The full director film rendered 936 frames over 39 seconds in Chrome. FFmpeg decoded the H.264 video and 48 kHz stereo AAC tracks. Automatic checks found no black sections or freezes. All nine shots received a visual review.
-- The source built cleanly with Zig 0.14.1 and Node.js 26.15. The WebAssembly binary, standalone player and site contents matched the original build byte for byte.
+The standalone file used WebGPU with BC1 textures and a moving wide camera. Each result covers 210 timed frames after 15 warm-up frames. The benchmark waited for GPU completion every three submissions. The values are frames per second.
+
+| Engine | Weather | 2560 × 1440 | 3840 × 2160 |
+|---|---|---:|---:|
+| Chrome 159 | Clear | 74.5 | 51.1 |
+| Playwright WebKit | Clear | 82.9 | 50.8 |
+| Chrome 159 | Rain | 72.7 | 48.9 |
+| Playwright WebKit | Rain | 72.8 | 48.3 |
+
+Installed Safari gave brief playback readings of 60 fps at 2720 × 1356 in the wide shot and 57 fps at 3143 × 1566 in the rainy close-up with automatic resolution. Playwright WebKit is a separate browser build. Refresh rate, camera position, other work on the Mac and browser scheduling affect playback.
+
+## Film
+
+Chrome and Playwright WebKit downloaded 144-frame 1080p films from the player. Cancelling an export restored the previous view. Replaying the same camera sequence twice produced matching final pixels within each engine.
+
+The director film has nine shots, 936 frames at 24 fps, 3840 × 2160 H.264 video and 48 kHz AAC stereo. FFmpeg decoded both tracks over the full 39 seconds. Black-frame and freeze checks raised no events. One frame from each shot was reviewed visually.
 
 ## Limits
 
-Physical testing covered one Mac. Phone input and viewport checks used emulation. This build retains the masked cast. The original rigged figures are in a separate archive. The live website was unchanged.
+Hardware coverage was one Mac. Mobile touch and viewport checks used emulation. The close-ups are synthetic 3D renditions based on the supplied rigs. WebGL 2 has fewer weather and lens effects. The live website was left untouched.
