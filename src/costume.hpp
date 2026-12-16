@@ -54,14 +54,6 @@ void glasses(Mesh& m,int id){
 }
 
 F rounded(F c,F square){return c/root(square+(1-square)*c*c);}
-struct Finish {V cloth,trim,lining;};
-Finish tailoring(int id){
-    constexpr U fabric[]={0x402b60,0x5b5652,0x123c37,0x203958,0x612727};
-    constexpr U trim[]={0xc7b591,0xc6a261,0xdac27f,0x98bacc,0xcf914e};
-    constexpr U lining[]={0x70358b,0xa79c7e,0x19734b,0x245887,0x86301d};
-    return {rgb(fabric[id]),rgb(trim[id]),rgb(lining[id])};
-}
-
 // Tapered elliptical sections follow a flexing finger. Use the same section
 // count every frame so both renderers can retain their immutable index list.
 void finger(Mesh& m,const Space& palm,V base,F length,F radius,F spread,F initial,
@@ -117,8 +109,7 @@ void glove(Mesh& m,int id,int side,V orb,F time,F pulse){
     V z=unit(cross(x,d));
     x=x*(side?-1.f:1.f);
     Space palm={wrist,x,d,z};
-    Finish f=tailoring(id);
-    V leather=f.cloth*.40f+rgb(0x0f0b0e);
+    const V trim=rgb(0x555258),leather=rgb(0x18191d);
     constexpr U tones[]={0xd1987c,0xd6a082,0xc48661,0xd49c80,0xd79879};
     V skin=rgb(tones[id]);
     const F phase=time*(1.32f+.035f*id)+1.47f*side+id*2.1f;
@@ -134,7 +125,7 @@ void glove(Mesh& m,int id,int side,V orb,F time,F pulse){
     m.surface(20,6,cuff,leather,LEATHER);
     for(int i=0;i<2;i++){
         F t=i?.86f:.062f;
-        m.wire(22,[&](F u){return cuff(u,t);},i?.0028f:.0017f,f.trim,METAL,5);
+        m.wire(22,[&](F u){return cuff(u,t);},i?.0028f:.0017f,trim,METAL,5);
     }
     m.oval({wrist,d,x,z},{.042f*h,.037f*h,.031f*h},leather,LEATHER,14,8);
     auto body=[&](F u,F v){
@@ -147,7 +138,7 @@ void glove(Mesh& m,int id,int side,V orb,F time,F pulse){
     };
     m.surface(26,9,body,leather,LEATHER);
     m.oval({wrist+d*(.069f*h),x,d,z},{.042f*h,.022f*h,.018f*h},leather,LEATHER,16,9);
-    m.wire(30,[&](F t){return body(t,.94f);},.00126f,f.trim*.87f,METAL,4);
+    m.wire(30,[&](F t){return body(t,.94f);},.00126f,trim*.87f,METAL,4);
     for(int j=0;j<4;j++){
         const F off=1.5f-j;
         const F baseY=.075f-.0039f*sq(off)-.0033f*j;
@@ -157,16 +148,12 @@ void glove(Mesh& m,int id,int side,V orb,F time,F pulse){
         F radius=(.0109f-.00038f*j)*h;
         F spread=off*(.092f+.044f*cs(phase+.41f*j));
         F inclination=-.028f+.048f*j+.091f*cs(phase+.6f*j);
-        finger(m,palm,root,length,radius,spread,inclination,curl,skin,j==2,f.trim,false);
+        finger(m,palm,root,length,radius,spread,inclination,curl,skin,j==2,trim,false);
         m.rod(root-d*.005f,root+d*.015f,radius*1.11f,radius*1.054f,leather,LEATHER,12);
     }
     // Opposed thumb, separately angled at its base.
     V thumb=palm(.030f*h,.031f*h,.011f*h);
-    finger(m,palm,thumb,.077f*h,.013f*h,.80f+.10f*sn(phase),.38f,.58f+.22f*cs(phase),skin,false,f.trim,true);
+    finger(m,palm,thumb,.077f*h,.013f*h,.80f+.10f*sn(phase),.38f,.58f+.22f*cs(phase),skin,false,trim,true);
     m.oval({thumb,x,d,z},{.017f*h,.026f*h,.016f*h},leather,LEATHER,12,8);
-    // Stitched chevron on the back of each hand.
-    for(int k=-1;k<=1;k+=2){
-        m.wire(9,[&](F t){return body(.5f+.121f*t*k,.684f-.27f*t);},.00152f,f.trim,METAL,4);
-    }
 }
 }

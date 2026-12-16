@@ -1,8 +1,3 @@
-@group(1) @binding(11) var brocade:texture_2d<f32>;
-const velvetTones=array<vec3f,5>(vec3f(.215,.079,.279),vec3f(.54,.482,.41),
-    vec3f(.056,.193,.151),vec3f(.063,.137,.259),vec3f(.316,.081,.056));
-const clothStart=array<f32,5>(2,256,508,758,995);
-const clothEnd=array<f32,5>(247,499,750,984,1248);
 @fragment fn shade(a:Model)->Surface{
     let pos=a.world;
     let v=norm(f.eye.xyz-pos);
@@ -130,52 +125,60 @@ const clothEnd=array<f32,5>(247,499,750,984,1248);
         m.rough=select(.64,.39,kind==19);
         m.scatter=.29;
         m.base*=.75+.046*noise(pos*410.0);
-    }else if(kind>=22&&kind<=24){
-        let index=u32(round(a.colour.b));
-        let dye=velvetTones[index];
-        let panel=a.colour.xy;
-        let lining=kind==24;
-        let cape=kind==23;
-        let border=abs(2.0*panel.x-1.0);
-        var texcoord=vec2f(panel.x+.168,panel.y);
-        var ornament=1.0;
-        if(cape){
-            // Mirror at the fold and keep the strongest embroidery near
-            // the selvedge, letting the centre read as dark woven cloth.
-            let bottom=smoothstep(.823,.88,panel.y);
-            let strip=smoothstep(.823,.91,border);
-            let sideBand=vec2f(panel.y+.103,1.0-sat((1.0-border)*6.0));
-            let hem=vec2f(panel.x+.156,sat((panel.y-.836)/.158));
-            texcoord=mix(sideBand,hem,bottom);
-            ornament=.063+.733*max(strip,bottom);
-        }
-        if(lining){texcoord.y=1.0-texcoord.y;ornament=.21;}
-        let lod=min(5.2,log2(max(1.0,pixel*927.0)));
-        let top=clothStart[index];let bottom=clothEnd[index];
-        let pad=.54*exp2(lod);
-        let uv=vec2f(texcoord.x,mix(top+pad,bottom-pad,sat(texcoord.y))/1254.0);
-        let c=textureSampleLevel(brocade,tiles,uv,lod).rgb;
-        let value=dot(c,vec3f(.448,.481,.071));
-        let thread=smoothstep(.284,.67,value)*ornament;
-        let weft=noise(vec3f(panel*vec2f(731,227),a.colour.b));
-        let tint=mix(dye,c*.77+dye*.29,ornament);
-        m.base=tint*tint*(.727+.33*weft)*select(1.0,.63,lining);
-        m.rough=mix(.858,.377,thread)-.078*wet;
-        m.metal=.53*thread;
-        m.aniso=.54;
-        m.scatter=.095*(1-thread);
-        ao=.84+.16*smoothstep(.04,.7,panel.y);
-        let tangent=norm(cross(n,select(up,vec3f(0,0,1),abs(n.y)>.89)));
-        n=norm(n+tangent*((weft-.5)*.093+(value-.38)*.13*ornament));
-        emission=tint*pow(1.0-sat(dot(n,v)),3.2)*.117;
     }else if(kind==21){
-        let grain=noise(pos*351.0);
-        let sheen=pow(1.0-sat(dot(n,v)),3.0);
-        m.base*=.71+.35*grain+.21*noise(pos*74.0);
-        m.rough=.88-.14*wet;
-        m.aniso=.59;
-        m.scatter=.11;
-        emission+=sqrt(m.base)*sheen*.115;
+        m.base*=.63+.47*noise(pos*85.0);
+        m.scatter=.23;
+        m.rough=.78;
+    }else if(kind==22){
+        let ray=reflect(-v,n);
+        let sky=smoothstep(.05,.61,ray.y);
+        let glint=pow(sat(dot(ray,norm(vec3f(.17,.62,.4)))),52.0);
+        let edge=pow(1.0-sat(dot(n,v)),3.0);
+        emission=m.base*(.238+.78*sky)+vec3f(.85,.69,.39)*(glint*3.6+edge*.136);
+        m.metal=.64;m.rough=.164;
+    }else if(kind==23){
+        let glimmer=.91+.086*sin(t*1.87+dot(pos,vec3f(9,17,31)));
+        return glowing(m.base*m.base*(7.91*glimmer)+m.base*.37);
+    }else if(kind==24){
+        m.base*=.79+.45*noise(pos*113.0);
+        m.aniso=.63;m.rough=.51;
+        emission=m.base*(.153+.204*(1.0-abs(dot(n,v))));
+    }else if(kind==25||kind==32||kind==26){
+        let pile=kind==25;
+        let yarn=kind==26;
+        let uv=a.colour.xy*vec2f(.963,.51);
+        let pt=select(pos,vec3f(uv,1.56),pile);
+        let detail=1.0-smoothstep(.00076,.00241,pixel);
+        let coarse=noise(pt*233.0);
+        let strand=noise(pt*654.0+vec3f(coarse,.73,3.4));
+        let crosswise=noise(pt*563.0+vec3f(.1,coarse,6.4));
+        if(pile){
+            let tone=mix(vec3f(.074,.078,.098),vec3f(.87,.754,.654),a.colour.b);
+            m.base=tone*tone;
+        }
+        // Light and dark curls in the same coordinates as the plush surface.
+        let curl=sin(tau*(coarse*1.94+.48*crosswise));
+        let grain=.75+.24*coarse+(.52*(strand-.45)+.086*curl)*detail;
+        m.base*=grain;
+        let tangent=norm(cross(n,select(up,vec3f(0,0,1),abs(n.y)>.91)));
+        let dir=cross(n,tangent);
+        n=norm(n+(tangent*(strand-.5)+dir*(crosswise-.5))*(.47*detail));
+        let rim=pow(1.0-sat(dot(v,n)),2.72);
+        let sheen=vec3f(.071,.083,.114)+sqrt(m.base)*.137;
+        emission=sheen*(.025+rim)*(.78+.74*strand);
+        m.scatter=select(.17,.122,yarn);m.aniso=.69;m.rough=.858;
+    }else if(kind==27||kind==28){
+        m.rough=select(.28,.177,kind==28);
+        emission=vec3f(.166,.221,.326)*pow(1.0-sat(dot(n,v)),4.7);
+    }else if(kind==29){
+        m.rough=.73;m.scatter=.083;
+        m.base*=.80+.36*noise(pos*311.0);
+        let grain=vec3f(noise(pos*553.0),noise(pos*534.0+2.41),noise(pos*553.0-17.1))-.5;
+        n=norm(n+grain*.34*(1.0-smoothstep(.00071,.00191,pixel)));
+    }else if(kind==30){
+        m.rough=.394;m.metal=.68;emission=m.base*.089;
+    }else if(kind==31){
+        m.rough=.57;emission=m.base*.286;
     }else if(kind==20){
         m.rough=.49-.18*wet;
         m.aniso=.17;
@@ -186,16 +189,17 @@ const clothEnd=array<f32,5>(247,499,750,984,1248);
         m.base=albedo*albedo*0.44;
         m.base+=smoothstep(11.4,18.5,pos.y+noise(pos*0.68)*3.1)*vec3f(0.4,0.52,0.71);
     }
-    if(kind<8||kind==12||kind==13||kind>=20){
+    if(kind<8||kind==12||kind==13||kind==20||kind==21){
         m.rough=mix(m.rough,0.224,wet*(0.26+0.58*frost));
         m.base*=1.0-0.17*wet;
-        let cover=snow*frost*smoothstep(0.21,0.55,noise(pos*8.1)+0.46*snow);
+        let cover=snow*frost*smoothstep(0.21,0.55,noise(pos*8.1)+0.46*snow)*select(1.0,select(.047,.32,kind==21),kind>=20);
         m.base=mix(m.base,vec3f(0.71,0.77,0.85),cover);
         m.rough=mix(m.rough,0.78,cover);
         n=norm(mix(n,geometric,cover*0.63));
     }
     let reflection=clamp(puddle+wet*smoothstep(0.72,1.0,n.y)*0.18+0.16*m.metal,0.0,1.0);
-    let layer=select(select(0.0,1.0,kind==5||kind==6||kind>=20),.25,kind==18||kind==19);
+    let layer=select(select(0.0,1.0,kind==5||kind==6||kind==20),.25,kind==18||kind==19);
+    let tag=select(layer,.266,kind>=25);
     return Surface(vec4f(sqrt(positive(m.base)),m.rough),vec4f(n*0.5+0.5,reflection),
-        vec4f(encode(emission),m.metal),vec4f(m.aniso,m.scatter,ao,layer));
+        vec4f(encode(emission),m.metal),vec4f(m.aniso,m.scatter,ao,tag));
 }

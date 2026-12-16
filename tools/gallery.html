@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'">
 <link rel="icon" href="data:,">
-<title>The Conclave · The five</title>
+<title>The Conclave · Christmas cast studies</title>
 <style>
 :root{--ink:#f4ebd8;--quiet:#b7b6b1;--gold:#dfbf85;--line:#f5daaa3b;--paper:#0e1112;--display:Baskerville,'Baskerville Old Face','Times New Roman',serif}
 *{box-sizing:border-box}
@@ -61,6 +61,13 @@ dialog .icon:hover{background:#ffffff0d}
 dialog .views{border-bottom:1px solid var(--line);margin-bottom:16px;justify-content:center}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .pair.solo{grid-template-columns:1fr}
+.pair.winter:not(.solo){grid-template-columns:1.45fr 1fr}
+.pair.winter:not(.solo) img{height:min(48svh,35vw)}
+@media(max-width:650px){
+  .pair.winter:not(.solo){grid-template-columns:minmax(0,1fr)}
+  .pair.winter:not(.solo) img{height:min(30svh,46vw)}
+  .pair.winter.solo img{height:auto}
+}
 .pair img{display:block;width:100%;height:min(52svh,51vw);object-fit:contain;background:#07090b}
 .solo img{height:min(64svh,60vw)}
 .by{margin-top:10px;color:var(--quiet);gap:4px}
@@ -107,10 +114,10 @@ dialog .views{border-bottom:1px solid var(--line);margin-bottom:16px;justify-con
         <path d="m45 1 10 30 31 1-25 20 9 31-25-18-25 18 9-31L4 32l31-1Z"/>
         <path d="m45 12 31 23-12 36H26L14 35ZM45 20l8 25-8 15-8-15Z"/><circle cx="45" cy="45" r="3" fill="currentColor"/>
       </svg>
-      <div><p class="sub">Cast studies</p><h1>The Conclave</h1></div>
+      <div><p class="sub">Christmas cast studies</p><h1>The Conclave</h1></div>
     </div>
     <div class="right">
-      <button class="icon" id="cloth"><svg viewBox="0 0 24 24"><path d="m12 2 10 10-10 10L2 12zm0 5 5 5-5 5-5-5zm0 3v4m-2-2h4"/></svg>Brocade</button>
+      <button class="icon" id="penguin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13C5 5 7 2 12 2s7 3 7 11c1 5-2 8-7 8s-8-3-7-8ZM10 8l2 2 2-2m-7 3q5 2 10 0M6 21l3-1m6 0 3 1M9 6h.1M15 6h.1M5 10l-3 6m17-6 3 6"/></svg>Penguin</button>
       <button class="icon" id="scene"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16"/><path d="m2 16 6-6 5 5 3-3 6 6"/><circle cx="16" cy="8" r="1.5"/></svg>Full scene</button>
     </div>
   </header>
@@ -125,12 +132,13 @@ dialog .views{border-bottom:1px solid var(--line);margin-bottom:16px;justify-con
   <div class="actions">
     <h2 id="title"></h2>
     <div class="right">
-      <button class="icon" id="prev" aria-label="Previous person"><svg viewBox="0 0 24 24"><path d="m16 4-8 8 8 8"/></svg></button>
-      <button class="icon" id="next" aria-label="Next person"><svg viewBox="0 0 24 24"><path d="m8 4 8 8-8 8"/></svg></button>
+      <button class="icon" id="prev" aria-label="Previous comparison"><svg viewBox="0 0 24 24"><path d="m16 4-8 8 8 8"/></svg></button>
+      <button class="icon" id="next" aria-label="Next comparison"><svg viewBox="0 0 24 24"><path d="m8 4 8 8-8 8"/></svg></button>
       <button class="icon" aria-label="Close comparison" data-close><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
     </div>
   </div>
   <div class="views" id="compare" role="group" aria-label="Compare with"></div>
+  <div class="views" id="guest-views" role="group" aria-label="Penguin views" hidden></div>
   <div class="pair" id="pair"></div>
   <p id="note"></p>
 </dialog>
@@ -138,7 +146,7 @@ dialog .views{border-bottom:1px solid var(--line);margin-bottom:16px;justify-con
   <div class="actions"><h2 id="ctitle">Sources and credits</h2>
     <button class="icon" aria-label="Close credits" data-close><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
   </div>
-  <p>The five original character models and their motion came from the project owner. The faces, glasses, hands and costumes were rebuilt around those rigs. The new textures combine the original models with skin, hair and cloth studies made using OpenAI imagegen.</p>
+  <p>The five original character models and their motion came from the project owner. The faces, glasses, hands and costumes were rebuilt around those rigs. The new textures combine the original models with skin and hair studies made using OpenAI imagegen. The penguin, scarf and laptop were modelled in C++ from three screenshots supplied by the owner.</p>
   <p>The photographs below are included at their published crops. Select a portrait to save an image at its original size. The links open Wikimedia Commons and the relevant licences.</p>
   <ul id="sources"></ul>
   <p>The Mark Zuckerberg study and its portrait texture are shared under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a> to the extent they adapt the photograph. The synthetic studies change the pose, expression, illumination, hair and skin. No endorsement is implied.</p>
@@ -166,7 +174,13 @@ function attribution(p){
   span.append(link(p.url,p.name),' by '+p.credit+' · ',link(p.licenseUrl,p.license));
   return span;
 }
-let mode=0,selected=0,other=3;
+let mode=0,selected=0,other=3,guestView=-1;
+const guestStudies=[
+  ['In the snow','footprints','back','The scarf trails behind as he heads towards the five spells.'],
+  ['Arrival','arrival','front','He carries the laptop under his flipper until he reaches the fire.'],
+  ['By the fire','warm','face','He sets the laptop down in the snow and holds his flippers out for warmth.'],
+  ['Piggyback','landing',null,'He jumps onto Sam’s shoulder and settles beside him.']
+];
 const modal=$('inspect');
 function controls(id,first,action){
   for(let i=first;i<modes.length;i++){
@@ -204,12 +218,17 @@ function figure(path,caption){
   save.href=media[path];save.download=path.replaceAll('/','-');
   line.append(save);el.append(img,line);return el;
 }
-function updateDialog(name,panels,note){
+function updateDialog(name,panels,note,guest=-1){
+  guestView=guest;
+  const winter=guest>=0;
+  $('guest-views').hidden=!winter;
+  $('pair').classList.toggle('winter',winter);
   $('title').textContent=name;
   $('pair').replaceChildren(...panels);
   const only=panels.length===1;
   $('pair').classList.toggle('solo',only);
-  for(const id of ['prev','next','compare'])$(id).hidden=only;
+  for(const id of ['prev','next'])$(id).hidden=only&&!winter;
+  $('compare').hidden=only||winter;
   $('note').replaceChildren(note);
   if(!modal.open)modal.showModal();
 }
@@ -221,8 +240,21 @@ function show(i){
     other===2?attribution(p):captions[other]);
 }
 $('scene').onclick=()=>updateDialog('The circle',[figure('renders/circle.jpg','3840 × 2160')],'The opening view from the WebGPU player.');
-$('cloth').onclick=()=>updateDialog('Brocade',[figure('brocade.png','Woven motifs')],'Five cloth designs in cast order, from Elon at the top to Dario at the bottom. Made using OpenAI imagegen.');
-$('prev').onclick=()=>show(selected-1);$('next').onclick=()=>show(selected+1);
+function penguin(i){
+  const index=(i+guestStudies.length)%guestStudies.length;
+  const [caption,frame,ref,note]=guestStudies[index];
+  const panels=[figure('renders/'+frame+'.jpg',caption)];
+  if(ref)panels.push(figure('penguin/'+ref+'.png','Reference'));
+  updateDialog('The penguin',panels,note,index);
+  mark('guest-views',index);
+}
+guestStudies.forEach(([label],i)=>{
+  const button=make('button','',label);
+  button.value=i;button.onclick=()=>penguin(i);$('guest-views').append(button);
+});
+$('penguin').onclick=()=>penguin(1);
+const move=step=>guestView<0?show(selected+step):penguin(guestView+step);
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
 $('info').onclick=()=>$('credits').showModal();
 for(const button of document.querySelectorAll('[data-close]'))button.onclick=()=>button.closest('dialog').close();
 for(const d of [modal,$('credits')])d.onclick=e=>{
@@ -232,8 +264,9 @@ for(const d of [modal,$('credits')])d.onclick=e=>{
 };
 modal.onkeydown=e=>{
   if($('prev').hidden)return;
-  if(e.key==='ArrowLeft')show(selected-1);
-  if(e.key==='ArrowRight')show(selected+1);
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault();move(e.key==='ArrowLeft'?-1:1);
+  }
 };
 display(0);
 </script>

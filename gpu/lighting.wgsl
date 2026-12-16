@@ -84,6 +84,7 @@ fn brdf(m:Material,n:vec3f,v:vec3f,l:vec3f,tan:vec3f)->vec3f{
     let normal=textureLoad(normals,xy,0);
     let m=Material(a.rgb*a.rgb,a.a,glow.a,surface.x,surface.y);
     let portrait=surface.a>.12&&surface.a<.4;
+    let jacket=surface.a>.44&&surface.a<.49;
     let ao=surface.b;
     let emission=decode(glow.rgb);
     let reflection=normal.a;
@@ -107,6 +108,21 @@ fn brdf(m:Material,n:vec3f,v:vec3f,l:vec3f,tan:vec3f)->vec3f{
         let soft=sat(.32+.68*dot(n,key));
         result+=m.base*vec3f(.59,.68,.83)*(.16+.94*soft)*(1.0+.38*day);
     }
+    if(jacket){
+        // A wide strip of sky reflected in the curved leather shoulders.
+        let ray=reflect(-v,n);
+        let softbox=pow(sat(dot(ray,norm(vec3f(.62,.82,.41)))),7.0)+
+            .74*pow(sat(dot(ray,norm(vec3f(-.72,.56,.59)))),13.0);
+        result+=vec3f(.105,.125,.162)*softbox*(1.0-m.rough)*.82+m.base*vec3f(.34,.4,.52);
+    }
+    // Soft illumination from the two firs and the lights on the arcade.
+    if(d<12.0&&pos.z<.4){
+        let fir=select(vec3f(-4.19,1.51,-3.28),vec3f(4.48,1.42,-3.95),pos.x>0.0);
+        let e=(pos-fir)*vec3f(1,.59,1);
+        let wreath=pos-vec3f(.81,3.41,-7.98);
+        let warmth=1.16*exp2(-dot(e,e)*.85)+1.4*exp2(-dot(wreath,wreath)*.84);
+        result+=m.base*vec3f(1.17,.48,.153)*warmth;
+    }
     let offset=pos+geometric*select(.012,.0045,portrait);
     if(dot(n,l)>0.0||m.scatter>0.0){
         let sun=softMoon(offset)*canopy(pos);
@@ -119,7 +135,7 @@ fn brdf(m:Material,n:vec3f,v:vec3f,l:vec3f,tan:vec3f)->vec3f{
         let delta=source()-pos;
         let intensity=f.power.y*8.85/(0.36+dot(delta,delta));
         if(dot(n,delta)>0.0||m.scatter>0.0){
-            result+=brdf(m,n,v,norm(delta),tan)*flameLight*intensity*select(1.0,.42,portrait)*visibility(offset,cubeSide(-delta),0.98+0.37*d);
+            result+=brdf(m,n,v,norm(delta),tan)*flameLight*intensity*select(select(1.0,.55,jacket),.42,portrait)*visibility(offset,cubeSide(-delta),0.98+0.37*d);
         }
         for(var j=0u;j<5u;j++){
             let dir=f.orb[j].xyz-pos;
@@ -128,7 +144,7 @@ fn brdf(m:Material,n:vec3f,v:vec3f,l:vec3f,tan:vec3f)->vec3f{
                 let light=f.tint[j].rgb*f.tint[j].rgb;
                 let s=visibility(offset,6u+j,1.07);
                 let falloff=(0.225+0.1*f.power.x)*sq(1.0-d2/3.1)/(0.033+d2);
-                result+=brdf(m,n,v,norm(dir),tan)*light*falloff*s*select(1.0,.48,portrait);
+                result+=brdf(m,n,v,norm(dir),tan)*light*falloff*s*select(select(1.0,.285,jacket),.48,portrait);
             }
         }
     }

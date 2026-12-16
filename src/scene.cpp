@@ -2,20 +2,22 @@
 #include "woodland.hpp"
 #define API(name) extern "C" __attribute__((export_name(#name)))
 Storage<990000,3600000> worldData;
-Storage<112000,650000> castData;
+Storage<215000,1010000> castData;
 Mesh world,cast;
 API(buffers) Mesh* buffers(int dynamic){return dynamic?&cast:&world;}
 API(init) U init(int plants){Mesh w=worldData.mesh();wood::make(w,plants!=0);world=w;cast=castData.mesh();return world.nv;}
 API(hearthStart) U hearthStart(){return wood::hearthOffset;}
 API(count) U count(int dynamic,int indices){Mesh& m=dynamic?cast:world;return indices?m.ni:m.nv;}
 #include "circle.hpp"
-#include "mantle.hpp"
+#include "guest.hpp"
 struct State {
     V orbs[5],colours[5];
     V eye,target;
     F fov,pulse,fire,time;
 } state;
-U actorRanges[11];
+U actorRanges[7],baseCount=0;
+API(baseVertices) U baseVertices(){return baseCount;}
+API(guestCue) void guestCue(F t,F wind){guest::cue=t;ensemble::visit=t;guest::wind=wind;}
 API(frame) State* frame(F t){
     cast=castData.mesh();
     state.time=t;
@@ -27,11 +29,13 @@ API(frame) State* frame(F t){
         state.colours[j]=rgb(circle::colours[j]);
     }
     actorRanges[5]=cast.ni;
-    for(int j=0;j<5;j++){
-        attire::mantle(cast,j,t,state.pulse,state.colours[j],circle::feet[j],circle::turns[j]);
-        actorRanges[6+j]=cast.ni;
-    }
+    baseCount=cast.nv;
+    guest::animate(cast,t);
+    actorRanges[6]=cast.ni;
     return &state;
+}
+API(guestCamera) void guestCamera(F aspect){
+    guest::camera(state.eye,state.target,state.fov,aspect);
 }
 struct Shot {V target; F angle,pitch,range,lens;};
 Shot live;
@@ -147,7 +151,7 @@ API(plantBatch) int plantBatch(int k){
             if(cs(a)<-.77f)d+=3.1f;
             scale=rng(.64f,1.16f);
         }
-        V p=wood::ground(ring(a)*d);
+        V p=wood::clearPath(wood::ground(ring(a)*d),.52f);
         p.y-=k==0?.09f:.015f;
         F spin=rng()*tau;
         undergrowth[i]={p,scale,cs(spin),sn(spin),rng(.72f,1.23f),F(k)};

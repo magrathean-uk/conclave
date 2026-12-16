@@ -36,6 +36,12 @@ fn identity(b:u32)->u32{
 fn expressive(v:VertexIn,id:u32)->vec3f{
     let mood=rig.expression[id];
     var p=v.pos.xyz+vec3f(0,v.detail.zw)*(mood.x/64.0);
+    if(mood.w>0.0&&v.pos.w>.08&&p.z>.056){
+        let corner=vec2f((abs(p.x+.007)-.022)/.014,(p.y-.204)/.014);
+        let pull=exp(-dot(corner,corner))*mood.w;
+        p.x+=sign(p.x+.007)*pull*.00316;
+        p.y+=pull*.0068;
+    }
     if(v.pos.w>.025&&v.pos.w<.08){
         let follow=select(.21,.79,v.pos.w>.055);
         p.y+=v.uv.x*mood.z*mix(follow,.4,mood.x);
@@ -126,6 +132,14 @@ fn poreHeight(coord:vec2f,mip:f32)->f32{
     let pixel=f.eye.w/(max(1e-5,a.pos.w)*f.screen.y);
     let footprint=pixel/max(.49,abs(dot(n,v)));
     let head=a.layer.w>.01;
+    let sizes=array<f32,5>(1.001,.8998,.9009,.9219,.9314);
+    let height=a.local.y/sizes[a.id];
+    let waist=array<f32,5>(-.027,-.081,-.048,-.035,-.079);
+    let ankle=array<f32,5>(-.786,-.791,-.79,-.813,-.811);
+    let denim=select(0.0,smoothstep(ankle[a.id]-.009,ankle[a.id]+.009,height)*
+        (1.0-smoothstep(waist[a.id]-.009,waist[a.id]+.006,height)),!head);
+    var hardware=0.0;
+    var leather=0.0;
     if(a.layer.w<-.5){return eye(a,n,v,pixel);}
     var c=vec3f(0);
     var r=0.0;
@@ -151,9 +165,33 @@ fn poreHeight(coord:vec2f,mip:f32)->f32{
         let mip=log2(max(1.0,footprint*663.0));
         c=textureSampleLevel(coat,tiles,uv,mip).rgb;
         r=textureSampleLevel(cloth,tiles,uv,mip-1).g;
-        let lining=vec3f(.071,.062,.075)*(.94+.12*sin(a.layer.y*2460.0));
+        // Derive the dye, creases and highlights in bind space. Keeping the
+        // original UV detail preserves the five different cuts and fastenings.
+        let intensity=dot(c,vec3f(.285,.598,.117));
+        let x=abs(a.layer.y)/.705;
+        let upper=smoothstep(waist[a.id]-.012,waist[a.id]+.006,height);
+        let opening=array<f32,5>(.09,.109,.042,.079,.121);
+        let zip=opening[a.id]*(1.03-.56*height);
+        let tee=(1.0-smoothstep(zip-.018,zip+.009,x))*smoothstep(.048,.137,a.local.z+.09);
+        hardware=smoothstep(.47,.76,intensity)*(1-denim)*upper*(1-a.layer.x);
+        leather=(1-denim)*(1-.87*tee*upper);
+        let glossGrain=noise(a.local*371.0);
+        let worn=noise(a.local*49.0);
+        let dye=array<f32,5>(.97,.90,.88,.935,1.03);
+        var jacket=vec3f(.944,.962,1.0)*(.035+.51*min(.319,intensity))*dye[a.id];
+        jacket=mix(jacket,vec3f(.50,.495,.47)*(.74+.34*intensity),hardware);
+        let weft=sin((height*1.79+x)*3170.0)*.048*(1-smoothstep(.00035,.00144,pixel));
+        let wash=array<f32,5>(.91,1.085,.94,1.02,.89);
+        let fade=smoothstep(.065,.33,intensity);
+        let jeans=mix(vec3f(.093,.177,.291),vec3f(.322,.456,.578),fade)*wash[a.id];
+        c=mix(jacket,jeans*(.77+.17*worn+.11*glossGrain+weft),denim);
+        let lining=vec3f(.071,.068,.077)*(.94+.069*sin(a.layer.y*2460.0));
         c=mix(c,lining,a.layer.x);
         r=mix(r,.95,a.layer.x);
+        if(pixel<.0025){
+            let grain=vec3f(glossGrain-.5,noise(a.local*342.0+vec3f(25))-.5,worn-.5);
+            n=norm(n+grain*(.058+.06*leather)*(1.0-smoothstep(.0006,.0025,pixel)));
+        }
     }
     var shine=vec3f(0);
     if(head){shine=lensGlint(a,v);}
@@ -173,18 +211,21 @@ fn poreHeight(coord:vec2f,mip:f32)->f32{
     let wet=f.wind.z*(1.0-.79*flesh);
     let weave=noise(a.local*143.0);
     let fibre=vec3f(1.0+(weave-.5)*.22*clothMask);
-    let tint=norm(f.tint[a.id].rgb);
     var base=c*c*fibre;
-    base*=mix(vec3f(1),vec3f(.67,.69,.72)+tint*.84,clothMask);
     base*=mix(vec3f(1),vec3f(.71,.69,.68),flesh);
     var gloss=mix(.44+.34*r,.54+.143*r,flesh);
     gloss=mix(gloss,.79,hair);
-    let frost=smoothstep(.54,.98,n.y)*f.wind.w*(1.0-flesh);
+    if(!head){
+        let finishes=array<f32,5>(.416,.462,.366,.438,.489);
+        gloss=mix(.79,finishes[a.id]+(r-.48)*.15+(weave-.5)*.105,leather);
+        gloss=mix(gloss,.26,hardware);
+    }
+    let frost=smoothstep(.54,.98,n.y)*f.wind.w*(1.0-flesh)*select(.164,.235,head);
     let cover=frost*smoothstep(.31,.67,noise(a.world*13.0)+.32*frost);
     base=mix(base*(1.0-.19*wet),vec3f(.67,.77,.86),cover);
     gloss=mix(gloss,.316,wet*.63);
     let ao=mix(.35,1.0,smoothstep(-.03,.15,a.world.y))*(.19+.81*a.layer.z);
     let aniso=hair*.37+clothMask*.27;
     return SkinSurface(vec4f(sqrt(positive(base)),gloss),vec4f(n*.5+.5,.12*wet),
-        vec4f(encode(shine),0),vec4f(aniso,flesh*.232,ao,select(.84,.25,head||flesh>.18)));
+        vec4f(encode(shine),.78*hardware),vec4f(aniso,flesh*.232,ao,select(.47,.25,head||flesh>.18)));
 }

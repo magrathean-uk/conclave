@@ -8,7 +8,8 @@ const actors=JSON.parse(load('references/photos.json'));
 const markup=load('web/index.html');
 const spells=JSON.parse(load('assets/spells.json'));
 assert.deepEqual(actors.map(a=>a.key),Object.keys(spells));
-const files=['renders/circle.jpg','brocade.png'];
+const files=['renders/circle.jpg','renders/footprints.jpg','renders/arrival.jpg','renders/warm.jpg','renders/landing.jpg',
+             'penguin/back.png','penguin/front.png','penguin/face.png'];
 const people=actors.map((a,i)=>{
   const icon=markup.split('\n').find(s=>s.includes('data-id="'+(i+2)+'"'));
   const [,spell,hex,svg]=icon.match(/aria-label="[^·]+· ([^"]+)" .*?style="--tone:(#[\da-f]+)"><svg>(.*)<\/svg>/);
@@ -19,7 +20,7 @@ const people=actors.map((a,i)=>{
   return {...a,spell,svg,paths};
 });
 const prompts=JSON.parse(load('references/prompts.json'));
-assert.equal(prompts.length,6);
+assert.equal(prompts.length,actors.length);
 for(const {asset,inputs} of prompts){
   assert(files.includes(asset));
   for(const input of inputs)assert(files.includes(input));

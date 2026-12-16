@@ -6,7 +6,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "sh tools/compile.sh && node tools/pack.mjs",
-    "test": "npm run build && node tests/cast.mjs && node tests/engine.mjs && node tests/browser.mjs chrome && node tests/resilience.mjs && node tests/film.mjs chrome",
+    "test": "npm run build && node tests/cast.mjs && node tests/engine.mjs && node tests/guest.mjs && node tests/browser.mjs chrome && node tests/resilience.mjs && node tests/film.mjs chrome",
     "test:engines": "node tests/browser.mjs webkit && node tests/film.mjs webkit && MODE=gl node tests/browser.mjs chrome && MODE=gl node tests/browser.mjs webkit",
     "test:hosted": "node tests/hosted.mjs chrome && node tests/hosted.mjs webkit",
     "test:safari": "node tests/hosted.mjs safari",
@@ -16,6 +16,7 @@
     "stills": "node tools/stills.mjs && node tools/gallery.mjs",
     "gallery": "node tools/gallery.mjs",
     "test:gallery": "npm run gallery && node tests/gallery.mjs",
+    "test:guest": "node tests/guest.mjs",
     "test:gestures": "node tests/gestures.mjs"
   },
   "devDependencies": {

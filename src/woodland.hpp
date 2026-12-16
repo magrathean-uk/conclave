@@ -8,8 +8,20 @@ F height(F x,F z){
             .11f*sn(2.31f*x+.57f*z)*cs(1.7f*z)+max(0,d-7)*(.13f+.1f*cs(.5f*x)*sn(z*.36f)));
 }
 V ground(V p){return {p.x,height(p.x,p.z),p.z};}
+// Leave a path through the brush from the front of the clearing to the
+// fire. Move props after sampling them to preserve the forest's random seed.
+V clearPath(V p,F margin){
+    if(p.z< -1.56f||p.z>5.17f)return p;
+    F centre=1.34f-.123f*max(0,p.z-1.47f)+.49f*max(0,-p.z);
+    F gap=.348f+margin+.177f*max(0,p.z-1.6f);
+    if(absf(p.x-centre)>gap)return p;
+    p.x=centre+(p.x>centre?1.f:-1.f)*(gap+.46f+absf(p.x-centre));
+    if(p.z<1.43f&&p.x<1.15f)p.x+=2.69f;
+    return ground(p);
+}
 }
 #include "forest-detail.hpp"
+#include "winter.hpp"
 namespace wood {
 void tree(Mesh& m,Random& r,V p,F h,F radius,bool near,bool plants){
     V lean=ring(tau*r())*r(.1f,1.6f);
@@ -196,12 +208,12 @@ void make(Mesh& m,bool plants=false){
     for(int i=0;i<820;i++){
         F a=r()*tau,d=r(1,13);
         F s=d<3?r(.012f,.061f):r(.045f,d<7.4f?.35f:.62f);
-        V p=ground(ring(a)*d);
+        V p=clearPath(ground(ring(a)*d),s);
         m.oval(yaw(p,a),{s,s*r(.33f,1.1f),s*r(.54f,1.31f)},rgb(0x817871)*r(.54f,1.03f),STONE,8,5,.24f);
     }
     for(int i=0;i<2700;i++){
         F a=tau*r(),d=r(2.58f,10.9f);
-        V p=ground(ring(a)*d);
+        V p=clearPath(ground(ring(a)*d),.39f);
         F size=r(.095f,.55f)*smooth((d-2.2f)/1.7f);
         V col=rgb(0x828447)*r(.48f,1.19f);
         for(int j=0;j<11;j++){
@@ -221,7 +233,7 @@ void make(Mesh& m,bool plants=false){
             m.quad(mid-w*.67f,mid+w*.67f,tip+w*.04f,tip,col,LEAF);
         }
     }
-    if(!plants)for(int i=0;i<74;i++)fern(m,r,ground(ring(tau*r())*r(3.15f,7.9f)),r(.33f,1));
+    if(!plants)for(int i=0;i<74;i++)fern(m,r,clearPath(ground(ring(tau*r())*r(3.15f,7.9f)),.53f),r(.33f,1));
     // Slender trunks behind the main stand break up gaps in the far silhouette.
     for(int i=0;i<320;i++){
         V p=ground(ring(r()*tau)*r(18,33));
@@ -239,6 +251,7 @@ void make(Mesh& m,bool plants=false){
     litter(m,extra);
     tracery(m,extra,yaw({1,0,-9},-.19f));
     mountains(m);
+    winter::make(m,plants);
     hearthOffset=m.ni;
     hearth(m,r,plants);
     logIndices[10]=m.ni;

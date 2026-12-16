@@ -7,6 +7,7 @@ layout(location=4) in vec4 weights;
 layout(location=5) in vec4 detail;
 layout(std140) uniform Palette {mat3x4 joint[210];vec4 expression[5];};
 out vec4 layer;
+out vec3 garment;
 flat out vec3 gaze;
 flat out int actor;
 #else
@@ -22,11 +23,18 @@ void main(){
 #ifdef SKIN
     mat3x4 skin=joint[bones.x]*weights.x+joint[bones.y]*weights.y+
                 joint[bones.z]*weights.z+joint[bones.w]*weights.w;
-    actor=clamp(int(bones.x)-205,0,4);
+    garment=vertex.xyz;
+    actor=bones.x>=205u?int(bones.x)-205:int(bones.x>=53u)+int(bones.x>=76u)+int(bones.x>=99u)+int(bones.x>=152u);
     vec4 mood=expression[actor];
     gaze=mood.yzw;
     layer=vec4(detail.xy,normal.w,vertex.w);
     vec3 live=vertex.xyz+vec3(0.,detail.zw)*(mood.x/64.);
+    if(mood.w>0.&&vertex.w>.08&&live.z>.056){
+        vec2 corner=vec2((abs(live.x+.007)-.022)/.014,(live.y-.204)/.014);
+        float pull=exp(-dot(corner,corner))*mood.w;
+        live.x+=sign(live.x+.007)*pull*.00316;
+        live.y+=pull*.0068;
+    }
     if(vertex.w>.025&&vertex.w<.08){
         live.y+=texcoord.x*mood.z*mix(vertex.w>.055?.79:.21,.4,mood.x);
     }

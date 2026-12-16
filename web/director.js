@@ -17,7 +17,9 @@ function cinemaCamera(){
     [5.3,0,.41,.06,.04,.137,.97,1.1],
     [4.8,0,-.01,-.19,.63,.076,.895,1.07]
   ];
-  const total=track.reduce((s,v)=>s+v[0],0);
+  // The encoder requires a whole frame count. Sum the edit in tenths of
+  // a second so the UI and the film share the exact 39 and 56 second marks.
+  const total=track.reduce((s,v)=>s+Math.round(10*v[0]),0)/10;
   const lerp=(a,b,t)=>a+(b-a)*t;
   const smooth=t=>t*t*(3-2*t);
   const finite=v=>Number.isFinite(v)&&Math.abs(v)<100;
@@ -80,6 +82,10 @@ function cinemaCamera(){
     if(Math.hypot(...eye.map((v,i)=>v-aim[i]))<.01)aim[2]=eye[2]-1;
     return {eye,aim,lens:lerp(b.lens,c.lens,smooth(u)),focus:lerp(b.focus,c.focus,smooth(u))};
   }
+  function follow(at,dt){
+    const cut=[0,2.431,5.78,8.779,11.14,13.18,16.09].some(s=>at>=s&&at-s<Math.max(dt,1e-5));
+    return {id:11,guest:at,cut};
+  }
   function evaluate(t,mode,dt,engine,start=routeStart){
     const elapsed=Math.max(0,t-start);
     if(mode==='fly'&&free)return {id:9,pose:fly(dt,engine)};
@@ -90,8 +96,11 @@ function cinemaCamera(){
       view.eye[1]=Math.max(view.eye[1],engine.groundLevel(view.eye[0],view.eye[2])+.15);
       return {id:10,pose:view};
     }
+    if(mode==='ending')return follow(Math.min(elapsed,16.999),dt);
     if(mode!=='director')return null;
-    let s=elapsed%total;
+    const withGuest=settings.penguin;
+    let s=elapsed%(total+(withGuest?17:0));
+    if(withGuest&&s>=total)return follow(s-total,dt);
     for(const [seconds,id,a,b,c,d,e,g,p=0,q=0] of track){
       if(s<seconds){
         const u=s/seconds;
@@ -103,6 +112,9 @@ function cinemaCamera(){
   }
   return {
     keys,look,slide,evaluate,beginFree,pose,serialise,
+    get length(){return total+(settings.penguin?17:0)},
+    get startedAt(){return routeStart},
+    get endingStart(){return total},
     get freeLens(){return free?.lens||.685},
     get count(){return marks.length},get duration(){return routeDuration},
     set duration(v){routeDuration=limit(v,2,120);save()},

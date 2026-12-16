@@ -23,7 +23,10 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const memory=engine.memory.buffer;
   const mapsPromise=materials(device,engine,tools,data,progress);
   const {STORAGE,INDIRECT,UNIFORM,VERTEX,INDEX}=GPUBufferUsage;
-  const uniforms=buffer('View, weather, camera history and spell centres',UNIFORM,352);
+  // Keep the strike points fixed. Only the local clock reveals the trail.
+  const g=new Float32Array(100+26*4);
+  g.set(new Float32Array(memory,engine.guestPrints(),26*4),100);
+  const uniforms=buffer('Camera, weather, spells and snow tracks',UNIFORM,g.byteLength);
   const noise=texture('Turbulence','r8unorm',48,48,48,'volume');
   queue.writeTexture({texture:noise.tex},volumeNoise(),{bytesPerRow:48,rowsPerImage:48},[48,48,48]);
   const probe=texture('Sky and fire transfer','rgba8unorm',48,24,48,'volume');
@@ -37,7 +40,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const boxes=buffer('Forest bounds',STORAGE,new Uint8Array(memory,engine.groups(),groups*48));
   const draws=buffer('Visible section commands',INDIRECT|STORAGE,groups*20);
   let state=new Float32Array(memory,engine.frame(0),40);
-  const spans=new Uint32Array(memory,engine.spans(),11);
+  const spans=new Uint32Array(memory,engine.spans(),7);
   function mesh(dynamic){
     const info=new Uint32Array(memory,engine.buffers(dynamic),6);
     const data=()=>new Float32Array(memory,info[0],info[4]*10);
@@ -47,7 +50,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     return {
       vertices:info[4],count:info[5],
       bind(pass){pass.setVertexBuffer(0,vbo);pass.setIndexBuffer(ibo,'uint32')},
-      upload(){queue.writeBuffer(vbo,0,data())}
+      upload(){const vertices=data();queue.writeBuffer(vbo,0,guest>=0?vertices:vertices.subarray(0,engine.baseVertices()*10))}
     };
   }
   const forest=mesh(0),cast=mesh(1);
@@ -70,7 +73,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const actors=people.bind(pipelines,maps);
   const cull=pipelines.cull.bind(boxes,draws);
   const surfaces=['earth','soil','stone','rock','bark','fibre','ash','slag','terrain','coals','crag'].map(k=>maps[k]);
-  const terrain=pipelines.surface.bind(...surfaces,maps.brocade);
+  const terrain=pipelines.surface.bind(...surfaces);
   const soil=pipelines.ground.bind(...surfaces);
   const steps=Array.from({length:5},(_,j)=>{
     const tick=buffer('Substep '+j,UNIFORM,16);
@@ -87,12 +90,12 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   for(let i=1;i<groups;i++)bundle.drawIndexedIndirect(draws,i*20);
   cast.bind(bundle);
   bundle.drawIndexed(spans[5]);
-  const cloth=device.createRenderBundleEncoder({colorFormats:[rw,rw,rw,rw],depthStencilFormat:'depth24plus'});
-  cloth.setPipeline(pipelines.surface.pipe);
-  cloth.setBindGroup(0,common);cloth.setBindGroup(1,terrain);
-  cast.bind(cloth);
-  cloth.drawIndexed(spans[10]-spans[5],1,spans[5]);
-  const wardrobe=cloth.finish({label:'Ceremonial mantles'});
+  const cameo=device.createRenderBundleEncoder({colorFormats:[rw,rw,rw,rw],depthStencilFormat:'depth24plus'});
+  cameo.setPipeline(pipelines.surface.pipe);
+  cameo.setBindGroup(0,common);cameo.setBindGroup(1,terrain);
+  cast.bind(cameo);
+  cameo.drawIndexed(spans[6]-spans[5],1,spans[5]);
+  const penguin=cameo.finish({label:'Penguin'});
   plants(bundle,pipelines.botany,common,maps);
   const shadowPlants=device.createRenderBundleEncoder({colorFormats:[],depthStencilFormat:'depth24plus'});
   plants(shadowPlants,pipelines.plantShadows,common,maps);
@@ -104,8 +107,8 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const context=canvas.getContext('webgpu');
   if(!context)throw Error('Cannot create a WebGPU canvas');
   context.configure({device,format,alphaMode:'opaque',colorSpace:'srgb'});
+  let guest=-1;
   let buffers,bindings,previous,oldTime,oldWeather,oldBreeze,lastShot,frame=0,index=0,simFrame=-1,fieldIndex=0;
-  const g=new Float32Array(88);
   const timer=gpuClock(device);
   const result={timings:timer?.metrics,kind:'WebGPU',adapter:adapter.info?.architecture||'hardware',compression:device.features.has('texture-compression-bc')?'BC1':'RGBA',groups,engine,
     errors,draw,resize,device,settle:()=>queue.onSubmittedWorkDone(),state:()=>state,
@@ -139,20 +142,31 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   }
   const jitter=[[0,-.1667],[-.25,.1667],[.25,-.3889],[-.375,-.0556],[.125,.2778],[-.125,-.2778],[.375,.0556],[-.4375,.3889]];
   function writeFrame(t,shot,blend,quality){
-    if(t!==oldTime||oldBreeze!==settings.breeze||oldWeather!==settings.weather){
-      engine.clothWind(settings.breeze*(settings.weather===2?1.85:1));
+    const visit=(shot.guest??-1);
+    const guestChanged=visit!==guest;
+    const newScene=(visit>=0)!==(guest>=0);
+    if(t!==oldTime||guestChanged||oldBreeze!==settings.breeze||oldWeather!==settings.weather){
+      guest=visit;
+      engine.guestCue(guest,settings.breeze);
       state=new Float32Array(memory,engine.frame(t),40);
       cast.upload();actors.upload();
     }
     updateCamera(engine,state,shot,canvas.width/canvas.height,blend);
     const weather=climate(engine,settings,t);
     const changed=oldWeather!==settings.weather||oldBreeze!==settings.breeze;
-    const cut=!previous||changed||t<oldTime||t-oldTime>.25||(lastShot!==shot.id&&blend===1)||(shot.cut&&oldTime!==t);
+    const cut=!previous||newScene||changed||t<oldTime||t-oldTime>.25||(lastShot!==shot.id&&blend===1)||(shot.cut&&oldTime!==t);
     const jittering=!shot.still&&!settings.noTAA;
     const delta=jittering?jitter[frame%8]:[0,0];
     const distance=Math.hypot(state[30]-state[33],state[31]-state[34],state[32]-state[35]);
     let focus=settings.focus||shot.pose?.focus||distance;
     let aperture=settings.aperture;
+    if(guest>=0&&guest<16.09&&(guest<8.779||guest>=13.18)){
+      const face=new Float32Array(memory,engine.guestPosition()+24,3);
+      let z=0;
+      for(let i=0;i<3;i++)z+=(face[i]-state[30+i])*(state[33+i]-state[30+i]);
+      if(!settings.focus)focus=Math.max(.2,z/distance-.114);
+      aperture=guest<2.431?.38:guest>=13.18?.56:.86;
+    }
     if(!shot.pose&&shot.id>=2&&shot.id<=6){
       // Automatic focus measures depth along the optical axis, not the
       // distance to the far side of the face or the nearer fingertips.
@@ -172,7 +186,16 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     g.set([state[37],state[38]*weather[8],focus,aperture],24);
     g.set(weather,28);
     g.set([Math.min(1,quality/48)*settings.detail,settings.motion,settings.exposure,quality>48?1:0],40);
+    if(guest>=0)g.set(new Float32Array(memory,engine.guestPosition(),3),45);
+    else{g[45]=0;g[46]=-5;g[47]=0}
     g[44]=quality<=48&&weather[2]>.04&&canvas.width*canvas.height>=3200000?1:0;
+    g[91]=guest;
+    if(guest>=0){
+      const pose=new Float32Array(memory,engine.guestPosition(),21);
+      g.set(pose.subarray(9,12),88);
+      g.set(pose.subarray(15,18),92);
+      g.set(pose.subarray(18,21),96);
+    }
     for(let j=0;j<5;j++){
       g.set(state.subarray(j*3,j*3+3),48+4*j);g[51+j*4]=spectrum[j].seed;
       g.set(state.subarray(15+j*3,18+j*3),68+4*j);
@@ -212,13 +235,13 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
       pass.drawIndexed(forest.count-start,1,start,0,face);
     }
     cast.bind(pass);
-    if(face===0)pass.drawIndexed(settings.mantles?spans[10]:spans[5]);
+    if(face===0)pass.drawIndexed(guest>=0?spans[6]:spans[5]);
     else for(let i=0;i<5;i++){
       // Caster bounds are expanded to include all extremities throughout the cycle.
       if(!castsInto(face,i))continue;
       pass.drawIndexed(spans[i+1]-spans[i],1,spans[i],0,face);
-      if(settings.mantles)pass.drawIndexed(spans[i+6]-spans[i+5],1,spans[i+5],0,face);
     }
+    if(guest>=0&&face!==0)pass.drawIndexed(spans[6]-spans[5],1,spans[5],0,face);
     actors.shadow(pass,common,face);
     if(face===0)pass.executeBundles([foliageShadows]);
     pass.end();
@@ -236,17 +259,19 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     dispatch(encoder,'cull',cull,Math.ceil(groups/64));
     simulate(encoder,t,changed);
     if(cut||(t!==oldTime&&frame%5===0))shadow(encoder,sun.view,0);
-    if(t!==oldTime||changed)for(let j=0;j<11;j++)shadow(encoder,faces[j],j+1);
+    if(t!==oldTime||changed||cut)for(let j=0;j<11;j++)shadow(encoder,faces[j],j+1);
     const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,small,soft}=buffers;
     const pass=encoder.beginRenderPass({label:'PBR surfaces',timestampWrites:timer?.mark('materials'),colorAttachments:[attachment(albedo),attachment(shape),attachment(emit),attachment(params)],depthStencilAttachment:depth(z.view)});
-    pass.executeBundles(settings.mantles?[surface,wardrobe]:[surface]);actors.draw(pass,common,state);pass.end();
+    pass.executeBundles(guest>=0?[surface,penguin]:[surface]);actors.draw(pass,common,state);pass.end();
     screen(encoder,'lighting',shade,bindings.lighting);
     screen(encoder,'aerial',[air,flame,contact],bindings.aerial[fieldIndex]);
     if(g[44])screen(encoder,'puddles',buffers.gloss,bindings.puddles);
     screen(encoder,'atmosphere',lit,bindings.atmosphere);
     const sparks=encoder.beginRenderPass({label:'Particles and spells',timestampWrites:timer?.mark('particles'),colorAttachments:[attachment(lit,'load')],depthStencilAttachment:depth(z.view,'load')});
     sparks.setPipeline(pipelines.particles.pipe);sparks.setBindGroup(0,common);
-    sparks.draw(6,2292+(settings.weather?(coarse?2100:6600):0));sparks.end();
+    sparks.draw(6,2292+(settings.weather?(coarse?2100:6600):0));
+    if(guest>=0&&guest<8.8&&settings.weather===3)sparks.draw(6,42,0,9000);
+    sparks.end();
     screen(encoder,'temporal',bindings.history[index],bindings.temporal[index]);
     screen(encoder,'horizontal',small,bindings.horizontal[index]);
     screen(encoder,'vertical',soft,bindings.vertical);

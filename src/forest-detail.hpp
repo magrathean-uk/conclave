@@ -6,7 +6,7 @@ namespace wood {
 void litter(Mesh& m,Random& r){
     for(int j=0;j<2700;j++){
         F a=tau*r(),d=r(1.02f,7.7f);
-        V p=ground(ring(a)*d)+up*.003f;
+        V p=clearPath(ground(ring(a)*d),.061f)+up*.003f;
         if(d<2.65f&&(r()<.72f||absf(d-1.54f)<.106f))continue;
         Space s=yaw(p,r()*tau);
         if(j%4==0){

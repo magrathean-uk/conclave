@@ -53,9 +53,25 @@ for(const name of ['chrome','webkit']){
       await page.locator('.card').first().click();
       await ready('.pair img');await fits();
       await page.click('#inspect [data-close]');
-      for(const [id,width] of [['#scene',3840],['#cloth',1254]]){
+      for(const [id,width] of [['#scene',3840],['#penguin',2560]]){
         await page.click(id);
         assert.equal((await ready('.pair img'))[0][0],width);
+        if(id==='#penguin'){
+          assert.equal(await page.locator('#compare').isVisible(),false);
+          assert.equal(await page.locator('#guest-views button').count(),4);
+          for(const n of [1,2,3,0]){
+            const images=await ready('.pair img');
+            assert.equal(images.length,n===3?1:2);
+            assert.equal(images[0][0],n===3?3840:2560);
+            if(n!==3){
+              const ref=['back','front','face'][n];
+              const src=await page.locator('.pair a').last().getAttribute('href');
+              const bytes=src.startsWith('data:')?Buffer.from(src.split(',')[1],'base64'):readFileSync('references/'+src);
+              assert(readFileSync('references/penguin/'+ref+'.png').equals(bytes));
+            }
+            await fits();await page.keyboard.press('ArrowRight');
+          }
+        }
         await fits();await page.keyboard.press('Escape');
       }
       await page.click('#info');
@@ -63,7 +79,7 @@ for(const name of ['chrome','webkit']){
       await fits();await page.keyboard.press('Escape');
       await page.setViewportSize(screen);
       assert.deepEqual(errors,[]);
-      console.log(name,file,'· 27 local images, five comparisons, credits, keyboard and narrow screen passed');
+      console.log(name,file,'· 33 local images, five portraits, four penguin views, credits, keyboard and narrow screen passed');
     }
   }finally{await browser.close()}
 }

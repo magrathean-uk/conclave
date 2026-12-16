@@ -25,6 +25,13 @@ button:hover,button:focus-visible{background:#fff2}
 .views button[style][aria-pressed=true]{background:var(--tone);color:#161920}
 .divider{height:19px;border-left:1px solid #edd9ae47;margin:0 7px}
 #sound[aria-pressed=true]{color:var(--gold)}
+#watch-guest{padding-inline:14px;color:#fff3d9}
+#watch-guest svg{color:#f5cb89}
+#watch-guest[aria-pressed=true]{background:#71302b}
+#guest-toggle{min-width:60px}
+@media(max-width:720px){#watch-guest span{display:none}}
+@media(max-width:410px){h1 svg{display:none}}
+@media(max-width:365px){header h1{font-size:11px;letter-spacing:.08em}header .tools button{min-width:29px;padding:4px}}
 #panel{position:absolute;z-index:2;right:max(var(--gap),env(safe-area-inset-right));top:calc(max(25px,env(safe-area-inset-top)) + 57px);width:min(300px,90vw);padding:20px;border-radius:19px;max-height:calc(100dvh - 100px);overflow:auto;background:#0d1216ef}
 select,#panel button,#retry{border:1px solid #edd9ae57;padding:8px 12px;background:#1c2326}
 select{margin-left:12px}

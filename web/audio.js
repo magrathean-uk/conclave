@@ -75,8 +75,71 @@ function hearthAudio(ctx=new AudioContext()){
   layer(spells[3].node,crackle,6705,2.3,.84,7.52);
   tone(spells[4].node,146.83,.094,'triangle',1.7,.29);
   layer(spells[4].node,crackle,834,.92,.76,6.21);
+  // Short synced effects for the optional ending. Keep the source samples
+  // local to this context, including the glockenspiel partials and snow.
+  const sounds=new Map(),events=[];
+  function sample(kind,hz){
+    const key=kind+hz;
+    if(sounds.has(key))return sounds.get(key);
+    const note=kind==='bell',whoosh=kind==='flight';
+    const seconds=note?1.83:whoosh?.76:.26;
+    const b=ctx.createBuffer(1,Math.ceil(rate*seconds),rate),out=b.getChannelData(0);
+    let v=0,f=0;
+    for(let i=0;i<out.length;i++){
+      const s=i/rate,x=s/seconds;
+      const wave=2*Math.PI*hz*s;
+      if(note){
+        out[i]=Math.min(1,s*165)*(1-x)*(
+          .68*Math.sin(wave)*Math.exp(-s*2.55)+
+          .27*Math.sin(wave*2.013)*Math.exp(-s*5.8)+
+          .18*Math.sin(wave*3.822)*Math.exp(-s*9.1)+
+          .085*Math.sin(wave*5.04)*Math.exp(-s*18));
+      }else{
+        const n=air[(i+hz*621)%len];
+        v+=(n-v)*(whoosh?.073:.239);
+        f+=(n-f)*.029;
+        const noise=(v-f)*.73+f*1.08;
+        if(whoosh)out[i]=noise*Math.sin(Math.PI*x)**2*(.71+.29*Math.sin(55*s));
+        else {
+          const snow=.45*(n-v)*random()**3;
+          const bass=Math.sin(wave*(1-.211*x))*Math.exp(-26*s);
+          out[i]=Math.min(1,240*s)*(1-x)**2*(bass*.51+noise*.66+(kind==='snow'?snow:.12*n));
+        }
+      }
+    }
+    sounds.set(key,b);return b;
+  }
+  const chime=(at,hz,level)=>events.push({at,hz,level,kind:'bell'});
+  // An original rising four-note phrase, answered after the landing.
+  for(const [at,hz,level] of [[.21,659,.052],[.59,880,.042],[1.04,988,.033],
+      [1.72,1319,.039],[5.49,1175,.019],[6.29,784,.035],[6.77,988,.04],[7.26,1175,.03],
+      [11.84,659,.031],[12.02,784,.041],[12.2,988,.04],[12.39,1319,.047],
+      [12.77,1568,.054],[13.96,1175,.04],[14.54,988,.035],[15.15,880,.042],
+      [15.8,659,.045],[15.82,988,.026],[15.86,1319,.029]])chime(at,hz,level);
+  for(let i=1;i<45;i++){
+    const at=i*.263;
+    if(at<4.5||(at>=9.38&&at<11.48))
+      events.push({at,hz:96+(i%3)*11,level:.063,kind:'snow'});
+  }
+  events.push({at:5.46,hz:202,level:.099,kind:'tap'},{at:11.85,hz:71,level:.142,kind:'flight'},
+              {at:12.68,hz:79,level:.111,kind:'tap'});
+  let prior=-1;
+  function footsteps(at,when,live){
+    const start=prior;prior=at;
+    if(!(at>=0)||at===start)return;
+    const begin=start<0||at<start||at-start>.55?at-.112:start;
+    for(const event of events){
+      if(event.at<=begin||event.at>at)continue;
+      const track=ctx.createBufferSource();
+      track.buffer=sample(event.kind,event.hz);
+      const pan=ctx.createStereoPanner();pan.pan.value=Math.sin(event.at*3)*.22;
+      track.connect(gain(event.level,pan));pan.connect(compressor);pan.connect(reverb);
+      track.start(live?when:Math.max(0,when+event.at-at));
+    }
+  }
   let stopTimer;
-  function arrange(t,state,weather,when,live){
+  function arrange(t,state,weather,when,live,guest=-1){
+    footsteps(guest,when,live);
     const eye=state.slice(30,33);
     const x=state[33]-eye[0],z=state[35]-eye[2];
     const norm=Math.hypot(x,z)||1;
@@ -100,7 +163,7 @@ function hearthAudio(ctx=new AudioContext()){
       main.gain.linearRampToValueAtTime(.88,Math.min(.48,seconds*.17));
       main.gain.setValueAtTime(.88,seconds-Math.min(1.3,seconds*.2));
       main.gain.linearRampToValueAtTime(0,seconds);
-      for(const key of path)arrange(key.t,key.state,key.weather,key.when,false);
+      for(const key of path)arrange(key.t,key.state,key.weather,key.when,false,key.guest);
     },
     async set(on){
       clearTimeout(stopTimer);
@@ -111,7 +174,7 @@ function hearthAudio(ctx=new AudioContext()){
         stopTimer=setTimeout(()=>ctx.suspend().catch(()=>{}),195);
       }
     },
-    update(t,state,weather){arrange(t,state,weather,ctx.currentTime,true)}
+    update(t,state,weather,guest){arrange(t,state,weather,ctx.currentTime,true,guest)}
   };
 }
 async function renderScore(duration,path){

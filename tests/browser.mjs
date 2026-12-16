@@ -75,8 +75,44 @@ try{
   }
   await page.keyboard.press('Escape');
   await page.locator('#restart').click();
+  await page.keyboard.press('p');
+  await page.waitForFunction(()=>mode==='ending'&&!paused&&activeView().guest>.08);
+  await check();
+  // Jump over the waiting time, but use the real animation loop to stop.
+  await page.evaluate(()=>{sceneTime=cinema.startedAt+16.98;request()});
+  await page.waitForFunction(()=>mode==='ending'&&paused);
+  assert.equal(await page.evaluate(()=>activeView().guest),16.999);
+  await page.keyboard.press('.');
+  assert(Math.abs(await page.evaluate(()=>sceneTime-cinema.startedAt-17))<1e-5);
+  await page.keyboard.press(',');
+  assert((await page.evaluate(()=>activeView().guest))<16.98);
+  await page.keyboard.press('.');
+  await page.click('#watch-guest');
+  await page.waitForFunction(()=>mode==='ending'&&!paused&&activeView().guest<1);
+  await page.locator('#watch-guest').click();
+  await page.waitForFunction(()=>mode==='orbit');
   await page.keyboard.press('9');
   await page.waitForFunction(()=>mode==='director'&&!paused);
+  const cut=await page.evaluate(()=>{
+    togglePause();
+    sceneTime=cinema.startedAt+38.975;
+    const off=()=>byId('guest-toggle').click();
+    off();
+    const duration=byId('movie-time').value;
+    const before=sceneTime-cinema.startedAt;
+    off();
+    const p=sceneTime-cinema.startedAt;
+    sceneTime+=.05;
+    const cameo=activeView().guest;
+    off();
+    const after=activeView().id;
+    off();
+    togglePause();
+    return {duration,before,p,cameo,after};
+  });
+  assert.equal(cut.duration,'39');
+  assert(Math.abs(cut.before-38.975)<1e-7&&Math.abs(cut.before-cut.p)<1e-7);
+  assert(Math.abs(cut.cameo-.025)<1e-6&&cut.after===0);
   await page.keyboard.press('0');
   const initial=await page.evaluate(()=>renderer.state().slice(30,33).join());
   await page.keyboard.down('w');await page.waitForTimeout(220);await page.keyboard.up('w');
@@ -86,12 +122,13 @@ try{
   await page.locator('#settings').click();
   await page.locator('[data-tab=scene-options]').click();
   const old=await page.evaluate(()=>sceneTime);
-  await page.selectOption('#outfit','0');
-  await check();
-  assert.equal(await page.evaluate(()=>settings.mantles),false);
-  await page.selectOption('#outfit','1');
-  await check();
-  assert.equal(await page.evaluate(()=>settings.mantles),true);
+  assert.equal(await page.evaluate(()=>settings.penguin&&settings.weather===3),true);
+  await page.click('#guest-toggle');await check();
+  assert.deepEqual(await page.evaluate(()=>[settings.penguin,cinema.length,
+    cinema.evaluate(42,'director',0,renderer.engine,0).guest??null]),[false,39,null]);
+  await page.click('#guest-toggle');await check();
+  assert.deepEqual(await page.evaluate(()=>[settings.penguin,cinema.length,
+    cinema.evaluate(42,'director',0,renderer.engine,0).guest]),[true,56,3]);
   await page.locator('#step-next').click();
   assert(Math.abs((await page.evaluate(()=>sceneTime))-old-1/24)<1e-6);
   await page.locator('#step-back').click();
@@ -122,6 +159,12 @@ try{
     await page.selectOption('#light','0');
   }else assert(await page.isDisabled('#wind'));
   await page.locator('[data-tab=film-options]').click();
+  await page.selectOption('#movie-camera','ending');
+  assert.equal(await page.inputValue('#movie-time'),'17');
+  assert(await page.isDisabled('#movie-time'));
+  await page.selectOption('#movie-camera','director');
+  assert.equal(await page.inputValue('#movie-time'),'56');
+  assert(await page.isEnabled('#movie-time'));
   await page.locator('#add-mark').click();
   await page.evaluate(()=>{shot.yaw+=.42;redraw()});await check();
   await page.locator('#add-mark').click();

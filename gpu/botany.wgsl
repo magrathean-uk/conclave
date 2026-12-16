@@ -43,6 +43,7 @@ struct PlantSurface{
     let shade=select(vec3f(0.64,0.76,0.69),vec3f(0.89,0.97,0.76),ground);
     let pigment=shade*sample.rgb*a.tint.x*(1.0-0.21*f.wind.z);
     let snow=f.wind.w*smoothstep(0.08,0.91,n.y+0.19*noise(a.world*18.0));
-    let c=mix(pigment,vec3f(0.83,0.88,0.97),snow);
+    let litFir=length((abs(a.world.xz)-vec2f(4.34,3.53)))<1.61&&a.world.z<0.0;
+    let c=mix(pigment,vec3f(0.83,0.88,0.97),snow*select(1.0,.56,litFir));
     return PlantSurface(vec4f(c,0.84-0.34*f.wind.z),vec4f(n*0.5+0.5,0),vec4f(0),vec4f(0.1,0.36,0.90,0));
 }

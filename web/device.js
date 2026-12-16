@@ -94,7 +94,7 @@ function gpuTools(device) {
       stage('botany',['map'],{vertex:'foliage',frag:'leaf',depth:true,mesh:'plant',targets:[rgba,rgba,rgba,rgba]}),
       stage('plantShadows',['map'],{shaderName:'botany',vertex:'sprigShadow',frag:'alphaDepth',depth:true,mesh:'plant',targets:[]}),
       stage('ground',Array(11).fill('map'),{vertex:'scene',frag:'shade',depth:true,mesh:true,targets:[rgba,rgba,rgba,rgba]}),
-      stage('surface',Array(12).fill('map'),{vertex:'scene',frag:'shade',depth:true,mesh:true,targets:[rgba,rgba,rgba,rgba]}),
+      stage('surface',Array(11).fill('map'),{vertex:'scene',frag:'shade',depth:true,mesh:true,targets:[rgba,rgba,rgba,rgba]}),
       stage('lighting',['depth','comparison','arrayDepth','volume','map','map','map','map','depth']),
       stage('aerial',['depth','comparison','depth','map','volume'],{targets:[rgba,rgba,'r8unorm']}),
       stage('puddles',['map','depth','map','map','map','map'],{shaderName:'atmosphere'}),

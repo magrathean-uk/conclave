@@ -33,7 +33,7 @@ assert.equal(manifest.sourceRevision,'7841564981aa6c528471f2fefd693690adaaa440')
 assert.deepEqual(JSON.parse(readEntry('spells.json')),JSON.parse(fs.readFileSync('assets/spells.json')));
 fs.mkdirSync(destination,{recursive:true});
 const write=(file,data)=>fs.writeFileSync(destination+file,data);
-execFileSync('cwebp',['-quiet','-q','94','-m','5','-sharp_yuv','-o',destination+'brocade.webp','references/brocade.png']);
+fs.rmSync(destination+'brocade.webp',{force:true});
 write('NOTICE.md',readEntry('NOTICE.md'));
 write('LICENSE',readEntry('LICENSE'));
 

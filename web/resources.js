@@ -56,6 +56,10 @@ function climate(engine,settings,t){
   return new Float32Array(engine.memory.buffer,ptr,12);
 }
 function updateCamera(engine,state,shot,aspect,blend){
+  if(shot.guest!=null){
+    engine.guestCamera(aspect);
+    return;
+  }
   if(shot.pose){
     state.set(shot.pose.eye,30);
     state.set(shot.pose.aim,33);
@@ -64,5 +68,5 @@ function updateCamera(engine,state,shot,aspect,blend){
   if(shot.focal)state[36]=24/shot.focal;
   state[36]*=shot.lens??1;
 }
-const modes={mantles:true,weather:0,since:0,wet:0,snow:0,dawn:0,breeze:1,aperture:0.22,focus:0,motion:0,exposure:0.88,detail:1};
+const modes={penguin:true,weather:3,since:0,wet:0,snow:.95,dawn:0,breeze:1,aperture:0.22,focus:0,motion:0,exposure:0.88,detail:1};
 function makeInitialSettings(){return {...modes}}

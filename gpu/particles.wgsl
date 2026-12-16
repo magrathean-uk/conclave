@@ -62,7 +62,20 @@ fn strand(j:u32,line:f32,q:f32,t:f32)->vec3f{
     var shape=0u;
     let angle=r.x*tau;
     let ring=vec3f(sin(angle),0,cos(angle));
-    if(id<242u){
+    if(id>=9000u){
+        // Small clouds of condensation on the exhale, dispersed by the wind.
+        // Keep the muzzle in world space and let the breath cool as it rises.
+        let time=f.book.w;
+        let age=fract((time-.275-r.x*.186)/1.414)*1.414;
+        let spread=(.006+.079*age)*sqrt(r.y);
+        let taper=1.0-smoothstep(.15,.79,age);
+        position=f.beak.xyz+f.breath.xyz*age+up*(.124+.043*r.y)*age;
+        position+=axes*vec3f(cos(angle)*spread,sin(angle)*spread,0)+wind*(.058*age*age);
+        size=vec2f(.018+.163*age)*(.74+.53*r.y);
+        c=vec3f(.0027,.0034,.0044)*smoothstep(.017,.166,age)*taper*taper*f.wind.w;
+        c*=smoothstep(2.2,2.7,time)*(1.0-smoothstep(6.4,8.6,time));
+        if(age>.79){size=vec2f(0);}
+    }else if(id<242u){
         let age=fract(r.y+t*(0.33+0.36*r.z));
         let heat=sqrt(r.z)*f.power.y;
         let rise=age*(1.72+2.35*heat)-sq(age)*1.25;
@@ -137,11 +150,11 @@ fn strand(j:u32,line:f32,q:f32,t:f32)->vec3f{
         position=vec3f((r.x-0.5)*distance,h*7.6,(r.z-0.5)*distance);
         position+=wind*(1.0-h)*1.68;
         if(snow){position+=vec3f(sin(t+angle),0,cos(t*0.85+angle))*0.31;}
-        c=select(vec3f(0.109,0.133,0.153)*f.weather.x,vec3f(0.279,0.319,0.37)*f.weather.y,snow);
+        c=select(vec3f(0.109,0.133,0.153)*f.weather.x,vec3f(0.175,0.207,0.245)*f.weather.y,snow);
         let range=length(f.eye.xyz-position);
-        c*=smoothstep(0.035,0.65,range)*(1.0-smoothstep(8.0,15.0,range))*smoothstep(0.0,0.065,h);
+        c*=smoothstep(0.27,1.46,range)*(1.0-smoothstep(8.0,15.0,range))*smoothstep(0.0,0.065,h);
         c*=0.77+0.41*r.y+f.weather.z;
-        size=select(vec2f(0.0039,0.098),vec2f(0.014+r.x*0.009),snow);
+        size=select(vec2f(0.0039,0.098),vec2f(0.009+r.x*0.007),snow);
         if(!snow){
             position+=(up-0.219*wind)*uv.y*size.y;
             size.y=0.0;

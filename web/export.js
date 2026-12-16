@@ -110,7 +110,7 @@ async function audioTrack(seconds,path,cancelled){
   return track;
 }
 async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
-  const {width,seconds,view,start=0,speed=1}=options;
+  const {width,seconds,view,start=view==='ending'?cinema.endingStart:0,speed=1}=options;
   const height=width*9/16,fps=24;
   if(![1280,1920,2560,3840].includes(width)||!(seconds>0&&seconds<=120)||!Number.isInteger(seconds*fps))throw Error('Invalid video dimensions or duration.');
   if(!globalThis.VideoEncoder)throw Error('Video encoding is unavailable.');
@@ -130,11 +130,14 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
     if(video.error)throw video.error;
     if(renderer!==engine||engine.errors.length)throw Error('Rendering interrupted.');
   };
+  let guest=-1;
   const sample=elapsed=>{
     const t=start+elapsed*speed;
     let shot=view==='current'?fixed:cinema.evaluate(t,view,1/fps,engine.engine,start);
+    if(view==='current'&&fixed.guest!=null)shot={...fixed,guest:Math.min(16.999,fixed.guest+elapsed*speed)};
     if(!shot)throw Error('Save at least two positions first.');
     if(view==='director'&&settings.focal)shot={...shot,focal:settings.focal};
+    guest=shot.guest??-1;
     engine.draw(t,shot,1,60);
     return t;
   };
@@ -150,7 +153,7 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
     for(let i=0;i<count;i++){
       check();
       const t=sample(i/fps);
-      if(i%2===0||i===count-1)path.push({t,when:i/fps,state:engine.state().slice(),weather:climate(engine.engine,settings,t).slice()});
+      if(i%2===0||i===count-1)path.push({t,guest,when:i/fps,state:engine.state().slice(),weather:climate(engine.engine,settings,t).slice()});
       // Read immediately, before the browser presents and discards the canvas.
       const timestamp=Math.round(i*1e6/fps);
       const frame=new VideoFrame(canvas,{timestamp,duration:Math.round((i+1)*1e6/fps)-timestamp});
@@ -180,7 +183,7 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
 async function startExport(){
   if(!renderer||recording)return;
   const width=+byId('movie-size').value,view=byId('movie-camera').value;
-  const seconds=view==='path'?cinema.duration:+byId('movie-time').value;
+  const seconds=view==='path'?cinema.duration:view==='ending'?17:+byId('movie-time').value;
   const wasClean=clean,prior=paused;
   recording=true;abortExport=false;paused=true;
   cancelAnimationFrame(pending);pending=0;
@@ -190,7 +193,7 @@ async function startExport(){
   progress(0,'Preparing film');
   let error;
   try{
-    const result=await encodeMovie({width,view,seconds,start:view==='current'?sceneTime:0,speed:view==='path'?1:rate},progress,()=>{
+    const result=await encodeMovie({width,view,seconds,start:view==='current'?sceneTime:undefined,speed:view==='path'||view==='ending'||(view==='director'&&seconds===cinema.length)?1:rate},progress,()=>{
       if(abortExport)throw new DOMException('Cancelled','AbortError');
     });
     download(result.blob,'The-Conclave-'+width+'.mp4');

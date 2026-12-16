@@ -1,20 +1,22 @@
-# The Conclave 2.1
+# The Conclave 2.1 · Christmas
 
 An interactive 3D clearing for current Chrome and Safari on recent hardware. C++20 builds the scene in WebAssembly. WebGPU renders the full scene in standard sRGB. The browser handles input, sound and video capture. No account or game engine required.
 
 ## Open the player
 
-Open the standalone HTML file directly. It contains the code, cast, motion, textures, foliage, shaders and sound synthesis. It makes no network requests. Press **3–7** to choose a performer. Press the same number again for a close-up. Press **9** for the 39-second sequence and **M** for sound. With reduced motion enabled the scene opens paused.
+Open the standalone HTML file directly. It contains the code, cast, motion, textures, foliage, shaders and sound synthesis. It makes no network requests. Press **3–7** to choose a performer. Press the same number again for a close-up. Press **P** or choose **Penguin** to watch the 17-second ending, **9** to watch the full 56-second sequence and **M** for sound. Turn off **Scene → Penguin ending** for the original 39-second edit. The Penguin button can still play the ending on its own. With reduced motion enabled the scene opens paused.
 
-For a website, serve the contents of `dist/site/` together over HTTPS. This edition also works in a subdirectory. Keep the relative `assets/` path. The 42 images and six binary streams have content hashes in their filenames. Cache the assets for long periods and revalidate the HTML on each visit. Where available, Cache Storage retains loaded assets. Serve the `.bin` files as `application/octet-stream`. They contain gzip data that the player decompresses itself. Keep the original payload intact and leave `Content-Encoding` unset for those files. There is no server programme, telemetry or upload endpoint.
+For a website, serve the contents of `dist/site/` together over HTTPS. This edition also works in a subdirectory. Keep the relative `assets/` path. The 41 images and six binary streams have content hashes in their filenames. Cache the assets for long periods and revalidate the HTML on each visit. Where available, Cache Storage retains loaded assets. Serve the `.bin` files as `application/octet-stream`. They contain gzip data that the player decompresses itself. Keep the original payload intact and leave `Content-Encoding` unset for those files. There is no server programme, telemetry or upload endpoint.
 
-WebGPU requires browser and GPU support. The WebGL 2 fallback retains the five animated figures, spell colours, fire, cameras and audio. It disables the advanced weather and lens effects. The Display panel identifies the active renderer. For testing, append `?renderer=gpu` or `?renderer=gl` to the URL to request a specific renderer.
+WebGPU requires browser and GPU support. The WebGL 2 fallback retains the five animated figures, the penguin ending, the Christmas decorations, spell colours, fire, cameras and audio. It disables the advanced weather and lens effects. The Display panel identifies the active renderer. For testing, append `?renderer=gpu` or `?renderer=gl` to the URL to request a specific renderer.
 
 ## Cast
 
-The five characters use the owner's original four-minute motion and casting tracks. Each has a newly shaped face and eye sockets, moving eyelids, a separate gaze and hands fitted to his wrist motion. Jensen and Dario wear individually modelled frames. The ceremonial costumes have embroidered collars, fastenings and wind-driven capes. Choose **Scene → Costume → Jackets** for the alternative look.
+The five characters use the owner's original four-minute motion and casting tracks. Each has a newly shaped face and eye sockets, moving eyelids, a separate gaze and hands fitted to his wrist motion. Jensen and Dario wear individually modelled frames. Each wears blue jeans and a different black leather jacket. Jensen’s jacket has a raised collar, metal zips and a black T-shirt underneath. Decorated trees, parcels, a wreath and warm lights surround the fire. Snow is on by default.
 
-Open [the comparison guide](references/index.html) from the extracted private source to see the new portraits alongside the originals. Select a face for the reference photo, profile or texture. The images are local. Author and licence links are in the guide and [photo credits](PHOTO-CREDITS.md). The hosted edition only needs the contents of `dist/site`.
+The guest is a separate C++ model built from three supplied stills. He shivers on the way in, puts down his laptop, warms his flippers and takes a running jump onto Sam’s shoulder. On WebGPU, his breath hangs briefly in the cold air and his feet leave prints in the snow. The landing follows Sam’s moving upper spine. A preview stops on the last wide shot. Press **P** again to replay or press it during the preview to return to the circle. Director mode loops the whole edit.
+
+Open [the comparison guide](references/index.html) from the extracted private source to see the new portraits alongside the originals. Select a face for the reference photo, profile or texture. Choose **Penguin** for three source comparisons and the shoulder shot. The images are local. Author and licence links are in the guide and [photo credits](PHOTO-CREDITS.md). The hosted edition only needs the contents of `dist/site`.
 
 | Position from the opening camera | Original assignment | Spell | Light |
 |---|---|---|---|
@@ -31,6 +33,7 @@ Open [the comparison guide](references/index.html) from the extracted private so
 | 1, 2 | Circle, hearth |
 | 3 to 7 | Select a performer, left to right. Select again to switch between spell and face |
 | 8, 9, 0 | Drift, director, free flight |
+| P | Play or leave the penguin ending |
 | Drag, scroll, pinch | Orbit or look around, zoom or move |
 | Arrow keys, plus, minus | Orbit and zoom |
 | W A S D, Q E, Shift | Fly, descend or climb, go faster |
@@ -41,14 +44,14 @@ Open [the comparison guide](references/index.html) from the extracted private so
 
 Use the sliders button to open four panels.
 
-- **Scene** controls costume, weather, light, wind and playback speed. Storm includes lightning flashes. Snow builds up and melts. The rain leaves wet ground that dries over time.
+- **Scene** controls the penguin ending, weather, light, wind and playback speed. Storm includes lightning flashes. Snow builds up and melts. The rain leaves wet ground that dries over time.
 - **Camera** controls flight, focal length, focus, depth of field and motion blur. Save frame writes a PNG at the current drawing resolution.
 - **Film** saves up to 48 positions in browser storage. Add two or more positions, set the path length and press Play path. Live playback goes there and back. An export makes one trip. Save and Load transfer positions as JSON between browsers. Keep a saved copy if browser storage may be cleared.
 - **Display** controls resolution, exposure and performance figures. Automatic quality measures frame cadence and GPU time where available. It can change resolution while playing. A manual choice caps resolution at that size and the display's pixel budget.
 
 ## Film
 
-Choose Director, Current view or Saved path. Select 1080p, 1440p or 4K and press Export MP4. The director runs for 39 seconds at normal speed. Current view starts at the current scene time. Saved paths use the chosen path duration. Press Escape or Cancel to return to the scene.
+Choose Director, Penguin ending, Current view or Saved path. Select 1080p, 1440p or 4K and press Export MP4. A full director export runs for 56 seconds with the penguin or 39 seconds without him. The separate 17-second ending starts from the same cast pose as the full edit. Current view starts at the current scene time. Saved paths use the chosen path duration. Press Escape or Cancel to return to the scene.
 
 The exporter advances in fixed 24 fps steps and writes H.264 video in memory. It synthesises the soundtrack independently of live mute and adds AAC stereo at 48 kHz when the browser supports it. The result downloads locally. A long 4K export can use several hundred megabytes. A smaller size or shorter path reduces memory use. The encoder and GPU can differ between machines. The camera timeline and simulation time are fixed.
 
@@ -67,7 +70,7 @@ The build writes `build/scene.wasm`, `dist/index.html` and `dist/site/`. The pri
 
 ### Rebuild the cast or guide
 
-For changes to the sculpt, motion or textures, use the original archive in the project root. This step also needs `unzip`, a C++17 compiler and `cwebp` from libwebp. Set `CXX` to select another compiler. The supplied face and cloth studies are the inputs. There is no image generation or network step during the build.
+For changes to the sculpt, motion or textures, use the original archive in the project root. This step also needs `unzip`, a C++17 compiler and `cwebp` from libwebp. Set `CXX` to select another compiler. The supplied face studies provide the skin and hair detail. There is no image generation or network step during the build.
 
 ```sh
 npm run cast
@@ -77,15 +80,16 @@ npm run stills
 
 The first command also accepts `npm run cast -- /path/to/Conclave-original-cast.zip`. It verifies the source revision, cast order, original spell definitions and runtime model hashes. It remakes the geometry, bakes occlusion, encodes three detail levels and compresses the four-minute animation into a single stream. See [credits and preparation](CREDITS.md) for provenance.
 
-The last command uses installed Chrome to capture eleven WebGPU stills and regenerate the comparison guide. Run `npm run gallery` to reuse the supplied stills and write `references/index.html`, `references/SHA256SUMS` and the single-file `dist/cast.html`. Keep the guide, source archive and the earlier player in `comparison/` private. The comparison copy shows the restored rigs before the new faces and clothing.
+The last command uses installed Chrome to capture fifteen WebGPU stills and regenerate the comparison guide. Run `npm run gallery` to reuse the supplied stills and write `references/index.html`, `references/SHA256SUMS` and the single-file `dist/cast.html`. Keep the guide, source archive and the earlier player in `comparison/` private. The comparison copy shows the restored rigs before the new faces and clothing.
 
 | Reference folder | Contents |
 |---|---|
 | `photos/` and `photos.json` | Five photographs as published, with credit and licence URLs |
 | `casts/` | Five head projections from the supplied models |
-| `plates/` and `brocade.png` | Five face textures and one cloth atlas |
-| `prompts.json` | Exact prompts and source image names for the six synthetic studies |
-| `renders/` | Five portraits, five profiles and the 4K circle image |
+| `plates/` | Five face textures |
+| `penguin/` | The three supplied screenshots, unedited |
+| `prompts.json` | Exact prompts and source image names for the five synthetic studies |
+| `renders/` | Five portraits, five profiles, the 4K circle and four moments from the ending |
 
 ## Checks
 
@@ -100,16 +104,20 @@ npm run test:gallery
 EXPORT_WIDTH=3840 npm run test:hosted
 ```
 
+Use `npm run test:guest` to check the footfalls, camera framing and shoulder contact against the entire 17-second animation.
+
 On macOS, `EXPORT_WIDTH=3840 npm run test:safari` opens one temporary loopback test page in installed Safari. It uses no browser automation permissions. The page drives only its own copy of the static site and returns test results and a one-second MP4 to the local test server.
 
 ```sh
 HEIGHTS=1080,1440,2160 SAMPLES=210 npm run bench -- chrome
 HEIGHTS=1080,1440,2160 SAMPLES=210 npm run bench -- webkit
-WEATHER=1 HEIGHTS=1440,2160 SAMPLES=210 npm run bench -- chrome
-npm run film -- build/scene-4k.mp4 3840 39
+WEATHER=3 HEIGHTS=1440,2160 SAMPLES=210 npm run bench -- chrome
+ENDING=1 WEATHER=3 HEIGHTS=1440,2160 SAMPLES=408 npm run bench -- chrome
+npm run film -- build/scene-4k.mp4 3840 56
+ENDING=1 npm run film -- build/penguin-4k.mp4 3840 17
 ```
 
-The benchmark waits for each group of three GPU submissions after 15 warm-up frames. Results measure rendering throughput. The display refresh rate, window size and browser scheduling also affect live playback. Weather values 0 to 3 select clear, rain, storm and snow. The film command accepts `BROWSER=webkit`, `WEATHER` and `CAMERA_PATH` as environment variables. Give it a fresh output filename.
+The benchmark waits for each group of three GPU submissions after 15 warm-up frames. Set `ENDING=1` with `SAMPLES=408` to measure every frame of the 17-second ending. Results measure rendering throughput. The display refresh rate, window size and browser scheduling also affect live playback. Weather values 0 to 3 select clear, rain, storm and snow. The film command accepts `BROWSER=webkit`, `WEATHER`, `ENDING=1` and `CAMERA_PATH` as environment variables. Give it a fresh output filename.
 
 ## Engine notes
 
@@ -118,4 +126,5 @@ The benchmark waits for each group of three GPU submissions after 15 warm-up fra
 - WebGPU generates visibility commands from scene bounds. The renderer uses normal and roughness maps, parallax on the soil, anisotropic GGX, approximate foliage scattering, moon shadows, six fire shadow faces and five projections for the spells.
 - A 3D compute grid transports fuel, heat, smoke and velocity at 30 Hz. Ten burning logs settle independently. Advected gas, heat distortion, ash, sparks and wind use the same scene clock. Seeking reconstructs the local fire field, so stepping backwards can give different flames.
 - The renderer integrates mist and light shafts, estimates ambient occlusion from depth, traces reflections on screen and resolves history against the previous camera. Screen-space reflections lose objects outside the frame. Live rendering shortens some filter passes. Film export uses full sampling. All output is SDR.
-- Web Audio builds the fire, wind, weather and five spell voices locally. Distance and camera direction drive stereo placement. The offline mix uses the same sources and an impulse response generated from a fixed seed.
+- The guest mesh keeps the same index list for the whole shot. The hidden guest takes no per-frame geometry work after the first allocation. A knitted scarf, eyelids, bill, snow flecks, laptop and feet respond to the same timeline in the live player and the export.
+- Web Audio builds the fire, wind, weather, five spell voices, soft footsteps, bells and the landing locally. Distance and camera direction drive stereo placement. The offline mix uses the same sources and an impulse response generated from a fixed seed.

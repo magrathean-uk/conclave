@@ -68,6 +68,17 @@ fn knots(p:vec2f,t:f32)->vec2f{
         let delta2=pos.xz-feet[i].xz;
         ao*=mix(0.10,1.0,smoothstep(0.202,0.56,length(delta2)));
     }
+    if(f.extra.z>-.5){
+        let d=pos.xz-f.extra.yw;
+        let h=max(0.0,f.extra.z-pos.y);
+        ao*=1.0-.87*exp2(-dot(d,d)/(.022+.16*h)-5.5*h);
+    }
+    if(f.book.w>=0.0&&f.book.y>-.1&&f.book.y<.155){
+        let rel=pos.xz-f.book.xz;
+        let d=abs(vec2f(dot(rel,vec2f(-.522,.853)),dot(rel,vec2f(.853,.522))))-vec2f(.074,.05);
+        let h=abs(f.book.y-pos.y);
+        ao*=1.0-.81*exp2(-dot(max(d,vec2f(0)),max(d,vec2f(0)))/(.00033+h*.009)-h*18.0);
+    }
     let angle=atan2(pos.x,pos.z);
     let radial=abs(fract(angle*11.4591559)-0.5);
     let band=min(abs(d-1.61),abs(d-1.48));
@@ -80,6 +91,43 @@ fn knots(p:vec2f,t:f32)->vec2f{
         m.base=mix(m.base,vec3f(0.71,0.77,0.85),cover);
         m.rough=mix(m.rough,0.78,cover);
         n=norm(mix(n,geometric,cover*0.63));
+    }
+    // The walk is monotone in z. Estimate the nearest stride and test just
+    // its neighbours, then sculpt a compressed sole and three rounded toes.
+    if(f.book.w>=0.0&&snow>.015&&pos.z<3.4&&pos.z> -1.35&&pos.x>.68&&pos.x<2.18){
+        // Two short pivot steps by the fire sit at nearly the same depth.
+        let index=i32(clamp(select(17.12,19.12,pos.z<.125)-5.0*pos.z,0.0,25.0));
+        var best=.009;
+        var q=vec2f(0);
+        var toe=vec2f(0,1);
+        var weight=0.0;
+        for(var k=max(0,index-2);k<=min(25,index+2);k++){
+            let strike=f32(select(k,k+18,k>=18))*.263;
+            let p=f.prints[k];
+            let delta=pos.xz-p.xy;
+            let dist=dot(delta,delta);
+            if(dist<best&&strike<=f.book.w+.022){
+                best=dist;q=delta;toe=p.zw;
+                weight=smoothstep(-.022,.075,f.book.w-strike);
+            }
+        }
+        if(best<.0062&&weight>0.0){
+            let across=vec2f(toe.y,-toe.x);
+            let local=vec2f(dot(q,across),dot(q,toe));
+            let heel=length(local*vec2f(1.37,1))-.049;
+            let outer=min(1.0,abs(round(local.x/.021)));
+            let tip=length((vec2f(abs(local.x),local.y)-vec2f(.021*outer,.043-.008*outer))*vec2f(1.25,1))-.016;
+            let edge=min(heel,tip)+.005*(noise(pos*350.0)-.5);
+            let ice=weight*snow*smoothstep(.91,1.76,d);
+            let deep=(1.0-smoothstep(-.009,.004,edge))*ice;
+            let rim=exp2(-sq((edge-.004)*164.0))*ice;
+            let dip=exp2(-sq((edge+.004)*131.0))*ice;
+            ao*=1.0-.305*deep-.197*dip;
+            m.base=mix(m.base,vec3f(.53,.624,.77),deep*.71)+.17*rim;
+            m.rough=mix(m.rough,.506,deep);
+            let slope=norm(vec3f(q.x,0,q.y));
+            n=norm(n+slope*(.25*rim-.46*dip));
+        }
     }
     let reflection=clamp(puddle+wet*smoothstep(0.72,1.0,n.y)*0.18+0.16*m.metal,0.0,1.0);
     return Surface(vec4f(sqrt(positive(m.base)),m.rough),vec4f(n*0.5+0.5,reflection),

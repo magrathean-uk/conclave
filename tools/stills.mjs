@@ -21,15 +21,16 @@ try{
       const e=renderer.engine;
       renderer.resize(width,height);
       renderer.reset();
+      const shot=id===-3?cinema.evaluate(t,'director',1/24,e,0):{id:id+2,yaw:az,pitch,zoom:1};
+      e.guestCue(shot.guest??-1,settings.breeze);
       const state=new Float32Array(e.memory.buffer,e.frame(t),40);
-      const shot={id:id+2,yaw:az,pitch,zoom:1};
       if(id>=0){
         const h=new Float32Array(e.memory.buffer,e.jointPalette()+(205+id)*48,12);
         const face=new Float32Array(e.memory.buffer,e.headCentres()+id*12,3);
         const direction=Math.atan2(h[2],h[10])+az;
         const forward=[Math.sin(direction),0,Math.cos(direction)];
         const aim=[...face].map((x,k)=>x-.049*forward[k]);
-        aim[1]-=.072;
+        aim[1]-=.099;
         const eye=aim.map((x,k)=>x+forward[k]*1.376);
         eye[1]+=.037;
         shot.pose={eye,aim,lens,focus:1.326};
@@ -48,9 +49,13 @@ try{
   for(const [id,{key}] of refs.entries()){
     const t=[3.74,14.6,18.47,23.23,26.12][id];
     const az=[-.285,-.207,.239,.211,.189][id];
-    const settings={id,width:1120,height:1400,t,lens:.382,pitch:0};
+    const settings={id,width:1120,height:1400,t,lens:.442,pitch:0};
     await take(key,{...settings,az});
     await take(key+'-profile',{...settings,az:az>0?.972:-.972});
   }
   await take('circle',{t:3.66,az:0,id:-2,width:3840,height:2160,pitch:0});
+  for(const [name,t] of [['footprints',.64],['arrival',4.52],['warm',6.72],['landing',13.76]]){
+    const width=name==='landing'?3840:2560;
+    await take(name,{id:-3,width,height:width*9/16,t:39+t});
+  }
 }finally{await browser.close()}

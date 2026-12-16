@@ -36,6 +36,7 @@ async function makeWebGL(canvas, data, settings) {
   const sparks=program('sparks.vert','sparks.frag');
   const bloom=program('screen.vert','bloom.frag');
   const finish=program('screen.vert','finish.frag');
+  let guest=-1;
   function geometry(dynamic){
     const desc=new Uint32Array(mem,engine.buffers(dynamic),6);
     const vao=gl.createVertexArray();
@@ -51,7 +52,8 @@ async function makeWebGL(canvas, data, settings) {
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER,v);
       const usage=dynamic?gl.STREAM_DRAW:gl.STATIC_DRAW;
-      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mem,desc[0],desc[4]*10),usage);
+      const count=dynamic&&guest<0?engine.baseVertices():desc[4];
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mem,desc[0],count*10),usage);
       if(!dynamic || !uploaded){
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(mem,desc[1],desc[5]),gl.STATIC_DRAW);
         uploaded=true;
@@ -59,10 +61,10 @@ async function makeWebGL(canvas, data, settings) {
     }
     let uploaded=false;
     if(!dynamic)upload();
-    const spans=new Uint32Array(mem,engine.spans(),11);
+    const spans=new Uint32Array(mem,engine.spans(),7);
     return {upload,draw(start=0){
       gl.bindVertexArray(vao);
-      gl.drawElements(gl.TRIANGLES,(dynamic&&!settings.mantles?spans[5]:desc[5])-start,gl.UNSIGNED_INT,start*4);
+      gl.drawElements(gl.TRIANGLES,(dynamic&&guest<0?spans[5]:desc[5])-start,gl.UNSIGNED_INT,start*4);
     }};
   }
   const world=geometry(0),cast=geometry(1);
@@ -77,7 +79,7 @@ async function makeWebGL(canvas, data, settings) {
     return t;
   }
   const textures={};
-  await Promise.all(['earth','soil','stone','rock','brocade'].map(async name=>{
+  await Promise.all(['earth','soil','stone','rock'].map(async name=>{
     const image=await loadImage(data,name);
     textures[name]=texture(tex2,gl.LINEAR_MIPMAP_LINEAR,true);
     gl.texImage2D(tex2,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
@@ -154,7 +156,10 @@ async function makeWebGL(canvas, data, settings) {
   }
   function plane(){gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);}
   function draw(t,shot,blend,quality){
-    if(lastTime!==t){
+    const moved=lastTime!==t||guest!==(shot.guest??-1);
+    if(moved){
+      guest=shot.guest??-1;
+      engine.guestCue(guest,settings.breeze);
       state=new Float32Array(mem,engine.frame(t),40);
       cast.upload();actors.upload();
     }
@@ -164,7 +169,7 @@ async function makeWebGL(canvas, data, settings) {
       pass(shadow,sun);gl.clear(gl.DEPTH_BUFFER_BIT);
       world.draw();
     }
-    if(lastTime!==t){
+    if(moved){
       for(let side=0;side<6;side++){
         const u=pass(candle,fireMap);
         gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_CUBE_MAP_POSITIVE_X+side,textures.fireDepth,0);

@@ -3,7 +3,8 @@ struct Frame {
     eye: vec4f, aim: vec4f, prevEye: vec4f, prevAim: vec4f,
     screen: vec4f, last: vec4f, power: vec4f,
     wind: vec4f, weather: vec4f, hearth: vec4f, style: vec4f, extra: vec4f,
-    orb: array<vec4f,5>, tint: array<vec4f,5>
+    orb: array<vec4f,5>, tint: array<vec4f,5>,
+    book: vec4f, beak: vec4f, breath: vec4f, prints: array<vec4f,26>
 }
 struct Palette {
     dark: vec4f, core: vec4f, primary: vec4f, secondary: vec4f,

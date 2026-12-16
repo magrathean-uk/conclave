@@ -8,6 +8,7 @@ import {once} from 'node:events';
 import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright-core';
 const kind=process.argv[2]||'chrome';
+const trace=process.env.TRACE==='1';
 const width=Number(process.env.EXPORT_WIDTH||1280);
 const weatherId=Number(process.env.WEATHER||3);
 assert([1,2,3].includes(weatherId));
@@ -26,6 +27,12 @@ const wait=ms=>new Promise(done=>setTimeout(done,ms));
 async function test(){
   const w=frame.contentWindow,d=w.document;
   const sel=q=>d.querySelector(q);
+  const trace=${trace};
+  const progress=stage=>{
+    if(trace)post('step',JSON.stringify([stage,d.visibilityState,sel('#loader')?.textContent,d.body?.dataset.backend])).catch(()=>{});
+  };
+  progress('frame');
+  const timer=trace?setInterval(()=>progress('waiting'),3000):null;
   const click=q=>sel(q).click();
   const ready=async()=>{
     const deadline=Date.now()+30000;
@@ -35,7 +42,8 @@ async function test(){
     }
   };
   const started=performance.now();
-  await ready();
+  try{await ready()}finally{if(timer)clearInterval(timer)}
+  progress('ready');
   const engine=d.body.dataset.backend;
   const loadTime=Math.round(performance.now()-started);
   if(sel('#play').getAttribute('aria-label')==='Play')click('#play');
@@ -52,17 +60,10 @@ async function test(){
   click('[data-id="4"]');
   await wait(360);
   const portrait=w.activeView().portrait;
-  const outfit=sel('#outfit');
-  const wear=value=>{
-    outfit.value=value;
-    outfit.dispatchEvent(new w.Event('change',{bubbles:true}));
-  };
-  wear('0');
-  await wait(360);
-  const jacket=w.activeView().portrait===1&&outfit.value==='0';
-  wear('1');
-  await wait(360);
-  const ceremonial=w.activeView().portrait===1&&outfit.value==='1';
+  click('#guest-toggle');
+  const disabled=sel('#guest-toggle').getAttribute('aria-pressed')==='false';
+  click('#guest-toggle');
+  const enabled=sel('#guest-toggle').getAttribute('aria-pressed')==='true';
   click('[data-weather="${weatherId}"]');
   click('[data-tab="display-options"]');
   await wait(5150);
@@ -81,9 +82,16 @@ async function test(){
     const rig=await w.unpackAsset({external:true,binary:{test:animation.url}},'test');
     if(new DataView(rig.buffer).getUint32(0,true)!==0x52494731)throw Error('Cached rig failed');
   }
-  const record=await w.encodeMovie({width:${width},seconds:1,start:18.25,view:'current'});
+  progress('preview');
+  click('#watch-guest');
+  await wait(575);
+  const tracking=w.activeView().guest;
+  if(!(tracking>0&&tracking<2))throw Error('Penguin preview did not advance');
+  if(sel('#play').getAttribute('aria-label')==='Pause')click('#play');
+  progress('export');
+  const record=await w.encodeMovie({width:${width},seconds:1,view:'ending'});
   await post('film',record.blob);
-  const result={ua:navigator.userAgent,weatherId:${weatherId},exportWidth:${width},engine,camera,portrait,jacket,ceremonial,weather,startStats,wide,stats,size,loadTime,cache:cache?cached.length:null,stereo:record.stereo,frames:record.frames,bytes:record.blob.size};
+  const result={ua:navigator.userAgent,tracking,weatherId:${weatherId},exportWidth:${width},engine,camera,portrait,disabled,enabled,weather,startStats,wide,stats,size,loadTime,cache:cache?cached.length:null,stereo:record.stereo,frames:record.frames,bytes:record.blob.size};
   document.title='The Conclave · Checked';
   await post('report',JSON.stringify(result));
   document.body.innerHTML='<p>Local check complete. You can close this tab.</p>';
@@ -98,13 +106,17 @@ const server=createServer(async(req,res)=>{
   const send=(mime,body,status=200)=>{
     res.writeHead(status,{'Content-Type':mime,'Cache-Control':'no-store'});res.end(body);
   };
-  if(req.method==='POST'&&[root+'film',root+'report'].includes(path)){
+  if(req.method==='POST'&&[root+'film',root+'report',root+'step'].includes(path)){
     const chunks=[];let bytes=0;
     for await(const data of req){
       if((bytes+=data.length)>18000000)return send('text/plain','Too large',413);
       chunks.push(data);
     }
     const raw=Buffer.concat(chunks);
+    if(path===root+'step'){
+      if(trace)console.log('Stage',raw.toString().slice(0,144));
+      return send('text/plain','OK');
+    }
     if(path===root+'film'){
       film=raw;
       writeFileSync('build/'+kind+'-hosted-check.mp4',raw);
@@ -122,6 +134,7 @@ const server=createServer(async(req,res)=>{
     const file=path.slice(prefix.length);
     if(/^assets\/[a-z]+-[a-f0-9]{24}\.(jpg|webp|bin)$/.test(file)&&existsSync('dist/site/'+file)){
       counts[file]=(counts[file]||0)+1;
+      if(trace)console.log('Asset',Object.keys(counts).length,file.split('/')[1].split('-')[0]);
       return send(file.endsWith('bin')?'application/octet-stream':file.endsWith('jpg')?'image/jpeg':'image/webp',readFileSync('dist/site/'+file));
     }
   }
@@ -149,7 +162,7 @@ try{
   assert.equal(result.exportWidth,width);
   assert.equal(result.camera,4);assert.equal(result.weather,'true');
   assert.equal(result.portrait,1);
-  assert(result.jacket&&result.ceremonial);
+  assert(result.disabled&&result.enabled&&result.tracking>0);
   assert.equal(result.frames,24);assert.equal(result.stereo,true);
   assert(result.bytes>30000);
   assert.equal(film.length,result.bytes);

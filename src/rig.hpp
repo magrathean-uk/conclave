@@ -43,6 +43,7 @@ static_assert(sizeof(PoseBuffer)==10160);
 Space skull[5];
 V hands[10],heads[5];
 bool ready=false;
+F visit=-1;
 
 bool Channel::expand(U dims,U& cursor,U end)const{
     if(offset!=cursor)return false;
@@ -134,9 +135,13 @@ V pose(U id,F clock,V feet,F turn){
     const F phase=cycle*(20+id*2)+id*2.03f;
     const F glance=smooth((cs(phase)+.19f)*1.43f);
     const V lamp=unit(orb-neck(0,.238f,.15f));
-    const F nod=.056f+.194f*glance+.029f*sn(phase*2.5f)+.028f*sn(11*cycle);
-    const F pan=dot(lamp,neck.x)*(.09f+.22f*glance)+.066f*sn(phase+.72f);
-    const F roll=.026f*sn(phase*1.5f);
+    auto timeRamp=[&](F a,F b){return smooth((visit-a)/(b-a));};
+    const F watch=id==3?timeRamp(9.22f,10.31f)*(1.f-timeRamp(15.06f,16.22f)):0;
+    const F raised=watch*timeRamp(11.84f,12.64f);
+    const F dip=watch*(timeRamp(12.59f,12.77f)-timeRamp(12.78f,13.23f));
+    const F nod=.056f+.194f*glance+.029f*sn(phase*2.5f)+.028f*sn(11*cycle)+watch*(.31f-.213f*glance)-.493f*raised+.157f*dip;
+    const F pan=dot(lamp,neck.x)*(.09f+.22f*glance)+.066f*sn(phase+.72f)+watch*.416f+.275f*raised;
+    const F roll=.026f*sn(phase*1.5f)+.115f*raised-.11f*dip;
     const F scale=id==0?.928f:id==4?.904f:.925f;
     Space h=compose(neck,yaw({},pan));
     V y=h.y*cs(nod)+h.z*sn(nod);
@@ -163,6 +168,10 @@ V pose(U id,F clock,V feet,F turn){
         .00066f*saccade+(.25f+.75f*focus)*across,
         .00015f*sn(phase*7)+.00013f*(1-focus)+focus*vertical,
         .5f+.31f*cs(phase)+.19f*sn(phase*2)};
+    auto& mood=palette.expression[id];
+    mood.y=mood.y*(1-watch)+.00312f*watch+.00119f*raised;
+    mood.z=mood.z*(1-watch)+.00159f*raised-.00193f*(watch-raised);
+    mood.w=id==3?timeRamp(12.92f,14.17f)*(1-timeRamp(16.12f,16.93f)):0.f;
     return orb;
 }
 }

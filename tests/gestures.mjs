@@ -13,7 +13,7 @@ const state=new Float32Array(ram,scene.frame(0),40);
 const [vp,ip,,,nv,ni]=new Uint32Array(ram,scene.buffers(1),6);
 const vertices=new Float32Array(ram,vp,nv*10);
 const indices=new Uint32Array(ram,ip,ni);
-const ranges=new Uint32Array(ram,scene.spans(),11);
+const ranges=new Uint32Array(ram,scene.spans(),7);
 const people=JSON.parse(readFileSync('assets/cast/index.json')).map(({name},i)=>{
   const points=new Set(indices.subarray(ranges[i],ranges[i+1]));
   const fingers=[],sphere=[];
