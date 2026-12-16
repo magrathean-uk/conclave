@@ -10,6 +10,7 @@ void main(){
     fly=0.;
     if(i<186.){
         pos=vec3(cos(a),0,sin(a))*(.17+t*.52)*(.3+s.z)+vec3(.25*t+.09*sin(t*12.+a),.14+t*(1.2+s.z*1.47),.093*sin(8.*t+s.x*5.));
+        pos+=sceneGust(pos,clockTime)*t*t*.38;
         colour=vec3(1.,.51,.13)*sin(3.14159*t);
         size=.008+s.z*.021;
     }else if(i<426.){

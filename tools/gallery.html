@@ -138,6 +138,7 @@ dialog .views{border-bottom:1px solid var(--line);margin-bottom:16px;justify-con
     </div>
   </div>
   <div class="views" id="compare" role="group" aria-label="Compare with"></div>
+  <div class="views" id="studies" role="group" aria-label="Sam photo comparisons" hidden></div>
   <div class="views" id="guest-views" role="group" aria-label="Penguin views" hidden></div>
   <div class="pair" id="pair"></div>
   <p id="note"></p>
@@ -159,7 +160,7 @@ const modes=['In scene','Profiles','Photographs','Original models','New textures
 const captions=[
   'Portraits rendered in the browser. Each symbol matches the spell in the player.',
   'A second camera angle on the same five 3D characters.',
-  'The five reference photographs. Open a portrait for its author and licence.',
+  'Open a portrait for its author and licence. Sam has three more angles.',
   'Front views of the heads from the original cast archive, before the new sculpt.',
   'New face textures before projection onto the 3D heads, lighting and eye movement.'
 ];
@@ -208,7 +209,9 @@ people.forEach((p,i)=>{
   badge.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true">'+p.svg+'</svg>');
   b.append(frame,make('span','name',p.name),badge);
   b.onclick=()=>{other=mode||3;show(i)};$('grid').append(b);
-  const row=make('li');row.append(attribution(p));$('sources').append(row);
+  for(const photo of [p,...(p.studies||[])]){
+    const row=make('li');row.append(attribution(photo));$('sources').append(row);
+  }
 });
 function figure(path,caption){
   const el=make('figure'),img=make('img');
@@ -221,7 +224,7 @@ function figure(path,caption){
 function updateDialog(name,panels,note,guest=-1){
   guestView=guest;
   const winter=guest>=0;
-  $('guest-views').hidden=!winter;
+  $('guest-views').hidden=!winter;$('studies').hidden=true;
   $('pair').classList.toggle('winter',winter);
   $('title').textContent=name;
   $('pair').replaceChildren(...panels);
@@ -232,12 +235,22 @@ function updateDialog(name,panels,note,guest=-1){
   $('note').replaceChildren(note);
   if(!modal.open)modal.showModal();
 }
-function show(i){
+function show(i,angle=-1){
   selected=(i+people.length)%people.length;
   const p=people[selected];
-  mark('compare',other);
-  updateDialog(p.name,[figure(p.paths[0],'In scene'),figure(p.paths[other],modes[other])],
-    other===2?attribution(p):captions[other]);
+  const study=p.studies?.[angle];
+  mark('compare',study?2:other);
+  const comparison=study?figure(study.path,study.name):figure(p.paths[other],modes[other]);
+  updateDialog(p.name,[figure(p.paths[0],'In scene'),comparison],
+    study||other===2?attribution(study||p):captions[other]);
+  if(!p.studies)return;
+  const bar=$('studies');
+  bar.hidden=false;bar.replaceChildren();
+  p.studies.forEach((item,n)=>{
+    const b=make('button','',item.name.split(' · ')[0]);
+    b.value=n;b.onclick=()=>show(i,n);bar.append(b);
+  });
+  mark('studies',angle);
 }
 $('scene').onclick=()=>updateDialog('The circle',[figure('renders/circle.jpg','3840 × 2160')],'The opening view from the WebGPU player.');
 function penguin(i){

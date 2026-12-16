@@ -3,6 +3,7 @@
 // channels need no samples. Quantise relative to the first key so micrometre
 // translations do not lose precision in large world-space coordinates.
 import assert from 'node:assert/strict';
+import {performanceRotation} from './performance.mjs';
 import {gzipSync} from 'node:zlib';
 const bytes=a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength);
 const floats=values=>bytes(new Float32Array(values));
@@ -75,7 +76,7 @@ export function createRig(){
       joints.push(Buffer.concat([
         uints([p<0?0xffffffff:start+p]),floats(inv),
         channel(n.translation??[0,0,0],bindings.get(nodeId+':translation'),3),
-        channel(n.rotation??[0,0,0,1],bindings.get(nodeId+':rotation'),4)
+        channel(n.rotation??[0,0,0,1],performanceRotation(bindings.get(nodeId+':rotation'),i,actors.length-1),4)
       ]));
     }
     assert.equal(g.nodes[indices[14]].name,'Head');

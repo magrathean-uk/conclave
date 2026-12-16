@@ -43,6 +43,13 @@ Space axis(V p,V d){
     V y=unit(d), x=unit(cross(y,absf(y.z)>.96f?right:front));
     return {p,x,y,cross(x,y)};
 }
+// A moving tube needs the same radial reference in every frame. A ring
+// can look identical after a rotation, but its vertex velocities cannot.
+Space anchored(V p,V d,V guide){
+    if(dot(guide,guide)<.0001f)return axis(p,d);
+    const V y=unit(d),x=unit(guide-y*dot(guide,y));
+    return {p,x,y,cross(x,y)};
+}
 struct Random {
     U s;
     F operator()(){s^=s<<13;s^=s>>17;s^=s<<5;return (s>>8)*(1.f/16777216);}
@@ -83,16 +90,16 @@ struct Mesh {
             return s.p+offset*(1+rag*sn(d.z*5+d.x*7)*cs(d.y*7+d.x*3));
         },c,m);
     }
-    void rod(V a,V b,F r,F t,V c,Material m,int w=8){
-        Space s=axis(a,b-a);
+    void rod(V a,V b,F r,F t,V c,Material m,int w=8,V guide={}){
+        Space s=anchored(a,b-a,guide);
         surface(w,1,[&](F u,F v0){return mix(a,b,v0)+s.dir(ring(u*tau))*(r+(t-r)*v0);},c,m);
     }
-    template<class Path> void wire(int n,Path p,F r,V c,Material m,int w=5){
+    template<class Path> void wire(int n,Path p,F r,V c,Material m,int w=5,V guide={}){
         // Each row of surface() starts at u=0. All its vertices share one
         // path point and tangent, including the more expensive cloth seams.
         Space section;
         surface(w,n,[&](F u,F t){
-            if(u==0)section=axis(p(t),p(t+.001f)-p(t-.001f));
+            if(u==0)section=anchored(p(t),p(t+.001f)-p(t-.001f),guide);
             return section.p+section.dir(ring(u*tau))*r;
         },c,m);
     }

@@ -130,6 +130,6 @@ fn knots(p:vec2f,t:f32)->vec2f{
         }
     }
     let reflection=clamp(puddle+wet*smoothstep(0.72,1.0,n.y)*0.18+0.16*m.metal,0.0,1.0);
-    return Surface(vec4f(sqrt(positive(m.base)),m.rough),vec4f(n*0.5+0.5,reflection),
-        vec4f(encode(emission),m.metal),vec4f(m.aniso,m.scatter,ao,select(0.0,1.0,kind==5||kind==6)));
+    return surfaceData(vec4f(sqrt(positive(m.base)),m.rough),vec4f(n*0.5+0.5,reflection),
+        vec4f(encode(emission),m.metal),vec4f(m.aniso,m.scatter,ao,select(0.0,1.0,kind==5||kind==6)),motionVector(a.old,a.position));
 }

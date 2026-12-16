@@ -26,6 +26,12 @@ float hash(vec2 p){
     return fract((q.x+q.y)*q.z);
 }
 float noise3(vec3 p){return texture(cloud,p/48.).r;}
+vec3 sceneGust(vec3 p,float t){
+    float phase=dot(p.xz,vec2(.31,.19))-t*.72;
+    float envelope=.5+.5*sin(phase+.55*sin(phase*.37+1.4));
+    float variation=.5+.5*sin(dot(p.xz,vec2(-.17,.29))-t*.43+2.1);
+    return vec3(.35,0.,.12)*(.38+.82*envelope*variation)+vec3(.13,0.,.08)*sin(phase*1.7+variation);
+}
 mat3 basis(vec3 forward){
     vec3 x=normalize(cross(forward,vec3(0,1,0)));
     return mat3(x,cross(x,forward),forward);

@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 const name=process.argv[2]||'chrome',chrome=name==='chrome';
 const browser=await (chrome?chromium:webkit).launch({headless:true,...chrome?{channel:'chrome'}:{}});
 try{
- const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
+ const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'no-preference'});
  const url=process.env.SCENE_URL||pathToFileURL(resolve('dist/index.html')).href;
  const start=Date.now();
  page.on('pageerror',e=>console.error(e.message.slice(0,550)));
@@ -15,12 +15,15 @@ try{
  await page.evaluate(()=>{recording=true;cancelAnimationFrame(pending);pending=0});
  const heights=process.env.HEIGHTS?.split(',').map(Number)||[720,1080,1440,2160];
  for(const height of heights){
-   const result=await page.evaluate(async({height,count,weather,ending})=>{
-     const width=Math.round(height*16/9);
-     renderer.resize(width,height);renderer.reset();
+   const result=await page.evaluate(async({height,count,weather,ending,output,view})=>{
+     const width=Math.round(output*16/9);
+     renderer.resize(width,output,height/output);renderer.reset();
      Object.assign(settings,{weather,since:-24,snow:weather===3?1:0});
      const frame=i=>{
-       if(ending){
+       if(view){
+         const t=({wide:0,portrait:21.1,guest:49.8})[view]+i/30;
+         renderer.draw(t,cinema.evaluate(t,'director',1/30,renderer.engine,0),1,48);
+       }else if(ending){
          const t=cinema.endingStart+(i-15)*17/count;
          renderer.draw(t,cinema.evaluate(t,'ending',17/count,renderer.engine,cinema.endingStart),1,48);
        }else renderer.draw(2+i/60,{id:0,yaw:Math.sin(i*.04)*.49,pitch:.02,zoom:1},1,48);
@@ -38,8 +41,8 @@ try{
      }
      const end=now();
      const p95=data=>+data.sort((a,b)=>a-b)[Math.floor(.95*data.length)].toFixed(2);
-     return {width,height,weather,view:ending?'ending':'wide',frames:submitted.length,completedFPS:+(submitted.length*1e3/(end-start)).toFixed(1),submissionP95:p95(submitted),batchP95:p95(batches),errors:renderer.errors};
-   },{height,count:Number(process.env.SAMPLES||150),weather:Number(process.env.WEATHER||0),ending:process.env.ENDING==='1'});
+     return {width,height:output,internal:renderer.internal,weather,view:view||(ending?'ending':'wide'),frames:submitted.length,completedFPS:+(submitted.length*1e3/(end-start)).toFixed(1),submissionP95:p95(submitted),batchP95:p95(batches),errors:renderer.errors};
+   },{height,output:Number(process.env.OUTPUT_HEIGHT||height),view:process.env.VIEW,count:Number(process.env.SAMPLES||150),weather:Number(process.env.WEATHER||0),ending:process.env.ENDING==='1'});
    console.log(JSON.stringify(result));
    if(result.errors.length||!(result.completedFPS>0))throw Error('Benchmark renderer failed');
  }

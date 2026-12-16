@@ -87,7 +87,10 @@ API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend,F det
         }
         s.lens*=s.range/limit;s.range=limit;
     }
-    F fit=(mode==0||mode==7)?1.51f:mode==1?1.19f:.68f+.077f*portrait;
+    // Mark spreads his palms further to the sides. Protect that width on
+    // tall screens while keeping the same close framing on the eyes.
+    F handsFit=mode==3?.91f:.68f;
+    F fit=(mode==0||mode==7)?1.51f:mode==1?1.19f:handsFit+(.757f-handsFit)*portrait;
     s.lens*=max(1,fit/max(.33f,aspect));
     // Fixed shots must be independent of the previous view. Interpolating a
     // full turn through the nearest angle can retain a few bits of rounding.

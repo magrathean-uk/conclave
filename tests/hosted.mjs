@@ -163,7 +163,7 @@ try{
   assert.equal(result.camera,4);assert.equal(result.weather,'true');
   assert.equal(result.portrait,1);
   assert(result.disabled&&result.enabled&&result.tracking>0);
-  assert.equal(result.frames,24);assert.equal(result.stereo,true);
+  assert.equal(result.frames,30);assert.equal(result.stereo,true);
   assert(result.bytes>30000);
   assert.equal(film.length,result.bytes);
   const audio=film.indexOf('esds');

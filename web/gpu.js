@@ -24,7 +24,8 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const mapsPromise=materials(device,engine,tools,data,progress);
   const {STORAGE,INDIRECT,UNIFORM,VERTEX,INDEX}=GPUBufferUsage;
   // Keep the strike points fixed. Only the local clock reveals the trail.
-  const g=new Float32Array(100+26*4);
+  const g=new Float32Array(100+26*4+10*4+4);
+  const fingerTips=new Float32Array(memory,engine.spellFingers(),40);
   g.set(new Float32Array(memory,engine.guestPrints(),26*4),100);
   const uniforms=buffer('Camera, weather, spells and snow tracks',UNIFORM,g.byteLength);
   const noise=texture('Turbulence','r8unorm',48,48,48,'volume');
@@ -45,12 +46,15 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     const info=new Uint32Array(memory,engine.buffers(dynamic),6);
     const data=()=>new Float32Array(memory,info[0],info[4]*10);
     const name=dynamic?'Ensemble':'Forest';
-    const vbo=buffer(name+' vertices',VERTEX,data());
+    const vbo=buffer(name+' vertices',VERTEX|GPUBufferUsage.COPY_SRC,data());
+    const prev=dynamic?buffer(name+' previous vertices',VERTEX,data()):vbo;
     const ibo=buffer(name+' topology',INDEX,new Uint32Array(memory,info[1],info[5]));
     return {
       vertices:info[4],count:info[5],
       bind(pass){pass.setVertexBuffer(0,vbo);pass.setIndexBuffer(ibo,'uint32')},
-      upload(){const vertices=data();queue.writeBuffer(vbo,0,guest>=0?vertices:vertices.subarray(0,engine.baseVertices()*10))}
+      bindMotion(pass){this.bind(pass);pass.setVertexBuffer(1,prev)},
+      upload(){queue.writeBuffer(vbo,0,data(),0,(guest>=0?info[4]:engine.baseVertices())*10)},
+      remember(encoder){encoder.copyBufferToBuffer(vbo,0,prev,0,(guest>=0?info[4]:engine.baseVertices())*40)}
     };
   }
   const forest=mesh(0),cast=mesh(1);
@@ -80,20 +84,20 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     return {tick,bind:[0,1].map(i=>pipelines.combustion.bind(gas[i],flow[i],gas[1-i],flow[1-i],tick))};
   });
   const rw='rgba8unorm';
-  const bundle=device.createRenderBundleEncoder({colorFormats:[rw,rw,rw,rw],depthStencilFormat:'depth24plus'});
+  const bundle=device.createRenderBundleEncoder({colorFormats:surfaceFormats,depthStencilFormat:'depth24plus'});
   bundle.setPipeline(pipelines.ground.pipe);
   bundle.setBindGroup(0,common);bundle.setBindGroup(1,soil);
-  forest.bind(bundle);bundle.drawIndexedIndirect(draws,0);
+  forest.bindMotion(bundle);bundle.drawIndexedIndirect(draws,0);
   bundle.setPipeline(pipelines.surface.pipe);
   bundle.setBindGroup(0,common);bundle.setBindGroup(1,terrain);
-  forest.bind(bundle);
+  forest.bindMotion(bundle);
   for(let i=1;i<groups;i++)bundle.drawIndexedIndirect(draws,i*20);
-  cast.bind(bundle);
+  cast.bindMotion(bundle);
   bundle.drawIndexed(spans[5]);
-  const cameo=device.createRenderBundleEncoder({colorFormats:[rw,rw,rw,rw],depthStencilFormat:'depth24plus'});
+  const cameo=device.createRenderBundleEncoder({colorFormats:surfaceFormats,depthStencilFormat:'depth24plus'});
   cameo.setPipeline(pipelines.surface.pipe);
   cameo.setBindGroup(0,common);cameo.setBindGroup(1,terrain);
-  cast.bind(cameo);
+  cast.bindMotion(cameo);
   cameo.drawIndexed(spans[6]-spans[5],1,spans[5]);
   const penguin=cameo.finish({label:'Penguin'});
   plants(bundle,pipelines.botany,common,maps);
@@ -108,44 +112,58 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   if(!context)throw Error('Cannot create a WebGPU canvas');
   context.configure({device,format,alphaMode:'opaque',colorSpace:'srgb'});
   let guest=-1;
-  let buffers,bindings,previous,oldTime,oldWeather,oldBreeze,lastShot,frame=0,index=0,simFrame=-1,fieldIndex=0;
+  let internalWidth=0,internalHeight=0;
+  let buffers,bindings,previous,oldTime,oldWeather,oldBreeze,lastShot,lastEdit,frame=0,index=0,simFrame=-1,fieldIndex=0;
   const timer=gpuClock(device);
   const result={timings:timer?.metrics,kind:'WebGPU',adapter:adapter.info?.architecture||'hardware',compression:device.features.has('texture-compression-bc')?'BC1':'RGBA',groups,engine,
-    errors,draw,resize,device,settle:()=>queue.onSubmittedWorkDone(),state:()=>state,
+    errors,draw,resize,device,clearShutter,get internal(){return [internalWidth,internalHeight]},settle:()=>queue.onSubmittedWorkDone(),state:()=>state,
     reset(){previous=null;oldTime=undefined;simFrame=-1;frame=0;index=0;fieldIndex=0},
     dispose(){released=true;context.unconfigure();device.destroy()}
   };
-  function resize(w,h){
-    if(buffers&&canvas.width===w&&canvas.height===h)return;
+  function resize(w,h,scale=1){
+    const iw=Math.max(1,Math.round(w*scale)),ih=Math.max(1,Math.round(h*scale));
+    if(buffers&&canvas.width===w&&canvas.height===h&&internalWidth===iw&&internalHeight===ih)return;
+    internalWidth=iw;internalHeight=ih;
+    clearShutter();
     if(buffers)for(const b of Object.values(buffers))b.free();
-    canvas.width=w;canvas.height=h;
-    const target=(label,div=1,fmt=rw)=>texture(label,fmt,Math.ceil(w/div),Math.ceil(h/div));
+    // An internal tier change must leave the presented surface intact.
+    if(canvas.width!==w)canvas.width=w;
+    if(canvas.height!==h)canvas.height=h;
+    const target=(label,div=1,fmt=rw)=>texture(label,fmt,Math.ceil(iw/div),Math.ceil(ih/div));
+    const display=label=>texture(label,rw,w,h);
     buffers={
-      albedo:target('Albedo'),emit:target('Emissive'),params:target('Material'),shade:target('Opaque light'),shape:target('Normals and reflection'),
+      albedo:target('Albedo'),emit:target('Emissive',1,'rgba8uint'),params:target('Material',1,'rgba8uint'),shade:target('Opaque light'),shape:target('Normals and reflection'),
       z:target('View depth',1,'depth24plus'),air:target('Integrated fog',2),flame:target('Fire volume',2),contact:target('Horizon occlusion',2,'r8unorm'),
-      gloss:target('Wet reflections',2),lit:target('Volume and sparks'),ping:target('Temporal A'),pong:target('Temporal B'),
+      gloss:target('Wet reflections',2),lit:target('Volume and sparks'),velocity:target('Motion',1,'rgba16float'),ping:display('Temporal A'),pong:display('Temporal B'),
       small:target('Bloom X',4),soft:target('Bloom Y',4)
     };
-    const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,ping,pong,small,soft}=buffers;
+    const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,velocity,ping,pong,small,soft}=buffers;
     const history=[ping,pong];
     bindings={
       lighting:pipelines.lighting.bind(sun,compare,near,probe,albedo,shape,emit,params,z),
       aerial:gas.map(field=>pipelines.aerial.bind(sun,compare,z,shape,field)),
       puddles:pipelines.puddles.bind(shade,z,shape,air,flame,maps.sky),
       atmosphere:pipelines.atmosphere.bind(shade,z,shape,air,flame,maps.sky,contact,buffers.gloss),
-      history,temporal:history.map((_,i)=>pipelines.temporal.bind(lit,history[1-i],z)),
+      history,temporal:history.map((_,i)=>pipelines.temporal.bind(lit,history[1-i],z,velocity)),
       horizontal:history.map(tex=>pipelines.horizontal.bind(tex)),
       vertical:pipelines.vertical.bind(small),
-      finish:history.map(tex=>pipelines.finish.bind(tex,soft,z))
+      finish:history.map(tex=>pipelines.finish.bind(tex,soft,z,velocity,params,lit,lit))
     };
     previous=null;
   }
   const jitter=[[0,-.1667],[-.25,.1667],[.25,-.3889],[-.375,-.0556],[.125,.2778],[-.125,-.2778],[.375,.0556],[-.4375,.3889]];
-  function writeFrame(t,shot,blend,quality){
+  function clearShutter(){
+    if(!buffers?.shutter)return;
+    buffers.shutter.free();
+    delete buffers.shutter;
+    delete bindings.expose;
+  }
+  function writeFrame(t,shot,blend,quality,sample){
     const visit=(shot.guest??-1);
     const guestChanged=visit!==guest;
     const newScene=(visit>=0)!==(guest>=0);
-    if(t!==oldTime||guestChanged||oldBreeze!==settings.breeze||oldWeather!==settings.weather){
+    const posed=t!==oldTime||guestChanged||oldBreeze!==settings.breeze||oldWeather!==settings.weather;
+    if(posed){
       guest=visit;
       engine.guestCue(guest,settings.breeze);
       state=new Float32Array(memory,engine.frame(t),40);
@@ -154,9 +172,11 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     updateCamera(engine,state,shot,canvas.width/canvas.height,blend);
     const weather=climate(engine,settings,t);
     const changed=oldWeather!==settings.weather||oldBreeze!==settings.breeze;
-    const cut=!previous||newScene||changed||t<oldTime||t-oldTime>.25||(lastShot!==shot.id&&blend===1)||(shot.cut&&oldTime!==t);
+    const cut=!previous||newScene||changed||t<oldTime||t-oldTime>.25||(lastShot!==shot.id&&blend===1)||lastEdit!==shot.edit;
     const jittering=!shot.still&&!settings.noTAA;
-    const delta=jittering?jitter[frame%8]:[0,0];
+    if(cut)frame=0;
+    // An opposed pair keeps the centre of every film frame stationary.
+    const delta=!jittering?[0,0]:sample===1?[-.25,.25]:sample===2?[.25,-.25]:jitter[frame%8];
     const distance=Math.hypot(state[30]-state[33],state[31]-state[34],state[32]-state[35]);
     let focus=settings.focus||shot.pose?.focus||distance;
     let aperture=settings.aperture;
@@ -181,11 +201,11 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     g.set(state.subarray(30,33));g[3]=state[36];
     g.set(state.subarray(33,36),4);g[7]=t;
     g.set(cut?g.subarray(0,8):previous.subarray(0,8),8);
-    g.set([canvas.width,canvas.height,...delta],16);
-    g.set([cut?0:previous[18],cut?0:previous[19],cut||!jittering?0:.81,frame%8],20);
+    g.set([internalWidth,internalHeight,...delta],16);
+    g.set([cut?0:previous[18],cut?0:previous[19],cut||!jittering ? 0 : sample ? .46 : .81,frame%8],20);
     g.set([state[37],state[38]*weather[8],focus,aperture],24);
     g.set(weather,28);
-    g.set([Math.min(1,quality/48)*settings.detail,settings.motion,settings.exposure,quality>48?1:0],40);
+    g.set([Math.min(1,quality/48)*settings.detail,(sample||reduced.matches?0:settings.motion),settings.exposure,quality>48?1:0],40);
     if(guest>=0)g.set(new Float32Array(memory,engine.guestPosition(),3),45);
     else{g[45]=0;g[46]=-5;g[47]=0}
     g[44]=quality<=48&&weather[2]>.04&&canvas.width*canvas.height>=3200000?1:0;
@@ -200,11 +220,13 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
       g.set(state.subarray(j*3,j*3+3),48+4*j);g[51+j*4]=spectrum[j].seed;
       g.set(state.subarray(15+j*3,18+j*3),68+4*j);
     }
+    g.set(fingerTips,204);
+    g.set([sample,cut?g[28]:previous[28],cut?g[29]:previous[29],settings.breeze],244);
     queue.writeBuffer(uniforms,0,g);
-    if(!previous)previous=new Float32Array(20);
-    previous.set(g.subarray(0,20));
-    oldWeather=settings.weather;oldBreeze=settings.breeze;lastShot=shot.id;
-    return {cut,changed};
+    if(!previous)previous=new Float32Array(30);
+    previous.set(g.subarray(0,30));
+    oldWeather=settings.weather;oldBreeze=settings.breeze;lastShot=shot.id;lastEdit=shot.edit;
+    return {cut,changed,posed};
   }
   function dispatch(encoder,stage,bind,x,y=1,z=1){
     const pass=encoder.beginComputePass({label:stage,timestampWrites:timer?.mark(stage)});
@@ -251,17 +273,22 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     pass.setPipeline(pipelines[stage].pipe);pass.setBindGroup(0,common);pass.setBindGroup(1,bind);
     pass.draw(3);pass.end();
   }
-  function draw(t,shot,blend=1,quality=48){
+  function draw(t,shot,blend=1,quality=48,sample=0){
     if(released)return;
-    const {cut,changed}=writeFrame(t,shot,blend,quality);
+    const {cut,changed,posed}=writeFrame(t,shot,blend,quality,sample);
+    if(sample&&!buffers.shutter){
+      const {soft,z,velocity,params,lit}=buffers;
+      buffers.shutter=texture('First exposure',format,canvas.width,canvas.height);
+      bindings.expose=bindings.history.map(tex=>pipelines.finish.bind(tex,soft,z,velocity,params,lit,buffers.shutter));
+    }
     const encoder=device.createCommandEncoder({label:'Clearing '+frame});
     timer?.begin(frame%24===0||frame===8||settings.profile);
     dispatch(encoder,'cull',cull,Math.ceil(groups/64));
     simulate(encoder,t,changed);
     if(cut||(t!==oldTime&&frame%5===0))shadow(encoder,sun.view,0);
     if(t!==oldTime||changed||cut)for(let j=0;j<11;j++)shadow(encoder,faces[j],j+1);
-    const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,small,soft}=buffers;
-    const pass=encoder.beginRenderPass({label:'PBR surfaces',timestampWrites:timer?.mark('materials'),colorAttachments:[attachment(albedo),attachment(shape),attachment(emit),attachment(params)],depthStencilAttachment:depth(z.view)});
+    const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,velocity,small,soft}=buffers;
+    const pass=encoder.beginRenderPass({label:'PBR surfaces',timestampWrites:timer?.mark('materials'),colorAttachments:[attachment(albedo),attachment(shape),attachment(emit),attachment(params),attachment(velocity)],depthStencilAttachment:depth(z.view)});
     pass.executeBundles(guest>=0?[surface,penguin]:[surface]);actors.draw(pass,common,state);pass.end();
     screen(encoder,'lighting',shade,bindings.lighting);
     screen(encoder,'aerial',[air,flame,contact],bindings.aerial[fieldIndex]);
@@ -275,7 +302,11 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     screen(encoder,'temporal',bindings.history[index],bindings.temporal[index]);
     screen(encoder,'horizontal',small,bindings.horizontal[index]);
     screen(encoder,'vertical',soft,bindings.vertical);
-    screen(encoder,'finish',{view:context.getCurrentTexture().createView()},bindings.finish[index]);
+    const target=sample===1?buffers.shutter:{view:context.getCurrentTexture().createView()};
+    screen(encoder,'finish',target,sample===2?bindings.expose[index]:bindings.finish[index]);
+    // Copy only the vertices submitted this frame. Do this after rendering
+    // so a paused camera sees the same pose in both motion bindings.
+    if(posed){cast.remember(encoder);actors.remember(encoder)}
     timer?.resolve(encoder);
     queue.submit([encoder.finish()]);
     timer?.submit();

@@ -62,8 +62,8 @@
       <input id="focus" type="range" min="0" max="160" value="0">
       <label class="slider" for="aperture">Depth of field <output id="aperture-v">22%</output></label>
       <input id="aperture" type="range" min="0" max="100" value="22">
-      <label class="slider" for="motion">Motion blur <output id="motion-v">Off</output></label>
-      <input id="motion" type="range" min="0" max="100" value="0" step="5">
+      <label class="slider" for="motion">Motion blur <output id="motion-v">35%</output></label>
+      <input id="motion" type="range" min="0" max="100" value="35" step="5">
       <div class="row"><button id="reset-lens">Reset lens</button><button id="snapshot">Save frame</button></div>
     </section>
     <section id="film-options" hidden>
@@ -79,7 +79,7 @@
       <div class="setting"><label for="movie-size">Size</label><select id="movie-size"><option value="1920">1080p</option><option value="2560">1440p</option><option value="3840" selected>4K</option></select></div>
       <div class="setting"><label for="movie-time">Duration</label><select id="movie-time"><option value="6">6 s</option><option value="16">16 s</option><option value="24">24 s</option><option id="full-sequence" value="56" selected>56 s · Full</option></select></div>
       <button id="record" class="primary">Export MP4</button>
-      <p id="film-hint">24 fps · Stereo · Full sequence takes 56 s</p>
+      <p id="film-hint">30 fps · Stereo · Full sequence takes 56 s</p>
     </section>
     <section id="display-options" hidden>
       <div class="setting"><label for="quality">Resolution</label><select id="quality"><option value="auto">Automatic</option><option value="720">Up to 720p</option><option value="1080">Up to 1080p</option><option value="1440">Up to 1440p</option><option value="2160">Up to 4K</option></select></div>

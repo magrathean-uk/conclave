@@ -111,11 +111,11 @@ async function audioTrack(seconds,path,cancelled){
 }
 async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
   const {width,seconds,view,start=view==='ending'?cinema.endingStart:0,speed=1}=options;
-  const height=width*9/16,fps=24;
+  const height=width*9/16,fps=30;
   if(![1280,1920,2560,3840].includes(width)||!(seconds>0&&seconds<=120)||!Number.isInteger(seconds*fps))throw Error('Invalid video dimensions or duration.');
   if(!globalThis.VideoEncoder)throw Error('Video encoding is unavailable.');
   const config={codec:width>1920?'avc1.640033':'avc1.64002a',width,height,framerate:fps,
-    bitrate:Math.round(width*height*5.9),avc:{format:'avc'},latencyMode:'realtime'};
+    bitrate:Math.round(width*height*6.8),avc:{format:'avc'},latencyMode:'realtime'};
   if(!(await VideoEncoder.isConfigSupported(config)).supported)throw Error('H.264 unavailable at this size. Try a smaller resolution.');
   const count=seconds*fps;
   const initial=activeView();
@@ -131,14 +131,29 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
     if(renderer!==engine||engine.errors.length)throw Error('Rendering interrupted.');
   };
   let guest=-1;
-  const sample=elapsed=>{
+  const double=engine.kind==='WebGPU';
+  // Two equally weighted quadrature points have this separation for a
+  // uniform shutter. Reduced motion still gets two spatial samples.
+  const interval=reduced.matches?0:settings.motion/(Math.sqrt(3)*fps);
+  const pose=(elapsed,dt)=>{
     const t=start+elapsed*speed;
-    let shot=view==='current'?fixed:cinema.evaluate(t,view,1/fps,engine.engine,start);
-    if(view==='current'&&fixed.guest!=null)shot={...fixed,guest:Math.min(16.999,fixed.guest+elapsed*speed)};
+    let shot=view==='current'?fixed:cinema.evaluate(t,view,dt,engine.engine,start);
+    if(view==='current'&&fixed.guest!=null)shot={...fixed,...cinema.follow(Math.min(16.999,fixed.guest+elapsed*speed))};
     if(!shot)throw Error('Save at least two positions first.');
     if(view==='director'&&settings.focal)shot={...shot,focal:settings.focal};
+    return {t,shot};
+  };
+  const sample=(elapsed,film=false)=>{
+    const {t,shot}=pose(elapsed,speed/fps);
     guest=shot.guest??-1;
-    engine.draw(t,shot,1,60);
+    const pair=film&&double;
+    engine.draw(t,shot,1,60,pair?1:0);
+    if(pair){
+      const later=pose(elapsed+interval,interval*speed);
+      // Do not average poses from opposite sides of a director cut.
+      const cross=later.shot.edit!==shot.edit||later.shot.id!==shot.id;
+      engine.draw(cross?t:later.t,cross?shot:later.shot,1,60,2);
+    }
     return t;
   };
   try{
@@ -152,7 +167,7 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
     await engine.settle();
     for(let i=0;i<count;i++){
       check();
-      const t=sample(i/fps);
+      const t=sample(i/fps,true);
       if(i%2===0||i===count-1)path.push({t,guest,when:i/fps,state:engine.state().slice(),weather:climate(engine.engine,settings,t).slice()});
       // Read immediately, before the browser presents and discards the canvas.
       const timestamp=Math.round(i*1e6/fps);
@@ -177,7 +192,7 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
   }finally{
     if(encoder.state!=='closed')encoder.close();
     Object.assign(settings,previous);
-    engine.reset();
+    engine.clearShutter?.();engine.reset();
   }
 }
 async function startExport(){

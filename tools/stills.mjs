@@ -21,7 +21,7 @@ try{
       const e=renderer.engine;
       renderer.resize(width,height);
       renderer.reset();
-      const shot=id===-3?cinema.evaluate(t,'director',1/24,e,0):{id:id+2,yaw:az,pitch,zoom:1};
+      const shot=id===-3?cinema.evaluate(t,'director',1/30,e,0):{id:id+2,yaw:az,pitch,zoom:1};
       e.guestCue(shot.guest??-1,settings.breeze);
       const state=new Float32Array(e.memory.buffer,e.frame(t),40);
       if(id>=0){
@@ -47,8 +47,8 @@ try{
     console.log(name);
   };
   for(const [id,{key}] of refs.entries()){
-    const t=[3.74,14.6,18.47,23.23,26.12][id];
-    const az=[-.285,-.207,.239,.211,.189][id];
+    const t=[6.08,12.58,17.5,26.08,30.58][id];
+    const az=[-.221,-.181,.22,.122,.176][id];
     const settings={id,width:1120,height:1400,t,lens:.442,pitch:0};
     await take(key,{...settings,az});
     await take(key+'-profile',{...settings,az:az>0?.972:-.972});

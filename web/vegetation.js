@@ -4,6 +4,14 @@ async function plantMeshes(data,engine,tools){
   const raw=await new Response(stream).arrayBuffer();
   let offset=0;
   const meshes=data.plants.map(({texture,variant,vertices,indices})=>{
+    // Bake each scan's root-to-tip flexibility once. Its instances then
+    // share identical attachment points in shadow and colour passes.
+    const points=new Int16Array(raw,offset,vertices*8);
+    for(let i=0;i<points.length;i+=8){
+      const y=12*points[i+1]/32767;
+      const u=Math.max(0,Math.min(1,variant?(y-.015)/.177:(y-.65)/3.35));
+      points[i+3]=Math.round(32767*u*u*(3-2*u));
+    }
     const vertex=tools.buffer(texture,GPUBufferUsage.VERTEX,new Uint8Array(raw,offset,vertices*16));
     offset+=vertices*16;
     const bytes=Math.ceil(indices/2)*4;

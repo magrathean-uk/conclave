@@ -12,10 +12,10 @@ void bauble(Mesh& m,V p,F r,V col){
     m.oval({p},{r,r,r},col,BAUBLE,10,7);
     m.rod(p+up*(r*.9f),p+up*(r*1.28f),r*.24f,r*.21f,gold,METAL,6);
 }
-void spray(Mesh& m,Random& rnd,V p,V tip,V side,bool textured,F density=1){
-    if(textured)canopy::branch(p,tip,side);
+void spray(Mesh& m,Random& rnd,V p,V tip,V side,bool textured,canopy::Mount support=canopy::Fir){
+    if(textured)canopy::branch(p,tip,side,support);
     V n=unit(side);
-    V width=n*min(.051f,len(tip-p)*.17f)*density;
+    V width=n*min(.051f,len(tip-p)*.17f);
     V mid=mix(p,tip,.47f);
     V col=rgb(0x205436)*rnd(.53f,1.15f);
     m.quad(p-width*.19f,p+width*.21f,mid+width,mid-width,col,PINE);
@@ -82,7 +82,7 @@ void fir(Mesh& m,Random& rnd,V centre,F h,F w,bool full,bool large){
                 for(int i=-1;i<=1;i++){
                     V tip=end+(side*(i*.16f)+up*rnd(.039f,.21f)+d*.068f)*(.98f-.48f*f);
                     spray(m,rnd,branch,tip,side+up*(.87f*i),full);
-                    if(full&&l%2==0)canopy::branch(branch,tip+side*.055f-up*.064f,up-side*.31f);
+                    if(full&&l%2==0)canopy::branch(branch,tip+side*.055f-up*.064f,up-side*.31f,canopy::Fir);
                 }
             }
             if((k+2*j)%4==0&&j+1<tiers){
@@ -114,7 +114,7 @@ void wreath(Mesh& m,Random& rnd,const Space& s,bool full){
         F a=tau*i/435.f;
         V p=pt(a,rnd(.604f,.818f),rnd(.01f,.116f));
         V tip=pt(a+rnd(.096f,.36f),rnd(.501f,.978f),rnd(.046f,.222f));
-        spray(m,rnd,p,tip,s.dir({sn(a),cs(a),rnd(-.7f,.6f)}),full);
+        spray(m,rnd,p,tip,s.dir({sn(a),cs(a),rnd(-.7f,.6f)}),full,canopy::Wreath);
         if(i%21==0)bauble(m,pt(a,rnd(.592f,.826f),.204f),rnd(.034f,.06f),i%2?gold:wine);
         if(i%7==0)bulb(m,pt(a,.706f+.127f*sn(a*13),.223f),.023f,i%4?candle:ivory);
     }

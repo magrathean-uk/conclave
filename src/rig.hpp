@@ -86,17 +86,22 @@ Q Channel::at(F t,U dims)const{
     const F frame=t*hz;
     const U i=U(min(frame,hz*240-1));
     const F a=frame-i;
-    const Sample* v=motion.sample+offset+i*dims;
+    const Sample* v=motion.sample+offset;
+    // Periodic, centred tangents give matching angular velocity at every
+    // key and at the wrap. The matrix construction normalises the result.
+    const U last=hz*240;
+    const U prev=(i?i-1:last-1)*dims, next=(i+2>last?1:i+2)*dims;
     auto sample=[&](U k){
-        F lo=static_cast<short>(v[k]),hi=static_cast<short>(v[k+dims]);
-        return step*(lo+(hi-lo)*a);
+        const F l=static_cast<short>(v[prev+k]),r=static_cast<short>(v[next+k]);
+        const F x=static_cast<short>(v[i*dims+k]),y=static_cast<short>(v[(i+1)*dims+k]);
+        const F d=(y-l)*.5f,e=(r-x)*.5f;
+        return step*(x+a*(d+a*(3*(y-x)-2*d-e+a*(2*(x-y)+d+e))));
     };
     return {base.x+sample(0),base.y+sample(1),base.z+sample(2),dims==4?base.w+sample(3):0.f};
 }
 V point(Q q){return {q.x,q.y,q.z};}
 Space local(Q q,V offset){
-    // Normalised linear quaternion interpolation. Source samples are
-    // hemisphere-continuous and at most 1/24 second apart.
+    // The source quaternions are hemisphere-continuous.
     F s=2.f/(q.x*q.x+q.y*q.y+q.z*q.z+q.w*q.w);
     F xx=s*q.x*q.x,yy=s*q.y*q.y,zz=s*q.z*q.z;
     F xy=s*q.x*q.y,xz=s*q.x*q.z,yz=s*q.y*q.z;
@@ -109,69 +114,93 @@ Space compose(const Space& parent,const Space& child){
 Rows rows(const Space& m){
     return {{m.x.x,m.y.x,m.z.x,m.p.x},{m.x.y,m.y.y,m.z.y,m.p.y},{m.x.z,m.y.z,m.z.z,m.p.z}};
 }
+#include "acting.hpp"
 V pose(U id,F clock,V feet,F turn){
     if(!ready)__builtin_trap();
     const Person& p=motion.people[id];
-    const F t=clock-seconds*__builtin_floorf(clock/seconds);
+    const F time=clock-seconds*__builtin_floorf(clock/seconds);
+    const Performance a=direction(id,time);
+    const F t=a.clock;
     const V centre=feet+up*p.pivot.y;
     Space root=yaw(centre,turn);
     root.x=root.x*p.scale;root.y=root.y*p.scale;root.z=root.z*p.scale;
-    for(U i=p.first;i<p.first+p.count;i++){
+    Space baseChest;
+    auto readJoint=[&](U k){
+        const U i=p.first+k;
         const Joint& b=motion.bone[i];
         const Space& parent=b.parent==0xffffffffu?root:global[b.parent];
         global[i]=compose(parent,local(b.rotation.at(t,4),point(b.translation.at(t))));
-        palette.joint[i]=rows(compose(global[i],b.inverse));
+    };
+    for(U k=0;k<21;k++){
+        readJoint(k);
+        if(k==3){
+            baseChest=global[p.first+3];
+            global[p.first+3]=torso(id,a,baseChest);
+        }
     }
+    // Two copies of the forearm are skinned into the same sleeve.
+    readJoint(p.count-2);readJoint(p.count-1);
+    const Space& chest=global[p.first+3];
     const Space relocate=yaw(centre,turn-p.angle);
-    auto anchor=[&](const Channel& c){return centre+relocate.dir(point(c.at(t))-p.pivot);};
-    for(U j=0;j<2;j++)hands[2*id+j]=anchor(p.palm[j]);
-    const V orb=anchor(p.orb);
+    V light=centre+relocate.dir(point(p.orb.at(t))-p.pivot);
+    light=inFrame(baseChest,chest,light);
+    for(U j=0;j<2;j++)reach(id,j,a,light,chest);
+    // The source hand tracks move the orb. Give its secondary lift a
+    // little inertia so the light follows rather than towing the wrists.
+    const Beat late=beatAt(a.beat-.115f);
+    const V orb=light+(chest.y*(.009f*late.gather+.021f*late.cast-.005f*late.settle)+
+                       chest.z*(.018f*late.cast-.009f*late.gather))*a.strength;
+    for(U j=21;j<p.count-2;j++)readJoint(j);
+    for(U k=p.first;k<p.first+p.count;k++)palette.joint[k]=rows(compose(global[k],motion.bone[k].inverse));
 
-    // Rotate about the joint behind the jaw so the throat stays within
-    // the collar. Each performer periodically looks from the light in his
-    // palms to the opposite side of the circle. Motion wraps at 240 s.
+    // Each look has three separate movements. The eye lands first, the
+    // neck eases out, and a small delayed turn carries into the chest.
     const Space& neck=global[p.first+14];
-    const F cycle=t*tau/seconds;
-    const F phase=cycle*(20+id*2)+id*2.03f;
-    const F glance=smooth((cs(phase)+.19f)*1.43f);
-    const V lamp=unit(orb-neck(0,.238f,.15f));
-    auto timeRamp=[&](F a,F b){return smooth((visit-a)/(b-a));};
-    const F watch=id==3?timeRamp(9.22f,10.31f)*(1.f-timeRamp(15.06f,16.22f)):0;
-    const F raised=watch*timeRamp(11.84f,12.64f);
-    const F dip=watch*(timeRamp(12.59f,12.77f)-timeRamp(12.78f,13.23f));
-    const F nod=.056f+.194f*glance+.029f*sn(phase*2.5f)+.028f*sn(11*cycle)+watch*(.31f-.213f*glance)-.493f*raised+.157f*dip;
-    const F pan=dot(lamp,neck.x)*(.09f+.22f*glance)+.066f*sn(phase+.72f)+watch*.416f+.275f*raised;
-    const F roll=.026f*sn(phase*1.5f)+.115f*raised-.11f*dip;
+    const F c=a.cycle;
+    const Look face=glance(id,a,.019f,.873f+.028f*id);
+    const Look eyesNow=glance(id,a,-.163f,.137f);
+    const V sightline=unit(orb-neck(0,.241f,.151f));
+    const F localX=dot(sightline,unit(neck.x));
+    const F handPan=clampAngle(.565f*localX,.212f);
+    const F rider=fade(visit,10.24f,11.78f)*a.watch;
+    F nod=.019f+.346f*face.down-face.lift+.012f*a.breath+
+          .018f*a.lead.cast+.009f*sn(29*c+id*1.4f);
+    F pan=face.other+handPan*(.146f+.854f*face.down)+.017f*a.sideway;
+    F roll=face.tilt-.086f*pan+.012f*face.down*a.sideway;
+    // Let the shoulder take the impact. The head follows a fraction later.
+    const F yield=id==3?phrase(visit,12.678f,13.058f,13.07f,13.61f):0.f;
+    nod=nod*(1-a.watch)+a.watch*.337f+.081f*rider-.588f*a.raised+.051f*yield;
+    pan=pan*(1-a.watch)+a.watch*.198f+.195f*rider+.203f*a.raised;
+    roll=roll*(1-a.watch)+.063f*a.raised-.034f*yield;
     const F scale=id==0?.928f:id==4?.904f:.925f;
-    Space h=compose(neck,yaw({},pan));
-    V y=h.y*cs(nod)+h.z*sn(nod);
-    h.z=(h.z*cs(nod)-h.y*sn(nod))*scale;
-    h.y=(y*cs(roll)-h.x*sn(roll))*scale;
-    h.x=(h.x*cs(roll)+y*sn(roll))*scale;
+    Space h=compose(neck,bend(pan,nod,roll));
+    h.x=h.x*scale;h.y=h.y*scale;h.z=h.z*scale;
+    // Rotate around the atlanto-occipital joint, not the base of the mesh.
     h.p=neck(0,.117f,.037f)-h.dir({0,.117f,.037f});
     skull[id]=h;
     palette.joint[jointCount+id]=rows(h);
     constexpr V eyes[]={{.0027f,.262f,.166f},{.0058f,.238f,.152f},{.0055f,.243f,.178f},
                         {-.0073f,.258f,.144f},{.0011f,.226f,.1715f}};
     heads[id]=h.p+h.dir(eyes[id]);
-    // Two different cadences, with a faster downstroke and a slower return.
-    F stamp=t*(47+id*3)/seconds+.29f*id+.045f*sn(phase*1.5f);
-    F blinkTime=(frac(stamp+.5f)-.5f)*seconds/(47+id*3);
-    auto close=[](F x){return smooth(1-absf(x)/(x<0?.074f:.127f));};
-    F blink=max(close(blinkTime),close(blinkTime-.254f)*smooth(.5f+sn(phase*1.5f)));
-    V sight=unit(orb-heads[id]);
-    F focus=smooth(.9f*cs(phase+.13f)+.56f);
-    F saccade=smooth(.5f+sn(phase*5)*6)-.5f;
-    F across=max(-.0032f,min(.0032f,.009f*dot(sight,unit(h.x))));
-    F vertical=max(-.00238f,min(.00158f,.0043f*dot(sight,unit(h.y))));
-    palette.expression[id]={blink,
-        .00066f*saccade+(.25f+.75f*focus)*across,
-        .00015f*sn(phase*7)+.00013f*(1-focus)+focus*vertical,
-        .5f+.31f*cs(phase)+.19f*sn(phase*2)};
-    auto& mood=palette.expression[id];
-    mood.y=mood.y*(1-watch)+.00312f*watch+.00119f*raised;
-    mood.z=mood.z*(1-watch)+.00159f*raised-.00193f*(watch-raised);
-    mood.w=id==3?timeRamp(12.92f,14.17f)*(1-timeRamp(16.12f,16.93f)):0.f;
+    // Short closing stroke and slower opening. A small subset of glances
+    // gets a second blink. Keep the pupil shift under the moving lids.
+    const F interval=seconds/(51+id*2);
+    const F blinkTime=centred(time-.762f+1.17f*id+.48f*sn(13*c+id)+.17f*sn(24*c+id*.8f),interval);
+    auto close=[](F dt){return phrase(dt,-.085f,-.009f,.024f,.176f);};
+    const F blink=max(close(blinkTime),close(blinkTime-.307f)*fade(cs(9*c+id*.75f),.72f,.94f));
+    const V sight=unit(orb-heads[id]);
+    const F across=clampAngle(.00735f*dot(sight,unit(h.x)),.00294f);
+    const F vertical=clampAngle(.00532f*dot(sight,unit(h.y)),.00327f);
+    const F small=.00041f*(smooth(.5f+4.f*sn(117*c+id*4.31f))-.5f);
+    const F eyePan=.0088f*(eyesNow.other-face.other)+.0058f*eyesNow.other;
+    F px=small+eyePan+(.11f+.89f*eyesNow.down)*across;
+    F py=.00023f*sn(73*c+id)-.00017f+eyesNow.down*vertical+
+         .00119f*(face.down-eyesNow.down)+.0056f*eyesNow.lift;
+    F attend=id==3?phrase(visit,9.2f,9.52f,15.12f,15.74f):0.f;
+    F sky=attend*fade(visit,11.795f,12.493f);
+    px=px*(1-attend)+.00289f*attend+.00095f*sky;
+    py=py*(1-attend)+.00144f*sky-.00231f*(attend-sky);
+    palette.expression[id]={blink,clampAngle(px,.0041f),clampAngle(py,.00338f),a.smile};
     return orb;
 }
 }
@@ -180,4 +209,5 @@ API(rigCapacity) U rigCapacity(){return sizeof(ensemble::Motion);}
 API(bindRig) bool bindRig(U bytes){return ensemble::unpack(bytes);}
 API(jointPalette) ensemble::PoseBuffer* jointPalette(){return &ensemble::palette;}
 API(handAnchors) V* handAnchors(){return ensemble::hands;}
+API(spellFingers) ensemble::Q* spellFingers(){return ensemble::fingertips;}
 API(headCentres) V* headCentres(){return ensemble::heads;}

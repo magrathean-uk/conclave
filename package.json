@@ -1,13 +1,13 @@
 {
   "name": "conclave-web",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "The Conclave, an interactive C++20 woodland scene for Chrome and Safari",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
     "build": "sh tools/compile.sh && node tools/pack.mjs",
-    "test": "npm run build && node tests/cast.mjs && node tests/engine.mjs && node tests/guest.mjs && node tests/browser.mjs chrome && node tests/resilience.mjs && node tests/film.mjs chrome",
-    "test:engines": "node tests/browser.mjs webkit && node tests/film.mjs webkit && MODE=gl node tests/browser.mjs chrome && MODE=gl node tests/browser.mjs webkit",
+    "test": "npm run build && node tests/cast.mjs && node tests/engine.mjs && node tests/guest.mjs && node tests/motion.mjs && node tests/browser.mjs chrome && node tests/temporal.mjs chrome && node tests/resilience.mjs && node tests/film.mjs chrome",
+    "test:engines": "node tests/browser.mjs webkit && node tests/temporal.mjs webkit && node tests/film.mjs webkit && MODE=gl node tests/browser.mjs chrome && MODE=gl node tests/browser.mjs webkit",
     "test:hosted": "node tests/hosted.mjs chrome && node tests/hosted.mjs webkit",
     "test:safari": "node tests/hosted.mjs safari",
     "bench": "node tests/bench.mjs",
@@ -17,7 +17,11 @@
     "gallery": "node tools/gallery.mjs",
     "test:gallery": "npm run gallery && node tests/gallery.mjs",
     "test:guest": "node tests/guest.mjs",
-    "test:gestures": "node tests/gestures.mjs"
+    "test:gestures": "node tests/gestures.mjs",
+    "test:motion": "node tests/motion.mjs",
+    "test:pacing": "node tests/pacing.mjs",
+    "test:temporal": "node tests/temporal.mjs chrome && node tests/temporal.mjs webkit",
+    "study": "node tools/motion-study.mjs"
   },
   "devDependencies": {
     "meshoptimizer": "1.3.0",

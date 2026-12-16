@@ -41,7 +41,33 @@
     "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
     "url": "https://commons.wikimedia.org/wiki/File:Sam_Altman_speaking_at_TED_%28cropped%29.jpg",
     "spell": "Electric blue",
-    "hex": "#268cff"
+    "hex": "#268cff",
+    "studies": [
+      {
+        "name": "Tokyo · February 2025",
+        "path": "portraits/sam-tokyo.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:Meeting_with_Masayoshi_Son_and_Sam_Altman_%28February_3,_2025%29_%283x4_cropped_on_Altman%29.jpg",
+        "credit": "首相官邸ホームページ / Office of the Prime Minister of Japan",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+      },
+      {
+        "name": "New Delhi · February 2026",
+        "path": "portraits/sam-delhi.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:Prime_Minister_of_Bharat,_Shri_Narendra_Damodardas_Modi_with_OpenAI_CEO,_Mr._Sam_Altman_%283x4_cropped_on_Altman%29.jpg",
+        "credit": "Prime Minister’s Office, Government of India, via PIB 204353",
+        "license": "GODL-India",
+        "licenseUrl": "https://data.gov.in/sites/default/files/Gazette_Notification_OGDL.pdf"
+      },
+      {
+        "name": "Washington · September 2025",
+        "path": "portraits/sam-washington.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:F20250904AH-2633_%2854778707600%29.jpg",
+        "credit": "Andrea Hanks / The White House",
+        "license": "US federal work",
+        "licenseUrl": "https://www.copyright.gov/title17/92chap1.html#105"
+      }
+    ]
   },
   {
     "key": "dario",

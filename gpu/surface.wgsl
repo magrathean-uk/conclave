@@ -114,17 +114,17 @@
     }else if(kind==7){
         m.base*=0.21;
     }else if(kind==8){
-        return glowing(m.base*1.58);
+        return glowing(m.base*1.58,a);
     }else if(kind==9){
-        return glowing(crystal(pos,n,v));
+        return glowing(crystal(pos,n,v),a);
     }else if(kind==17){
         m.rough=.235;
         m.metal=.21;
         m.base*=.84;
     }else if(kind==18||kind==19){
         m.rough=select(.64,.39,kind==19);
-        m.scatter=.29;
-        m.base*=.75+.046*noise(pos*410.0);
+        m.scatter=.22;
+        m.base*=.59+.037*noise(pos*410.0);
     }else if(kind==21){
         m.base*=.63+.47*noise(pos*85.0);
         m.scatter=.23;
@@ -138,7 +138,7 @@
         m.metal=.64;m.rough=.164;
     }else if(kind==23){
         let glimmer=.91+.086*sin(t*1.87+dot(pos,vec3f(9,17,31)));
-        return glowing(m.base*m.base*(7.91*glimmer)+m.base*.37);
+        return glowing(m.base*m.base*(7.91*glimmer)+m.base*.37,a);
     }else if(kind==24){
         m.base*=.79+.45*noise(pos*113.0);
         m.aniso=.63;m.rough=.51;
@@ -198,8 +198,8 @@
         n=norm(mix(n,geometric,cover*0.63));
     }
     let reflection=clamp(puddle+wet*smoothstep(0.72,1.0,n.y)*0.18+0.16*m.metal,0.0,1.0);
-    let layer=select(select(0.0,1.0,kind==5||kind==6||kind==20),.25,kind==18||kind==19);
+    let layer=select(select(0.0,1.0,kind==5||kind==6||kind==20),.335,kind==18||kind==19);
     let tag=select(layer,.266,kind>=25);
-    return Surface(vec4f(sqrt(positive(m.base)),m.rough),vec4f(n*0.5+0.5,reflection),
-        vec4f(encode(emission),m.metal),vec4f(m.aniso,m.scatter,ao,tag));
+    return surfaceData(vec4f(sqrt(positive(m.base)),m.rough),vec4f(n*0.5+0.5,reflection),
+        vec4f(encode(emission),m.metal),vec4f(m.aniso,m.scatter,ao,tag),motionVector(a.old,a.position));
 }

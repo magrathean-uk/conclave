@@ -12,7 +12,7 @@ const path=process.env.CAMERA_PATH?fs.readFileSync(process.env.CAMERA_PATH,'utf8
 if(fs.existsSync(output))throw Error('Choose a new output filename');
 const browser=await (browserName==='webkit'?webkit:chromium).launch({headless:true,...browserName==='chrome'?{channel:'chrome'}:{}});
 try{
-  const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
+  const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'no-preference'});
   page.on('pageerror',e=>console.error(e.message.slice(0,500)));
   page.on('console',m=>console.log(m.text().slice(0,450)));
   await page.goto(pathToFileURL(resolve('dist/index.html')).href+'?renderer=gpu');
@@ -28,7 +28,7 @@ try{
     window.encoded=video.blob;
     return {frames:video.frames,bytes:video.blob.size,stereo:video.stereo,backend:renderer.kind};
   },{width,seconds,weather,path,ending});
-  if(!report.stereo||report.frames!==seconds*24)throw Error('Incomplete export');
+  if(!report.stereo||report.frames!==seconds*30)throw Error('Incomplete export');
   const file=fs.openSync(output,'wx');
   try{
     const step=768*1024;

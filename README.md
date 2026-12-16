@@ -1,4 +1,4 @@
-# The Conclave 2.1 · Christmas
+# The Conclave 2.2 · Christmas
 
 An interactive 3D clearing for current Chrome and Safari on recent hardware. C++20 builds the scene in WebAssembly. WebGPU renders the full scene in standard sRGB. The browser handles input, sound and video capture. No account or game engine required.
 
@@ -12,11 +12,11 @@ WebGPU requires browser and GPU support. The WebGL 2 fallback retains the five a
 
 ## Cast
 
-The five characters use the owner's original four-minute motion and casting tracks. Each has a newly shaped face and eye sockets, moving eyelids, a separate gaze and hands fitted to his wrist motion. Jensen and Dario wear individually modelled frames. Each wears blue jeans and a different black leather jacket. Jensen’s jacket has a raised collar, metal zips and a black T-shirt underneath. Decorated trees, parcels, a wreath and warm lights surround the fire. Snow is on by default.
+The five characters use the owner’s four-minute motion and casting tracks. Preparation repairs seven abrupt turns on each head track. During playback the eyes lead, the head turns and the shoulders follow. The elbows and wrists guide the palms while each finger curls and releases at its own time. Each has a newly shaped face and eye sockets, moving eyelids, a separate gaze and hands fitted to his wrist motion. Jensen and Dario wear individually modelled frames. Each wears blue jeans and a different black leather jacket. Jensen’s jacket has a raised collar, metal zips and a black T-shirt underneath. Decorated trees, parcels, a wreath and warm lights surround the fire. Snow is on by default.
 
 The guest is a separate C++ model built from three supplied stills. He shivers on the way in, puts down his laptop, warms his flippers and takes a running jump onto Sam’s shoulder. On WebGPU, his breath hangs briefly in the cold air and his feet leave prints in the snow. The landing follows Sam’s moving upper spine. A preview stops on the last wide shot. Press **P** again to replay or press it during the preview to return to the circle. Director mode loops the whole edit.
 
-Open [the comparison guide](references/index.html) from the extracted private source to see the new portraits alongside the originals. Select a face for the reference photo, profile or texture. Choose **Penguin** for three source comparisons and the shoulder shot. The images are local. Author and licence links are in the guide and [photo credits](PHOTO-CREDITS.md). The hosted edition only needs the contents of `dist/site`.
+Open [the comparison guide](references/index.html) from the extracted private source to see the new portraits alongside the originals. Select a face for the reference photo, profile or texture. Sam’s detail view includes Tokyo, New Delhi and Washington. Choose **Penguin** for three source comparisons and the shoulder shot. The images are local. Author and licence links are in the guide and [photo credits](PHOTO-CREDITS.md). The hosted edition only needs the contents of `dist/site`.
 
 | Position from the opening camera | Original assignment | Spell | Light |
 |---|---|---|---|
@@ -37,7 +37,7 @@ Open [the comparison guide](references/index.html) from the extracted private so
 | Drag, scroll, pinch | Orbit or look around, zoom or move |
 | Arrow keys, plus, minus | Orbit and zoom |
 | W A S D, Q E, Shift | Fly, descend or climb, go faster |
-| Space, comma, full stop | Play or pause, step back or forward by 1/24 second |
+| Space, comma, full stop | Play or pause, step back or forward by 1/30 second |
 | M, F, H | Sound, fullscreen when available, hide controls |
 | Double tap or Escape | Toggle controls or restore them |
 | R | Restart the scene clock and return to the circle |
@@ -45,15 +45,15 @@ Open [the comparison guide](references/index.html) from the extracted private so
 Use the sliders button to open four panels.
 
 - **Scene** controls the penguin ending, weather, light, wind and playback speed. Storm includes lightning flashes. Snow builds up and melts. The rain leaves wet ground that dries over time.
-- **Camera** controls flight, focal length, focus, depth of field and motion blur. Save frame writes a PNG at the current drawing resolution.
+- **Camera** controls flight, focal length, focus, depth of field and motion blur. Motion blur starts at 35% and respects reduced motion. Set it to zero to inspect the animation. Save frame writes a PNG at the current drawing resolution.
 - **Film** saves up to 48 positions in browser storage. Add two or more positions, set the path length and press Play path. Live playback goes there and back. An export makes one trip. Save and Load transfer positions as JSON between browsers. Keep a saved copy if browser storage may be cleared.
-- **Display** controls resolution, exposure and performance figures. Automatic quality measures frame cadence and GPU time where available. It can change resolution while playing. A manual choice caps resolution at that size and the display's pixel budget.
+- **Display** controls resolution, exposure and performance figures. Automatic quality starts at native resolution on desktop WebGPU, up to 4K. It measures frame cadence and GPU time where available. At 4K it targets at least 30 fps and can render at 1800p, 1620p or 1440p, then reconstruct the picture at 2160p. The performance readout shows both sizes during reconstruction. Manual choices keep the scene at the selected cap or the display’s pixel budget, whichever is lower.
 
 ## Film
 
 Choose Director, Penguin ending, Current view or Saved path. Select 1080p, 1440p or 4K and press Export MP4. A full director export runs for 56 seconds with the penguin or 39 seconds without him. The separate 17-second ending starts from the same cast pose as the full edit. Current view starts at the current scene time. Saved paths use the chosen path duration. Press Escape or Cancel to return to the scene.
 
-The exporter advances in fixed 24 fps steps and writes H.264 video in memory. It synthesises the soundtrack independently of live mute and adds AAC stereo at 48 kHz when the browser supports it. The result downloads locally. A long 4K export can use several hundred megabytes. A smaller size or shorter path reduces memory use. The encoder and GPU can differ between machines. The camera timeline and simulation time are fixed.
+The exporter advances in fixed 30 fps steps and writes H.264 video in memory. WebGPU renders two samples per output frame at the chosen resolution and averages the light before applying the film curve. The shutter closes at camera cuts. With motion blur turned off, both samples use the same time. It synthesises the soundtrack independently of live mute and adds AAC stereo at 48 kHz when the browser supports it. The result downloads locally. A long 4K export can use several hundred megabytes. A smaller size or shorter path reduces memory use. The encoder and GPU can differ between machines. The camera timeline and simulation time are fixed.
 
 ## Build from source
 
@@ -66,7 +66,7 @@ python3 -m venv .venv
 npm run build
 ```
 
-The build writes `build/scene.wasm`, `dist/index.html` and `dist/site/`. The private source ZIP includes prepared materials and the original archive. The Git checkout includes all five credited reference photographs, their metadata and the prompt list. The owner's artwork remains in the private archive. Copy `assets/cast/`, `references/` and `Conclave-original-cast.zip` from the private package to the same paths when developing in Git.
+The build writes `build/scene.wasm`, `dist/index.html` and `dist/site/`. The private source ZIP includes prepared materials and the original archive. The Git checkout includes the original five photographs, metadata for eight photographs and the prompt list. The owner's artwork remains in the private archive. Copy `assets/cast/`, `references/` and `Conclave-original-cast.zip` from the private package to the same paths when developing in Git.
 
 ### Rebuild the cast or guide
 
@@ -85,6 +85,7 @@ The last command uses installed Chrome to capture fifteen WebGPU stills and rege
 | Reference folder | Contents |
 |---|---|
 | `photos/` and `photos.json` | Five photographs as published, with credit and licence URLs |
+| `portraits/` | Three more Sam Altman reference photographs as published |
 | `casts/` | Five head projections from the supplied models |
 | `plates/` | Five face textures |
 | `penguin/` | The three supplied screenshots, unedited |
@@ -101,10 +102,13 @@ npm test
 npm run test:engines
 npm run test:gestures
 npm run test:gallery
+npm run test:pacing -- chrome
 EXPORT_WIDTH=3840 npm run test:hosted
 ```
 
-Use `npm run test:guest` to check the footfalls, camera framing and shoulder contact against the entire 17-second animation.
+`npm run test:motion` checks angular velocity and changes of direction across the full four-minute loop at 24, 30 and 60 fps. The gesture test measures finger clearance against the moving sphere on all 14,400 poses per actor at 60 Hz. It also checks that both hands and the spell stay in frame for 25 frames around each release on four screen shapes. Use `npm run test:guest` to check the footfalls, camera framing and shoulder contact against the entire 17-second animation.
+
+The pacing test uses a local copy of the standalone player with an added measurement script. It observes frame callbacks at native 4K through the director edit, orbit and portrait. It saves results and matched 4K captures in `build/pacing/`. Run it with one browser at a time. `IMAGES_ONLY=1` skips the timed portion. `npm run test:pacing -- safari` uses installed Safari on macOS.
 
 On macOS, `EXPORT_WIDTH=3840 npm run test:safari` opens one temporary loopback test page in installed Safari. It uses no browser automation permissions. The page drives only its own copy of the static site and returns test results and a one-second MP4 to the local test server.
 
@@ -112,19 +116,26 @@ On macOS, `EXPORT_WIDTH=3840 npm run test:safari` opens one temporary loopback t
 HEIGHTS=1080,1440,2160 SAMPLES=210 npm run bench -- chrome
 HEIGHTS=1080,1440,2160 SAMPLES=210 npm run bench -- webkit
 WEATHER=3 HEIGHTS=1440,2160 SAMPLES=210 npm run bench -- chrome
-ENDING=1 WEATHER=3 HEIGHTS=1440,2160 SAMPLES=408 npm run bench -- chrome
+ENDING=1 WEATHER=3 HEIGHTS=1440,2160 SAMPLES=510 npm run bench -- chrome
+VIEW=portrait WEATHER=3 OUTPUT_HEIGHT=2160 HEIGHTS=2160,1800,1620,1440 SAMPLES=90 npm run bench -- chrome
 npm run film -- build/scene-4k.mp4 3840 56
 ENDING=1 npm run film -- build/penguin-4k.mp4 3840 17
+npm run test:motion -- comparison/The-Conclave-2.1.html
+npm run study -- comparison/The-Conclave-2.1.html build/motion-study.mp4
 ```
 
-The benchmark waits for each group of three GPU submissions after 15 warm-up frames. Set `ENDING=1` with `SAMPLES=408` to measure every frame of the 17-second ending. Results measure rendering throughput. The display refresh rate, window size and browser scheduling also affect live playback. Weather values 0 to 3 select clear, rain, storm and snow. The film command accepts `BROWSER=webkit`, `WEATHER`, `ENDING=1` and `CAMERA_PATH` as environment variables. Give it a fresh output filename.
+Passing the 2.1 player to the motion check compares the two sets of joint transforms at 30 fps. The study renders the old and new players side by side. The last 23 seconds evaluate 120 poses per second and play them at 30 fps with motion blur off. The command requires the previous standalone edition.
+
+The benchmark waits for each group of three GPU submissions after 15 warm-up frames. Set `ENDING=1` with `SAMPLES=510` to measure every frame of the 17-second ending. Set `OUTPUT_HEIGHT=2160` to keep a 4K output while varying the internal resolution. `VIEW` accepts `wide`, `portrait` or `guest`. Results measure rendering throughput. The display refresh rate, window size and browser scheduling also affect live playback. Weather values 0 to 3 select clear, rain, storm and snow. The film command accepts `BROWSER=webkit`, `WEATHER`, `ENDING=1` and `CAMERA_PATH` as environment variables. Give it a fresh output filename.
 
 ## Engine notes
 
 - C++ samples 205 skeletal joints, five head transforms and five expression vectors. The browser shares one set of vertices between close, wide and shadow passes. WebGPU and WebGL 2 skin those vertices on the GPU.
 - C++ creates the terrain, ruins, woodland, cast and camera transforms. A SIMD light grid stores sky irradiance and the contribution from reflected firelight. The browser uploads compact scanned plants, pine sprays and material mipmaps. Supported adapters use BC1 for opaque colour maps.
 - WebGPU generates visibility commands from scene bounds. The renderer uses normal and roughness maps, parallax on the soil, anisotropic GGX, approximate foliage scattering, moon shadows, six fire shadow faces and five projections for the spells.
+- Each spell uses a small depth-tested volume and the actor’s current hand charge. The blue arcs and violet tendrils use the actual index tips. The six fire shadow projections share a consistent surface offset, and taps crossing a face edge use the adjacent projection.
+- Pine tips have individual flexibility and phase. The renderer prepares grass and fern weights once, then uses one travelling gust for the forest, loose snow, scarf and embers. It evaluates the previous wind and skeletal pose to follow motion on screen.
 - A 3D compute grid transports fuel, heat, smoke and velocity at 30 Hz. Ten burning logs settle independently. Advected gas, heat distortion, ash, sparks and wind use the same scene clock. Seeking reconstructs the local fire field, so stepping backwards can give different flames.
-- The renderer integrates mist and light shafts, estimates ambient occlusion from depth, traces reflections on screen and resolves history against the previous camera. Screen-space reflections lose objects outside the frame. Live rendering shortens some filter passes. Film export uses full sampling. All output is SDR.
+- The renderer integrates mist and light shafts, estimates ambient occlusion from depth, traces reflections on screen and uses per-surface motion and depth to resolve recent frames at display resolution. Camera edits reset history. Fire and fine particles reduce its weight. Skinning, displaced foliage and procedural meshes supply their own previous positions. Screen-space reflections lose objects outside the frame. Live rendering shortens some filter passes. Film export uses full sampling. All output is SDR.
 - The guest mesh keeps the same index list for the whole shot. The hidden guest takes no per-frame geometry work after the first allocation. A knitted scarf, eyelids, bill, snow flecks, laptop and feet respond to the same timeline in the live player and the export.
 - Web Audio builds the fire, wind, weather, five spell voices, soft footsteps, bells and the landing locally. Distance and camera direction drive stereo placement. The offline mix uses the same sources and an impulse response generated from a fixed seed.

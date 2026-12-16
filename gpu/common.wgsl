@@ -4,7 +4,19 @@ struct Frame {
     screen: vec4f, last: vec4f, power: vec4f,
     wind: vec4f, weather: vec4f, hearth: vec4f, style: vec4f, extra: vec4f,
     orb: array<vec4f,5>, tint: array<vec4f,5>,
-    book: vec4f, beak: vec4f, breath: vec4f, prints: array<vec4f,26>
+    book: vec4f, beak: vec4f, breath: vec4f, prints: array<vec4f,26>, fingers: array<vec4f,10>, capture: vec4f
+}
+// Two integer attachments preserve all eight bits per channel while
+// leaving room for velocity within WebGPU's 32-byte colour budget.
+struct Surface {
+    @location(0) albedo:vec4f, @location(1) normal:vec4f,
+    @location(2) emit:vec4u, @location(3) params:vec4u, @location(4) velocity:vec4f
+}
+fn store8(v:vec4f)->vec4u{
+    return vec4u(clamp(v,vec4f(0),vec4f(1))*255.0+0.5);
+}
+fn surfaceData(base:vec4f,n:vec4f,light:vec4f,m:vec4f,velocity:vec4f)->Surface{
+    return Surface(base,n,store8(light),store8(m),velocity);
 }
 struct Palette {
     dark: vec4f, core: vec4f, primary: vec4f, secondary: vec4f,
@@ -47,6 +59,12 @@ fn clip(q:vec3f,lens:f32,jitter:vec2f)->vec4f{
 fn project(p:vec3f)->vec4f{
     return clip((p-f.eye.xyz)*basis(f.aim.xyz-f.eye.xyz),f.eye.w,f.screen.zw);
 }
+fn previousClip(p:vec3f)->vec4f{
+    return clip((p-f.prevEye.xyz)*basis(f.prevAim.xyz-f.prevEye.xyz),f.prevEye.w,f.last.xy);
+}
+fn motionVector(old:vec4f,pos:vec4f)->vec4f{
+    return vec4f(toUV(old)-pos.xy/f.screen.xy,old.w,1.0);
+}
 fn toUV(q:vec4f)->vec2f{return q.xy/max(0.0001,q.w)*vec2f(0.5,-0.5)+0.5;}
 fn rawRay(uv:vec2f)->vec3f{
     let plane=(uv-0.5-f.screen.zw/f.screen.xy)*vec2f(1,-1)*f.eye.w*aspect();
@@ -65,13 +83,27 @@ fn logFuel(j:f32,t:f32)->f32{
     let age=fract(t/(115.0+6.0*(j%4.0))+0.041*j);
     return 1.0-smoothstep(0.0,1.0142,age)+smoothstep(0.948,1.0,age);
 }
-fn displaced(p:vec3f,kind:f32)->vec3f{
-    let t=f.aim.w;
-    if(i32(kind)==4){
-        let phase=p.x*0.87+p.z*0.51-1.55*t;
-        let gust=sin(phase)+sin(t*2.3+p.z*1.22)*0.35+0.34;
-        let s=(0.017+0.024*min(4.0,p.y))*smoothstep(0.025,0.65,p.y);
-        return p+vec3f(f.wind.x*gust,-0.21*gust*gust*f.wind.x,f.wind.y*gust+0.22*cos(phase))*s;
+// Smooth, deterministic travelling gust shared by plants and airborne particles.
+fn gustAt(p:vec3f,t:f32)->vec3f{
+    let phase=dot(p.xz,vec2f(0.31,0.19))-t*0.72;
+    let envelope=0.5+0.5*sin(phase+0.55*sin(phase*0.37+1.4));
+    let variation=0.5+0.5*sin(dot(p.xz,vec2f(-0.17,0.29))-t*0.43+2.1);
+    let wind=select(f.wind.xy,f.capture.yz,t==f.prevAim.w);
+    return vec3f(wind.x,0,wind.y)*(0.38+0.82*envelope*variation)+
+        vec3f(0.13,0,0.08)*sin(phase*1.7+variation)*f.capture.w;
+}
+fn displaced(p:vec3f,kind:f32)->vec3f{return displacedAt(p,kind,f.aim.w);}
+fn displacedAt(p:vec3f,kind:f32,t:f32)->vec3f{
+    let mat=i32(kind);
+    if(mat!=3&&mat!=4&&mat!=6&&mat!=14&&mat!=15&&mat!=21&&mat!=22&&mat!=23){return p;}
+    let treeDistance=min(length(p.xz-vec2f(-4.19,-3.28)),length(p.xz-vec2f(4.48,-3.95)));
+    let tree=(1.0-smoothstep(1.18,1.40,treeDistance))*smoothstep(0.12,0.55,p.y)*(1.0-smoothstep(3.65,3.95,p.y));
+    let firPart=mat==3||mat==21||mat==22||mat==23||mat==6;
+    if(mat==4 || (firPart && tree>0.0)){
+        let gust=gustAt(p,t);
+        let weight=smoothstep(0.025,0.65,p.y)*min(4.0,p.y);
+        let flutter=sin(dot(p.xz,vec2f(2.8,3.1))+t*3.3)*0.006*weight*(1.0-tree)*f.capture.w;
+        return p+(gust*(0.025*weight)+vec3f(flutter,-dot(gust,gust)*0.004*weight,flutter*0.6))*select(tree,1.0,mat==4);
     }
     if(i32(kind)==14||i32(kind)==15){
         let j=round(fract(kind)*16.0);

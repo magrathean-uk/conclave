@@ -102,8 +102,8 @@ void face(Mesh& m,const Pose& a,F t){
             bool top=side==1;
             m.surface(26,7,[&](F u,F v){return point(u,v,top,.0469f);},fleece,FEATHER,false);
             m.wire(24,[&](F u){return point(u,0,top,.0471f);},top?.00256f:.00136f,
-                top?rgb(0x553b32):rgb(0xb5977d),MATTE,6);
-            if(top)m.wire(24,[&](F u){return point(.095f+.81f*u,.079f,true,.0483f);},.0051f,fleece,FEATHER,7);
+                top?rgb(0x553b32):rgb(0xb5977d),MATTE,6,base.y);
+            if(top)m.wire(24,[&](F u){return point(.095f+.81f*u,.079f,true,.0483f);},.0051f,fleece,FEATHER,7,base.y);
         }
     }
     const F worried=tired*(.014f+.0032f*sn(t*18));

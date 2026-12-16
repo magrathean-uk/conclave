@@ -6,7 +6,7 @@ void feet(Mesh& m,const Pose& a){
         F side=k?1.f:-1.f;
         V anchor=a.torso(side*.067f,-.105f,.026f*a.ride);
         Space shoe=tilt(yaw(a.leg[k],a.yawAngle+side*.224f),.741f*a.ride+.341f*a.leap,0);
-        m.rod(anchor,shoe(0,.002f,-.019f),.027f,.023f,toast,BEAK,12);
+        m.rod(anchor,shoe(0,.002f,-.019f),.027f,.023f,toast,BEAK,12,a.torso.x);
         m.oval(local(shoe,{0,.007f,-.025f}),{.042f,.035f,.039f},amber,BEAK,14,8);
         m.oval(shoe,{.051f,.034f,.071f},amber,BEAK,21,11);
         for(int i=-1;i<=1;i++){
@@ -38,8 +38,11 @@ void wings(Mesh& m,const Pose& a,F t){
         if(j<0)bend=mix(bend,a.laptop(-.106f,.033f,.055f),1-ramp(t,5.25f,5.9f));
         bend=mix(bend,(attach+end)*.5f+a.torso.x*(side*.048f)+up*.031f,max(a.leap,a.ride));
         V dir=unit(end-attach);
-        V n=unit(cross(dir,a.torso.x*side+a.torso.z*.35f));
-        if(absf(dot(n,up))<.28f)n=unit(cross(dir,a.torso.z));
+        // Carry the section from the resting flipper through its wave.
+        const V out=a.torso.x*side;
+        const V base=unit(out-a.torso.y*.85f+a.torso.z*.2f);
+        const V edge=unit(out*.85f+a.torso.y);
+        const V n=ensemble::swing({attach,edge,base,cross(edge,base)},base,dir).x;
         V b=unit(cross(dir,n));
         m.surface(16,19,[&](F u,F v){
             V p=mix(mix(attach,bend,v),mix(bend,end,v),v);
@@ -50,7 +53,7 @@ void wings(Mesh& m,const Pose& a,F t){
     }
 }
 U vertices=0,indices=0;
-void animate(Mesh& m,F){
+void animate(Mesh& m,F sceneTime){
     // The first call reserves immutable topology. Hidden frames skip all
     // guest geometry work and upload just the animated hands and effects.
     if(cue<0&&vertices){m.nv=vertices;m.ni=indices;return;}
@@ -63,7 +66,7 @@ void animate(Mesh& m,F){
     m.oval(local(a.torso,{0,-.061f,-.151f},0,.41f),{.038f,.027f,.048f},black,FEATHER,14,9);
     pile(m,a.skull,true);
     face(m,a,t);
-    scarf(m,a,t);
+    scarf(m,a,t,sceneTime);
     wings(m,a,t);
     // Scale the one continuous model about its support point. The laptop
     // changes to a fixed world-space anchor once he puts it down.

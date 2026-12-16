@@ -10,7 +10,7 @@ const mem=e.memory.buffer;
 const rig=gunzipSync(readFileSync('assets/cast/performance.bin.gz'));
 new Uint8Array(mem,e.rigBuffer(),rig.length).set(rig);
 assert(e.bindRig(rig.length));
-const state=new Float32Array(mem,e.frame(52.75),40);
+const state=new Float32Array(mem,e.frame(52.8),40);
 const palette=new Float32Array(mem,e.jointPalette(),210*12+20);
 const plain=palette.slice();
 const [vertexPtr,indexPtr,,,nv,ni]=new Uint32Array(mem,e.buffers(1),6);
@@ -52,8 +52,8 @@ const distance=(a,b)=>Math.hypot(...sub(a,b));
 const vec=(f,k)=>Array.from(f.subarray(k,k+3));
 let top=0,rest,previous,peak=0;
 const max={x:0,y:0};
-for(let i=0;i<408;i++){
-  const t=i/24;
+for(let i=0;i<510;i++){
+  const t=i/30;
   e.guestCue(t,1);
   e.frame(t+39);
   const root=vec(fields,0),seat=vec(fields,3),head=vec(fields,6),book=vec(fields,9),eyes=vec(fields,12);
@@ -62,7 +62,7 @@ for(let i=0;i<408;i++){
   assert.equal(e.count(1,1),ni);
   assert.equal(spans[6],ni);
   assert.equal(e.baseVertices(),guestStart);
-  if(i%12===0||i===407){
+  if(i%15===0||i===509){
     assert.deepEqual(elements,original,'Index order changed at frame '+i);
     assert(vertices.every(Number.isFinite),'Invalid geometry at frame '+i);
   }
@@ -76,7 +76,7 @@ for(let i=0;i<408;i++){
   }
   if(t>=12.67)assert(distance(root,seat)<1e-4,'Lost contact at '+t);
   if(root[1]>top){top=root[1];peak=t}
-  if(i===330){
+  if(i===414){
     assert.notDeepEqual(palette,plain);
     const ids=Array.from({length:5},(_,j)=>j).filter(j=>palette.slice((205+j)*12,(206+j)*12).some((x,k)=>x!==plain[(205+j)*12+k]));
     assert.deepEqual(ids,[3],'Only Sam should look up');
@@ -126,7 +126,7 @@ for(let n=0;n<48;n++){
 assert(closest>.148&&farthest<.515,'Check shoulder offset '+[closest,farthest]);
 console.log('48 additional preview starts through the full cast loop passed');
 e.guestCue(-1,1);
-e.frame(52.75);
+e.frame(52.8);
 assert.deepEqual(marks,saved,'Track must not depend on a previous playback');
 assert.deepEqual(palette,plain,'Switching off must restore the original cast pose');
-console.log('408 frames · four aspect ratios · laptop grounded · Sam tracks the jump · seat locked · peak',top.toFixed(3),'m at',peak.toFixed(2),'s · max projected offset',max);
+console.log('510 frames · four aspect ratios · laptop grounded · Sam tracks the jump · seat locked · peak',top.toFixed(3),'m at',peak.toFixed(2),'s · max projected offset',max);

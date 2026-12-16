@@ -130,7 +130,7 @@ try{
   assert.deepEqual(await page.evaluate(()=>[settings.penguin,cinema.length,
     cinema.evaluate(42,'director',0,renderer.engine,0).guest]),[true,56,3]);
   await page.locator('#step-next').click();
-  assert(Math.abs((await page.evaluate(()=>sceneTime))-old-1/24)<1e-6);
+  assert(Math.abs((await page.evaluate(()=>sceneTime))-old-1/30)<1e-6);
   await page.locator('#step-back').click();
   if(webgpu){
     for(const key of ['1','2','3','0']){

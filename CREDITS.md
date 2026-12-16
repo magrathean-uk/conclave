@@ -1,4 +1,4 @@
-# The Conclave 2.1 credits
+# The Conclave 2.2 credits
 
 ## Project materials
 
@@ -24,7 +24,7 @@ The player synthesises its own audio. The browser build includes the [meshoptimi
 
 The original character archive records project revision `7841564981aa6c528471f2fefd693690adaaa440`. Its SHA-256 is `96f87dec8dcff0b35e234f98d730c8ed7def42b8a5553af17435bf9f9915a9a6`. It includes the five runtime models, the available earlier bodies and heads, an asset manifest, spells and the original notice and licence. Those original files are unchanged. Their rights are described in [the supplied notice](assets/cast/NOTICE.md) and [licence](assets/cast/LICENSE).
 
-The five head projections in `references/casts/` preserve the original geometry for comparison. The five photographic references, attributions, sources and licences are documented in [PHOTO-CREDITS.md](PHOTO-CREDITS.md). The exact reference set varies by face. All five new texture studies use the corresponding supplied model. The four for Mark, Jensen, Sam and Dario also use the credited portrait as an image input. Elon's photograph was used for visual comparison. OpenAI imagegen produced the five face studies recorded in [the prompt list](references/prompts.json). These studies are textures. The browser renders the character poses, clothes, eyes, glasses and lighting in 3D.
+The five head projections in `references/casts/` preserve the original geometry for comparison. The eight photographic references, attributions, sources and licences are documented in [PHOTO-CREDITS.md](PHOTO-CREDITS.md). The exact reference set varies by face. All five new texture studies use the corresponding supplied model. Mark, Jensen and Dario each use a credited portrait as an image input. Sam’s new plate uses the Tokyo and New Delhi photographs with his original projected head. The Washington and TED photos serve as comparisons. Elon's photograph was used for visual comparison. OpenAI imagegen produced the five face studies recorded in [the prompt list](references/prompts.json). These studies are textures. The browser renders the character poses, clothes, eyes, glasses and lighting in 3D.
 
 The owner supplied three screenshots of a penguin on 16 December 2026. The private guide keeps those images in `references/penguin/` as `front.png`, `back.png` and `face.png`. The penguin, laptop, stickers, red scarf, Christmas decorations and their motion are built in the C++ source. The screenshots and any audio from the original clip are absent from the website. The footsteps, flight, landing, laptop tap and bells are synthesised locally.
 

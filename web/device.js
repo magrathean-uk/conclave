@@ -9,6 +9,8 @@ async function openGPU(){
   return {device,adapter,format:navigator.gpu.getPreferredCanvasFormat()};
 }
 
+// rgba8unorm costs eight attachment bytes, rgba8uint costs four.
+const surfaceFormats=['rgba8unorm','rgba8unorm','rgba8uint','rgba8uint','rgba16float'];
 function gpuTools(device) {
   const {VERTEX,FRAGMENT,COMPUTE}=GPUShaderStage;
   const {TEXTURE_BINDING,RENDER_ATTACHMENT,COPY_DST,STORAGE_BINDING}=GPUTextureUsage;
@@ -20,7 +22,7 @@ function gpuTools(device) {
   }
   function texture(label,format,w,h,layers=1,mode='target',mips=1){
     const volume=mode==='volume'||mode==='field';
-    const usage=TEXTURE_BINDING|(mode==='field'?STORAGE_BINDING:volume||mode==='compressed'?COPY_DST:RENDER_ATTACHMENT|COPY_DST);
+    const usage=TEXTURE_BINDING|(mode==='field'?STORAGE_BINDING:volume||mode==='compressed'?COPY_DST:RENDER_ATTACHMENT|COPY_DST|GPUTextureUsage.COPY_SRC);
     const tex=device.createTexture({label,format,size:[w,h,layers],dimension:volume?'3d':'2d',usage,mipLevelCount:mips});
     return {tex,view:tex.createView(),layer:i=>tex.createView({dimension:'2d',baseArrayLayer:i,arrayLayerCount:1}),free(){tex.destroy()}};
   }
@@ -37,7 +39,7 @@ function gpuTools(device) {
       if(['uniform','storage','read-only-storage'].includes(type))entry.buffer={type};
       else if(type==='sampler'||type==='comparison')entry.sampler={type:type==='comparison'?'comparison':'filtering'};
       else if(type==='field')entry.storageTexture={viewDimension:'3d',access:'write-only',format:'rgba8unorm'};
-      else entry.texture={viewDimension:type==='arrayDepth'?'2d-array':type==='volume'?'3d':'2d',sampleType:['depth','arrayDepth'].includes(type)?'depth':'float'};
+      else entry.texture={viewDimension:type==='arrayDepth'?'2d-array':type==='volume'?'3d':'2d',sampleType:type==='uint'?'uint':['depth','arrayDepth'].includes(type)?'depth':'float'};
       return entry;
     });
     return device.createBindGroupLayout({label,entries});
@@ -58,6 +60,7 @@ function gpuTools(device) {
       return modules[name];
     };
     const vertexLayout=[{arrayStride:40,attributes:[0,1,2,3].map(i=>({shaderLocation:i,offset:12*i,format:i===3?'float32':'float32x3'}))}];
+    const modelLayout=[...vertexLayout,{arrayStride:40,attributes:[{shaderLocation:4,offset:0,format:'float32x3'}]}];
     const skinLayout=[{arrayStride:32,attributes:[
       {shaderLocation:0,format:'snorm16x4',offset:0},{shaderLocation:1,format:'snorm8x4',offset:8},
       {shaderLocation:2,format:'unorm16x2',offset:12},{shaderLocation:3,format:'uint8x4',offset:16},
@@ -76,10 +79,10 @@ function gpuTools(device) {
       let pipe;
       if(compute)pipe=await device.createComputePipelineAsync({label:name,layout:pipeLayout,compute:{module,entryPoint:name}});
       else{
-        const desc={label:name,layout:pipeLayout,vertex:{module,entryPoint:vertex,buffers:mesh==='skin'?skinLayout:mesh==='plant'?plantLayout:mesh?vertexLayout:[]},primitive:{topology:'triangle-list'}};
+        const desc={label:name,layout:pipeLayout,vertex:{module,entryPoint:vertex,buffers:mesh==='skin'?skinLayout:mesh==='plant'?plantLayout:mesh==='model'?modelLayout:mesh?vertexLayout:[]},primitive:{topology:'triangle-list'}};
         if(depth)desc.depthStencil={format:'depth24plus',depthCompare:'less',depthWriteEnabled:!additive};
         if(targets.length||frag==='alphaDepth')desc.fragment={module,entryPoint:frag,targets:targets.map(format=>({
-          format,...(additive?{blend:{color:{srcFactor:'one',dstFactor:'one',operation:'add'},alpha:{srcFactor:'zero',dstFactor:'one',operation:'add'}}}:{})
+          format,...(additive?{blend:{color:{srcFactor:'one',dstFactor:'one',operation:'add'},alpha:{srcFactor:'zero',dstFactor:'one-minus-src-alpha',operation:'add'}}}:{})
         }))};
         pipe=await device.createRenderPipelineAsync(desc).catch(e=>{throw Error(name+' '+e.message.split('from vertex MSL')[0].slice(0,900))});
       }
@@ -89,21 +92,21 @@ function gpuTools(device) {
       stage('cull',['read-only-storage','storage'],{compute:true}),
       stage('combustion',['volume','volume','field','field','uniform'],{compute:true}),
       stage('shadows',[],{vertex:'shadow',depth:true,mesh:true,targets:[]}),
-      stage('people',['uniform','map','map','map','map','map'],{vertex:'person',frag:'dress',depth:true,mesh:'skin',targets:[rgba,rgba,rgba,rgba]}),
+      stage('people',['uniform','map','map','map','map','map','uniform'],{vertex:'person',frag:'dress',depth:true,mesh:'skin',targets:surfaceFormats}),
       stage('peopleShadows',['uniform'],{shaderName:'people',vertex:'silhouette',depth:true,mesh:'skin',targets:[]}),
-      stage('botany',['map'],{vertex:'foliage',frag:'leaf',depth:true,mesh:'plant',targets:[rgba,rgba,rgba,rgba]}),
+      stage('botany',['map'],{vertex:'foliage',frag:'leaf',depth:true,mesh:'plant',targets:surfaceFormats}),
       stage('plantShadows',['map'],{shaderName:'botany',vertex:'sprigShadow',frag:'alphaDepth',depth:true,mesh:'plant',targets:[]}),
-      stage('ground',Array(11).fill('map'),{vertex:'scene',frag:'shade',depth:true,mesh:true,targets:[rgba,rgba,rgba,rgba]}),
-      stage('surface',Array(11).fill('map'),{vertex:'scene',frag:'shade',depth:true,mesh:true,targets:[rgba,rgba,rgba,rgba]}),
-      stage('lighting',['depth','comparison','arrayDepth','volume','map','map','map','map','depth']),
+      stage('ground',Array(11).fill('map'),{vertex:'scene',frag:'shade',depth:true,mesh:'model',targets:surfaceFormats}),
+      stage('surface',Array(11).fill('map'),{vertex:'scene',frag:'shade',depth:true,mesh:'model',targets:surfaceFormats}),
+      stage('lighting',['depth','comparison','arrayDepth','volume','map','map','uint','uint','depth']),
       stage('aerial',['depth','comparison','depth','map','volume'],{targets:[rgba,rgba,'r8unorm']}),
       stage('puddles',['map','depth','map','map','map','map'],{shaderName:'atmosphere'}),
       stage('atmosphere',['map','depth','map','map','map','map','map','map']),
       stage('particles',[],{vertex:'particle',frag:'dust',depth:true,additive:true}),
-      stage('temporal',['map','map','depth'],{frag:'resolve'}),
+      stage('temporal',['map','map','depth','map'],{frag:'resolve'}),
       stage('horizontal',['map'],{shaderName:'bloom'}),
       stage('vertical',['map'],{shaderName:'bloom'}),
-      stage('finish',['map','map','depth'],{frag:'grade',targets:[format]})
+      stage('finish',['map','map','depth','map','uint','map','map'],{frag:'grade',targets:[format]})
     ];
     const results=await Promise.allSettled(jobs);
     const failed=results.filter(r=>r.status==='rejected');

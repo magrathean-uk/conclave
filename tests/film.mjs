@@ -20,7 +20,7 @@ try{
     const capture=async()=>{
       renderer.reset();
       for(let i=0;i<13;i++){
-        renderer.draw(i/24,{id:0,yaw:i*.018,pitch:0,zoom:1},1,48);
+        renderer.draw(i/30,{id:0,yaw:i*.018,pitch:0,zoom:1},1,48);
         if(i%3===2)await renderer.settle();
       }
       return canvas.toDataURL();
@@ -52,10 +52,48 @@ try{
   assert(bytes.length>500000);
   assert.equal(bytes.toString('ascii',4,8),'ftyp');
   for(const type of ['avcC','mp4a','moov','mdat'])assert(bytes.includes(Buffer.from(type)));
-  assert.equal(bytes.readUInt32BE(bytes.indexOf('stsz')+12),6*24);
+  assert.equal(bytes.readUInt32BE(bytes.indexOf('stsz')+12),6*30);
   assert(bytes.subarray(bytes.indexOf('esds'),bytes.indexOf('esds')+34).includes(Buffer.from([5,2,0x11,0x90])),
       'AAC-LC 48 kHz stereo AudioSpecificConfig');
   assert.equal(await restored(),before);
+  // Check all edits, including the two consecutive wide shots, with no
+  // reliance on a playback delta. Capture "Current" across a real guest
+  // camera cut, with the shutter interval enabled.
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  // The browser can apply its new media preference on the next paint.
+  await page.waitForFunction(()=>!reduced.matches);
+  const edit=await page.evaluate(async()=>{
+    const cuts=[];
+    for(let i=0;i<1680;i++){
+      const shot=cinema.evaluate(i/30,'director',0,renderer.engine,0);
+      if(shot.edit===cuts.length)cuts.push(i);
+    }
+    recording=true;cancelAnimationFrame(pending);pending=0;
+    mode='ending';sceneTime=2.326;cinema.start(0);settings.motion=.5;
+    const draw=renderer.draw;
+    const calls=[];
+    renderer.draw=(t,shot,blend,quality,sample)=>{
+      if(sample)calls.push([t,shot.edit,sample]);
+      return draw(t,shot,blend,quality,sample);
+    };
+    try{
+      const result=await encodeMovie({width:1280,seconds:1,view:'current',start:sceneTime});
+      return {cuts,calls,count:result.frames};
+    }finally{
+      renderer.draw=draw;recording=false;
+    }
+  });
+  assert.deepEqual(edit.cuts,[0,168,282,399,513,633,750,867,1026,1170,1243,1344,1434,1505,1566,1653]);
+  assert.equal(edit.count,30);assert.equal(edit.calls.length,60);
+  for(let i=0;i<30;i++){
+    const [a,b]=edit.calls.slice(i*2,i*2+2);
+    assert(a[2]===1&&b[2]===2);
+    assert.equal(a[1],i<4?9:10);
+    assert.equal(a[1],b[1]);
+    if(i===3)assert.equal(a[0],b[0],'Shutter straddled the cut');
+    else assert(Math.abs(b[0]-a[0]-.5/(30*Math.sqrt(3)))<1e-9,
+                'Incorrect shutter at frame '+i+' '+JSON.stringify([a,b]));
+  }
   assert.deepEqual(errors,[]);
-  console.log(name,'MP4 saved, 144 frames, stereo track, cancellation and restored view passed');
+  console.log(name,'MP4 saved, 180 frames, stereo track, cancellation and restored view passed');
 }finally{await browser.close()}

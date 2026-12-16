@@ -8,7 +8,7 @@ const plates={
   elon:   [528,744,528,.1660,.0155,.00465,.00335,.0018,.0010,.0014],
   mark:   [522,770,608,.1518,.0163,.00565,.00455,-.004,.0014,.0011],
   jensen: [532,758,590,.1780,.0154,.00435,.00335,-.002,.0021,.0013],
-  sam:    [485,721,542,.1438,.0159,.00580,.00470,-.003,.0008,.0031],
+  sam:    [485,721,542,.1438,.0159,.00515,.00425,-.001,.0014,.0022],
   dario:  [509,752,646,.1715,.0159,.00430,.00390,-.002,.0009,.0010]
 };
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -79,8 +79,13 @@ export function resculpt(name,inv,x,n,original){
     const cheeks=fall((a-.05)/.021,(dy+.039)/.023);
     const lip=fall(dx/.024,(dy+.077)/.012);
     const ch=fall(dx/.032,(dy+.111)/.025);
+    // Sam has a softer, broader lower face and a slight fold beneath each
+    // eye. Keep displacements gradual so the scanned profile stays intact.
+    const sam=name==='sam';
+    const underEye=fall((a-eyeX)/.018,(dy+.017)/.007);
+    const nasolabial=fall((a-(.027+Math.max(0,-dy-.045)*.30))/.006,(dy+.060)/.027);
     return [dx+centre+Math.sign(dx)*jaw*jawLine*f,line+dy-.001*ch*f,
-            z+f*(cheek*cheeks+chin*ch+.0009*lip)];
+            z+f*(cheek*cheeks+chin*ch+.0009*lip+(sam?-.00065*underEye-.00055*nasolabial:0))];
   }
   const hide=new Uint8Array(length);
   for(let i=0;i<length;i++){
@@ -214,6 +219,15 @@ export function resculpt(name,inv,x,n,original){
       const dy=mix(height(u,-1)-.0009,height(u,1)+.0009,v);
       return [...shape(dx,dy,eyeDepth(u,dy)),side*u*half*40,dy*40,0,0,-1,0,0];
     },side<0);
+  }
+  // Align the updated Sam portrait without moving the orbit geometry or gaze.
+  if(name==='sam'){
+    const remap=(u,v)=>[(622.5+(u*size-603)*225/236)/size,(v*size-13)/size];
+    for(let i=0;i<uv.length;i+=2){const p=remap(uv[i],uv[i+1]);uv[i]=p[0];uv[i+1]=p[1];}
+    for(const p of verts){
+      // Cornea coordinates are procedural and must not use portrait UVs.
+      if(p[7]>=0){const q=remap(p[3],p[4]);p[3]=q[0];p[4]=q[1];}
+    }
   }
   return {centre,line,extent,border,uv,mixing,indices:original.subarray(0,count),verts,tri};
 }

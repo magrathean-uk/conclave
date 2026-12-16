@@ -9,11 +9,11 @@ function cinemaCamera(){
     // Duration, view, horizontal arc, elevation, distance and portrait blend.
     [5.6,0,-.19,.055,.076,-.016,1.07,.92],
     [3.8,1,-.42,.28,.04,-.02,1.08,1.01],
-    [3.9,2,-.15,.13,.055,-.015,1.055,.947,.18,.84],
-    [3.8,3,.12,-.14,-.03,.04,.95,1.04,.62,.08],
-    [4.0,4,.073,-.11,.054,-.01,1.03,.958,.14,.89],
-    [3.9,5,.13,-.16,-.02,.072,.97,1.032,.74,.04],
-    [3.9,6,-.083,.11,.068,-.018,1.052,.97,.11,.75],
+    [3.9,2,-.15,.13,.055,-.015,.96,1.08,.83,.02],
+    [3.8,3,.12,-.14,-.03,.04,1.07,.96,.035,.78],
+    [4.0,4,.11,-.11,.054,-.01,.97,1.093,.858,.015],
+    [3.9,5,.13,-.16,-.02,.072,1.105,.98,.01,.76],
+    [3.9,6,-.083,.11,.068,-.018,.96,1.06,.79,.03],
     [5.3,0,.41,.06,.04,.137,.97,1.1],
     [4.8,0,-.01,-.19,.63,.076,.895,1.07]
   ];
@@ -82,9 +82,14 @@ function cinemaCamera(){
     if(Math.hypot(...eye.map((v,i)=>v-aim[i]))<.01)aim[2]=eye[2]-1;
     return {eye,aim,lens:lerp(b.lens,c.lens,smooth(u)),focus:lerp(b.focus,c.focus,smooth(u))};
   }
-  function follow(at,dt){
-    const cut=[0,2.431,5.78,8.779,11.14,13.18,16.09].some(s=>at>=s&&at-s<Math.max(dt,1e-5));
-    return {id:11,guest:at,cut};
+  // Use the same float32 cut points as the C++ camera. Returning the
+  // segment makes seeking, pausing, arbitrary speeds and recording agree.
+  const guestCuts=[2.431,5.78,8.779,11.14,13.18,16.09].map(Math.fround);
+  function follow(at){
+    const now=Math.fround(at);
+    let edit=track.length;
+    for(const boundary of guestCuts)if(now>=boundary)edit++;
+    return {id:11,guest:at,edit};
   }
   function evaluate(t,mode,dt,engine,start=routeStart){
     const elapsed=Math.max(0,t-start);
@@ -96,22 +101,29 @@ function cinemaCamera(){
       view.eye[1]=Math.max(view.eye[1],engine.groundLevel(view.eye[0],view.eye[2])+.15);
       return {id:10,pose:view};
     }
-    if(mode==='ending')return follow(Math.min(elapsed,16.999),dt);
+    if(mode==='ending')return follow(Math.min(elapsed,16.999));
     if(mode!=='director')return null;
     const withGuest=settings.penguin;
-    let s=elapsed%(total+(withGuest?17:0));
-    if(withGuest&&s>=total)return follow(s-total,dt);
-    for(const [seconds,id,a,b,c,d,e,g,p=0,q=0] of track){
-      if(s<seconds){
-        const u=s/seconds;
-        return {id,yaw:lerp(a,b,u),pitch:lerp(c,d,u),zoom:lerp(e,g,u),portrait:lerp(p,q,smooth(u)),cut:s<Math.max(dt,1e-5)};
+    const s=elapsed%(total+(withGuest?17:0));
+    if(withGuest&&s>=total)return follow(s-total);
+    // Do not subtract fractional durations from the running clock.
+    // Adjacent cuts can also share an orbit ID with different lenses.
+    let tick=0;
+    for(const [edit,[seconds,id,a,b,c,d,e,g,p=0,q=0]] of track.entries()){
+      const end=tick+Math.round(10*seconds);
+      if(s<end/10){
+        const u=(s-tick/10)/seconds;
+        // Open up before each release. Reverse moves wait for the hands
+        // to settle before drawing attention back to the eyes.
+        const detail=smooth(limit(p>q?u/.76:(u-.56)/.44,0,1));
+        return {id,edit,yaw:lerp(a,b,u),pitch:lerp(c,d,u),zoom:lerp(e,g,u),portrait:lerp(p,q,detail)};
       }
-      s-=seconds;
+      tick=end;
     }
-    return {id:0,yaw:0,pitch:0,zoom:1};
+    return null;
   }
   return {
-    keys,look,slide,evaluate,beginFree,pose,serialise,
+    keys,look,slide,evaluate,follow,beginFree,pose,serialise,
     get length(){return total+(settings.penguin?17:0)},
     get startedAt(){return routeStart},
     get endingStart(){return total},

@@ -1,0 +1,171 @@
+import {chromium,webkit} from 'playwright-core';
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+const name=process.argv[2]||'chrome';
+const browser=await (name==='chrome'?chromium:webkit).launch({headless:true,...(name==='chrome'?{channel:'chrome'}:{})});
+try{
+  const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(String(e)));
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+  await page.goto(pathToFileURL(resolve('dist/index.html')).href+'?renderer=gpu');
+  await page.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden,null,{timeout:25000});
+  assert.equal(await page.locator('#failure p').textContent(),'');
+  const result=await page.evaluate(async()=>{
+    recording=true;cancelAnimationFrame(pending);pending=0;
+    renderer.resize(1280,720);renderer.reset();
+    const view={id:2,edit:2,yaw:0,pitch:0,zoom:1};
+    const other={...view,edit:3,yaw:.71};
+    // Read the submitted texture, before presentation. WebKit can cache
+    // a previous presentation when reading a canvas several times in a task.
+    const gpu=canvas.getContext('webgpu');
+    const device=renderer.device;
+    gpu.configure({device,format:navigator.gpu.getPreferredCanvasFormat(),alphaMode:'opaque',
+      usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC});
+    const read=async()=>{
+      const buffer=device.createBuffer({size:1280*720*4,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+      const encoder=device.createCommandEncoder();
+      encoder.copyTextureToBuffer({texture:gpu.getCurrentTexture()},{buffer,bytesPerRow:1280*4},[1280,720]);
+      device.queue.submit([encoder.finish()]);
+      await buffer.mapAsync(GPUMapMode.READ);
+      const bytes=new Uint8Array(buffer.getMappedRange()).slice();
+      buffer.unmap();buffer.destroy();return bytes;
+    };
+    const delta=(a,b)=>{
+      let total=0;
+      for(let i=0;i<a.length;i+=4)total+=Math.abs(a[i+1]-b[i+1]);
+      return 4*total/a.length;
+    };
+    renderer.draw(4,view);
+    const a=read();
+    renderer.resize(1280,720,.75);
+    const b=read();
+    renderer.draw(4,view);
+    renderer.draw(4,other);
+    const cut=read();
+    renderer.reset();
+    renderer.draw(4,other);
+    const fresh=read();
+    window.compareMotion=async()=>{
+      const draw=async amount=>{
+        settings.motion=amount;
+        renderer.reset();
+        for(let i=0;i<5;i++){
+          renderer.draw(3.8+i/30,{...view,yaw:-.24+i*.046});
+          if(i===2)await renderer.settle();
+        }
+        return read();
+      };
+      return delta(await draw(0),await draw(.8));
+    };
+    const quiet=await window.compareMotion();
+    await renderer.settle();
+    const [start,scaled,shot,clean]=await Promise.all([a,b,cut,fresh]);
+    return {size:[canvas.width,canvas.height],internal:renderer.internal,engine:renderer.kind,
+      errors:renderer.errors,reset:delta(shot,clean),visible:delta(start,clean),resized:delta(start,scaled),quiet};
+  });
+  assert.deepEqual(result.size,[1280,720]);assert.deepEqual(result.internal,[960,540]);
+  assert.equal(result.engine,'WebGPU');assert.deepEqual(result.errors,[]);
+  console.log(name,'pixel checks',result);
+  assert(result.visible>7,'Camera should reveal a different image');
+  assert(result.reset<.05,'Old history survived a cut');
+  assert.equal(result.resized,0,'An internal scale change cleared the output');
+  assert.equal(result.quiet,0,'Reduced motion did not suppress blur');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  // The browser can apply its new media preference on the next paint.
+  await page.waitForFunction(()=>!reduced.matches);
+  const blur=await page.evaluate(()=>window.compareMotion());
+  console.log(name,'blur change',blur);
+  assert(blur>.04,'Camera and hand velocities produced no blur');
+  // Ask the actual vertex functions how the same tip, ornament, roots
+  // and wreath move. The previous wind sample must reproject the old tip.
+  const wind=await page.evaluate(async()=>{
+    const {device,engine}=renderer;
+    const code=[bundle.shaders['common.wgsl'],bundle.shaders['botany.wgsl'],`
+      @group(0) @binding(5) var<storage,read_write> probe:array<vec4f>;
+      @compute @workgroup_size(1) fn comparePlants(){
+        var a:PlantVertex;
+        let p=vec3f(-4.07,2.28,-3.2);
+        let t=f.aim.w;
+        a.p.w=-1.0;
+        probe[0]=vec4f(swaying(p,t,a)-p,0);
+        probe[1]=vec4f(displacedAt(p,22.0,t)-p,0);
+        a.p.w=0.0;
+        probe[2]=vec4f(swaying(p,t,a)-p,0);
+        a.p.w=1.0;
+        probe[3]=vec4f(swaying(p,t,a)-p,0);
+        probe[4]=vec4f(swaying(p,f.prevAim.w,a)-p,0);
+        a.rotation.w=1.0;
+        let grass=vec3f(3.7,.15,1.8);
+        probe[5]=vec4f(swaying(grass,t,a)-grass,0);
+      }`].join('\n');
+    const module=device.createShaderModule({code});
+    const pipeline=await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'comparePlants'}});
+    const uniform=device.createBuffer({size:248*4,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+    const out=device.createBuffer({size:96,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC});
+    const read=device.createBuffer({size:96,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
+    const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
+      {binding:0,resource:{buffer:uniform}},{binding:5,resource:{buffer:out}}
+    ]});
+    async function sample(time,prev,breeze){
+      const frame=new Float32Array(248);
+      frame[7]=time;frame[15]=prev;frame[247]=breeze;
+      const weather={...settings,breeze};
+      frame.set(climate(engine,weather,time),28);
+      frame.set(climate(engine,weather,prev).subarray(0,2),245);
+      device.queue.writeBuffer(uniform,0,frame);
+      const commands=device.createCommandEncoder();
+      const pass=commands.beginComputePass();
+      pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.dispatchWorkgroups(1);pass.end();
+      commands.copyBufferToBuffer(out,0,read,0,96);device.queue.submit([commands.finish()]);
+      await read.mapAsync(GPUMapMode.READ);
+      const v=Array.from(new Float32Array(read.getMappedRange()));
+      read.unmap();
+      return Array.from({length:6},(_,i)=>v.slice(i*4,i*4+3));
+    }
+    const calm=await sample(8,3,0),first=await sample(3,0,1),last=await sample(8,3,1);
+    for(const b of [uniform,out,read])b.destroy();
+    return {calm,first,last};
+  });
+  assert(wind.calm.flat().every(x=>x===0),'Residual wind at zero');
+  // Float32 paths differ by a few ulps across GPUs. Compare to one micron.
+  const distance=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
+  for(const pose of [wind.first,wind.last]){
+    assert(distance(pose[0],pose[1])<1e-6,'Fir and decorations separated');
+  }
+  // As a gust falls away, the flutter and the wind can briefly cancel.
+  // Check the excursion between samples, with grass near ground level.
+  for(const tip of [0,3,5]){
+    const motion=distance(wind.first[tip],wind.last[tip]);
+    console.log(name,'gust displacement (mm)',tip,+(motion*1000).toFixed(3));
+    assert(motion>.001&&motion<.20,'Check the wind excursion at tip '+tip);
+  }
+  assert.equal(Math.hypot(...wind.last[2]),0,'Vegetation anchor drift');
+  const error=distance(wind.last[4],wind.first[3]);
+  assert(error<1e-6,'Incorrect previous wind for motion, error in metres '+error);
+  console.log(name,'fir, decoration, grass, free tips, anchored roots and previous wind passed');
+  assert.deepEqual(errors,[]);
+  // Inject slow and fast readings without depending on the host GPU speed.
+  // Exercise the real resize path, including the on-screen output size.
+  const tiers=await page.evaluate(()=>{
+    recording=false;quality.value='auto';scale=1;resetMeter();resize();
+    const trace=[];
+    const tickMeter=(n,speed,ms)=>{
+      for(let i=0;i<n;i++){fps=speed;smoothGPU=ms;adapt()}
+      trace.push(renderer.internal[1]);
+    };
+    tickMeter(1,12,55);tickMeter(1,12,55);tickMeter(2,12,55);status();
+    const label=byId('stats').textContent;
+    tickMeter(2,12,55);tickMeter(3,60,6);tickMeter(1,60,6);
+    tickMeter(4,60,6);tickMeter(4,60,6);
+    const output=[canvas.width,canvas.height];redraw();
+    return {trace,output,label,issues:renderer.errors};
+  });
+  assert.deepEqual(tiers.trace,[720,600,540,480,480,540,600,720]);
+  assert.deepEqual(tiers.output,[1280,720]);
+  assert.match(tiers.label,/1280 × 720 from 960 × 540/);
+  assert.deepEqual(tiers.issues,[]);
+  console.log(name,'all automatic resolution tiers and recovery passed');
+  console.log(name+' reduced-resolution animated temporal pass passed');
+}finally{await browser.close()}

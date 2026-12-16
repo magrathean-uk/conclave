@@ -5,6 +5,7 @@ struct Cast {
     expression:array<vec4f,5>
 }
 @group(1) @binding(0) var<uniform> rig:Cast;
+@group(1) @binding(6) var<uniform> oldRig:Cast;
 @group(1) @binding(1) var coat:texture_2d<f32>;
 @group(1) @binding(2) var cloth:texture_2d<f32>;
 @group(1) @binding(3) var faceMap:texture_2d<f32>;
@@ -17,52 +18,62 @@ struct VertexIn {
 struct Dressed {
     @builtin(position) pos:vec4f, @location(0) world:vec3f, @location(1) normal:vec3f,
     @location(2) uv:vec2f, @location(3) layer:vec4f, @location(4) @interpolate(flat) id:u32,
-    @location(5) local:vec3f
+    @location(5) local:vec3f, @location(6) old:vec4f
 }
-struct SkinSurface {
-    @location(0) albedo:vec4f, @location(1) normal:vec4f,
-    @location(2) emit:vec4f, @location(3) params:vec4f
-}
+// Access the two uniform palettes directly. Passing the entire Cast by
+// value here can put a 10 KB private array in every vertex invocation.
 fn skinning(v:VertexIn)->mat3x4f{
     let b=v.bones;
     let w=v.weights;
     if(w.x==1.0){return rig.joint[b.x];}
     return rig.joint[b.x]*w.x+rig.joint[b.y]*w.y+rig.joint[b.z]*w.z+rig.joint[b.w]*w.w;
 }
+fn previousSkinning(v:VertexIn)->mat3x4f{
+    let b=v.bones;
+    let w=v.weights;
+    if(w.x==1.0){return oldRig.joint[b.x];}
+    return oldRig.joint[b.x]*w.x+oldRig.joint[b.y]*w.y+oldRig.joint[b.z]*w.z+oldRig.joint[b.w]*w.w;
+}
 fn identity(b:u32)->u32{
     if(b>=205u){return b-205u;}
     return u32(b>=53u)+u32(b>=76u)+u32(b>=99u)+u32(b>=152u);
 }
-fn expressive(v:VertexIn,id:u32)->vec3f{
-    let mood=rig.expression[id];
+fn expressive(v:VertexIn,mood:vec4f)->vec3f{
     var p=v.pos.xyz+vec3f(0,v.detail.zw)*(mood.x/64.0);
     if(mood.w>0.0&&v.pos.w>.08&&p.z>.056){
-        let corner=vec2f((abs(p.x+.007)-.022)/.014,(p.y-.204)/.014);
-        let pull=exp(-dot(corner,corner))*mood.w;
-        p.x+=sign(p.x+.007)*pull*.00316;
-        p.y+=pull*.0068;
+        // Sam's new plate places the corners about 80 mm below his eyes.
+        let side=sign(p.x+.0073);
+        let region=vec2f(abs(p.x+.0073),p.y);
+        let corner=(region-vec2f(.034,.177))/vec2f(.019,.015);
+        let cheek=(region-vec2f(.044,.207))/vec2f(.022,.023);
+        let pull=exp(-dot(corner,corner))*mood.w*(1.0+.127*side);
+        let lift=exp(-dot(cheek,cheek))*mood.w;
+        p.x+=side*pull*.00265;
+        p.y+=pull*.0069+lift*.00245;
+        p.z+=lift*.00168;
     }
     if(v.pos.w>.025&&v.pos.w<.08){
         let follow=select(.21,.79,v.pos.w>.055);
-        p.y+=v.uv.x*mood.z*mix(follow,.4,mood.x);
+        p.y+=v.uv.x*(mood.z*mix(follow,.4,mood.x)+(.001-.00138*follow)*mood.w*(1.0-mood.x));
     }
     return p;
 }
 @vertex fn person(v:VertexIn)->Dressed{
     let id=identity(v.bones.x);
     let transform=skinning(v);
-    let local=expressive(v,id);
+    let local=expressive(v,rig.expression[id]);
     let p=vec4f(local,1)*transform;
     let n=vec4f(v.normal.xyz,0)*transform;
-    return Dressed(project(p),p,n,v.uv,vec4f(v.detail.xy,v.normal.w,v.pos.w),id,local);
+    let old=vec4f(expressive(v,oldRig.expression[id]),1)*previousSkinning(v);
+    return Dressed(project(p),p,n,v.uv,vec4f(v.detail.xy,v.normal.w,v.pos.w),id,local,previousClip(old));
 }
 @vertex fn silhouette(v:VertexIn,@builtin(instance_index) passID:u32)->@builtin(position) vec4f{
-    let p=vec4f(expressive(v,identity(v.bones.x)),1)*skinning(v);
+    let p=vec4f(expressive(v,rig.expression[identity(v.bones.x)]),1)*skinning(v);
     if(passID==0u){return moonClip(p);}
     return localView(p,passID-1u);
 }
 const irisTones=array<vec3f,5>(vec3f(.35,.39,.34),vec3f(.31,.419,.469),vec3f(.258,.166,.122),
-    vec3f(.292,.394,.433),vec3f(.321,.205,.105));
+    vec3f(.284,.353,.377),vec3f(.321,.205,.105));
 // Intersect the viewing ray with the two curved spectacle lenses before
 // shading the underlying surface. The bridge, arms and surrounds are 3D.
 fn lensGlint(a:Dressed,v:vec3f)->vec3f{
@@ -97,7 +108,7 @@ fn lensGlint(a:Dressed,v:vec3f)->vec3f{
     let strip=vec3f(.46,.623,.85)*.42*smoothstep(.18,.06+1.0,direction.y+.29*x);
     return (sky+spell+strip)*fresnel*(1.0-smoothstep(.88,1.0,rad));
 }
-fn eye(a:Dressed,n:vec3f,v:vec3f,pixel:f32)->SkinSurface{
+fn eye(a:Dressed,n:vec3f,v:vec3f,pixel:f32)->Surface{
     let mood=rig.expression[a.id];
     let xy=a.layer.xy*.025;
     let iris=xy-mood.yz+vec2f(.00027*sign(a.local.x),0);
@@ -116,13 +127,13 @@ fn eye(a:Dressed,n:vec3f,v:vec3f,pixel:f32)->SkinSurface{
     let window=(iris-vec2f(-.0024,.00189))/max(.00076,pixel*.63);
     let pin=exp(-dot(window,window))*.75;
     let glint=vec3f(.78,.86,1)*(pin+catchlight)+f.tint[a.id].rgb*magic*1.42+lensGlint(a,v);
-    return SkinSurface(vec4f(colour*shadow,.34),vec4f(n*.5+.5,.22),
-        vec4f(encode(glint),0),vec4f(.02,.04,.85,.25));
+    return surfaceData(vec4f(colour*shadow,.34),vec4f(n*.5+.5,.22),
+        vec4f(encode(glint),0),vec4f(.02,.04,.85,.25),motionVector(a.old,a.pos));
 }
 fn poreHeight(coord:vec2f,mip:f32)->f32{
     return dot(textureSampleLevel(portrait,tiles,coord,mip).rgb,vec3f(.2,.62,.18));
 }
-@fragment fn dress(a:Dressed)->SkinSurface{
+@fragment fn dress(a:Dressed)->Surface{
     let v=norm(f.eye.xyz-a.world);
     var n=norm(a.normal);
     n=select(n,-n,dot(n,v)<0.0);
@@ -193,6 +204,17 @@ fn poreHeight(coord:vec2f,mip:f32)->f32{
             n=norm(n+grain*(.058+.06*leather)*(1.0-smoothstep(.0006,.0025,pixel)));
         }
     }
+    // Salt-and-pepper hair for Sam: restrict to dark crown and temple
+    // texels in head space so skin, brows and the other cast stay unchanged.
+    if(head && a.id==3u && !lid){
+        let dark=1.0-smoothstep(.234,.448,dot(c,vec3f(.3,.59,.11)));
+        let crown=max(smoothstep(.292,.320,a.local.y),smoothstep(.052,.068,abs(a.local.x))*smoothstep(.270,.300,a.local.y));
+        let strand=smoothstep(.43,.72,noise(a.local*vec3f(475.0,135.0,410.0)));
+        let grey=dark*crown*(.78+.21*strand);
+        let luminance=dot(c,vec3f(.299,.587,.114));
+        c=mix(c,vec3f(luminance*1.08+.132+.092*strand),grey);
+        r=mix(r,.83,grey);
+    }
     var shine=vec3f(0);
     if(head){shine=lensGlint(a,v);}
     if(lid){
@@ -226,6 +248,6 @@ fn poreHeight(coord:vec2f,mip:f32)->f32{
     gloss=mix(gloss,.316,wet*.63);
     let ao=mix(.35,1.0,smoothstep(-.03,.15,a.world.y))*(.19+.81*a.layer.z);
     let aniso=hair*.37+clothMask*.27;
-    return SkinSurface(vec4f(sqrt(positive(base)),gloss),vec4f(n*.5+.5,.12*wet),
-        vec4f(encode(shine),.78*hardware),vec4f(aniso,flesh*.232,ao,select(.47,.25,head||flesh>.18)));
+    return surfaceData(vec4f(sqrt(positive(base)),gloss),vec4f(n*.5+.5,.12*wet),
+        vec4f(encode(shine),.78*hardware),vec4f(aniso,flesh*.232,ao,select(.47,.25,head||flesh>.18)),motionVector(a.old,a.pos));
 }

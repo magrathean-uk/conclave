@@ -16,7 +16,7 @@ const people=actors.map((a,i)=>{
   assert.equal(a.hex,hex);
   const paths=['renders/'+a.key+'.jpg','renders/'+a.key+'-profile.jpg','photos/'+a.key+'.jpg',
                'casts/'+a.key+'.png','plates/'+a.key+'.png'];
-  files.push(...paths);
+  files.push(...paths,...(a.studies||[]).map(photo=>photo.path));
   return {...a,spell,svg,paths};
 });
 const prompts=JSON.parse(load('references/prompts.json'));

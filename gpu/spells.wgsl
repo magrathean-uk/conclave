@@ -54,5 +54,6 @@ fn crystal(pos:vec3f,n:vec3f,v:vec3f)->vec3f{
         case 3u:{glow=electric(q,rim,t,p);}
         default:{glow=molten(q,rim,t,p);}
     }
-    return glow*(1.14+0.8*f.power.x);
+    let charge=.5*(f.fingers[2u*k].w+f.fingers[2u*k+1u].w);
+    return glow*(.79+.43*charge+.57*f.power.x);
 }

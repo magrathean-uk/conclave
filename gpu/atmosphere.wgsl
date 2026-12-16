@@ -79,6 +79,50 @@ fn glow(ray:vec3f,pos:vec3f,dist:f32,r:f32)->f32{
     let offset=d-ray*t;
     return smoothstep(-r,r,dist-t)*step(0.0,t)*sq(r)/(sq(r)+dot(offset,offset));
 }
+// Integrate a softly bounded, depth-clipped ellipsoid around each crystal.
+// Three samples give a layered volume without a screen-space rectangle.
+fn spellVolume(ray:vec3f,dist:f32,j:u32)->vec3f{
+    let centre=f.orb[j].xyz;
+    var scale=vec3f(1.0);
+    switch j {
+        case 0u:{scale=vec3f(1.0,0.87,1.0);}
+        case 1u:{scale=vec3f(0.84,1.18,0.84);}
+        case 2u:{scale=vec3f(1.04,0.97,1.04);}
+        case 3u:{scale=vec3f(1.12,0.90,1.12);}
+        default:{scale=vec3f(0.89,1.17,0.89);}
+    }
+    let origin=(f.eye.xyz-centre)/scale;
+    let direction=ray/scale;
+    let a=dot(direction,direction);
+    let b=dot(origin,direction);
+    let charge=.5*(f.fingers[2u*j].w+f.fingers[2u*j+1u].w);
+    let radius=.236+.072*charge;
+    let disc=b*b-a*(dot(origin,origin)-radius*radius);
+    if(disc<=0.0){return vec3f(0);}
+    let span=sqrt(disc);
+    let begin=max(0.0,(-b-span)/a);
+    let end=min(dist,(-b+span)/a);
+    if(end<=begin){return vec3f(0);}
+    let dt=(end-begin)/3.0;
+    var density=0.0;
+    for(var k=0;k<3;k++){
+        let q=(origin+direction*(begin+(f32(k)+0.5)*dt))/radius;
+        let edge=sq(sat(1.0-dot(q,q)));
+        let phase=f.aim.w;
+        let cloudiness=noise(q*2.7+vec3f(0.13*phase,-0.19*phase,0.07*phase));
+        var form=0.55+0.7*cloudiness;
+        switch j {
+            case 0u:{form*=0.65+0.35*abs(sin(atan2(q.z,q.x)*3.0+q.y*4.0-phase));}
+            case 1u:{form*=0.70+0.30*abs(cos(q.y*9.0+phase));}
+            case 2u:{form*=0.68+0.32*abs(cos(atan2(q.z,q.x)*3.0));}
+            case 3u:{form*=0.64+0.36*abs(sin(q.y*9.0+q.x*4.0-phase*3.0));}
+            default:{form*=0.68+0.32*cloudiness;}
+        }
+        density+=edge*form*dt;
+    }
+    let colour=mix(spells[j].primary.xyz,spells[j].secondary.xyz,0.28);
+    return colour*density*(.67+.46*charge+.32*f.power.x);
+}
 @fragment fn atmosphere(input:Quad)->@location(0) vec4f{
     let uv=input.uv;
     let z=atZ(uv);
@@ -99,16 +143,18 @@ fn glow(ray:vec3f,pos:vec3f,dist:f32,r:f32)->f32{
         coord+=vec2f(heat,0.29*heat)*plumes*0.0098;
     }
     var spill=vec3f(0);
+    var magic=vec3f(0);
     for(var j=0;j<5;j++){
         let d=f.orb[j].xyz-f.eye.xyz;
         let along=dot(d,ray);
         let offset=ray*along-d;
         let r=length(offset);
+        if(r<.37 && along>0.0 && along<dist+.37){magic+=spellVolume(ray,dist,u32(j));}
         let visible=step(0.0,along)*smoothstep(-0.15,0.1,dist-along);
         let intensity=visible*sq(0.14)/(sq(0.14)+sq(r));
         let pulse=0.72+0.18*sin(f.aim.w*5.0+f32(j))+0.4*f.power.x;
         let shade=f.tint[j].xyz;
-        spill+=shade*shade*intensity*0.345*pulse;
+        spill+=shade*shade*intensity*.27*pulse;
         let twist=(1.0-smoothstep(0.09,0.276,r))*visible;
         if(twist>0.0){
             let plane=(offset*basis(f.aim.xyz-f.eye.xyz)).xy;
@@ -139,6 +185,9 @@ fn glow(ray:vec3f,pos:vec3f,dist:f32,r:f32)->f32{
     c=c*fogThrough+atmos.rgb*atmos.rgb;
     let flame=textureSampleLevel(fire,linearClamp,uv,0);
     c=c*flame.a+decode(flame.rgb);
-    c+=flameLight*glow(ray,source(),dist,0.38)*f.power.y*0.115+spill;
-    return vec4f(encode(c),1.0);
+    c+=flameLight*glow(ray,source(),dist,0.38)*f.power.y*0.115+spill+magic;
+    // Alpha carries usable history through additive splats. No full-frame
+    // colour copy or second fire sample is needed in reconstruction.
+    let reaction=smoothstep(.002,.08,length(flame.rgb)+.3*(1.0-flame.a));
+    return vec4f(encode(c),1.0-reaction);
 }

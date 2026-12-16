@@ -1,49 +1,83 @@
-# The Conclave 2.1 · Christmas verification
+# The Conclave 2.2 · Christmas verification
 
-The test machine on 16 December 2026 was an Apple M3 Pro Mac with 36 GB of unified memory and macOS 27.2. The targets were current Chrome and Safari on recent hardware. All output was SDR.
+Checked on 16 December 2026 with an Apple M3 Pro Mac, 36 GB of unified memory and macOS 27.2. The build used Node.js 26.15.0 and Zig 0.14.1. The player and films use standard dynamic range.
 
-## Cast and comparison guide
+## The cast in motion
 
-- Node.js 26.15.0 and Zig 0.14.1 built the C++ and browser code. The original cast ZIP, five texture studies, libwebp 1.6.0 and the native C++ compiler supplied the character pipeline.
-- All five body and head pairs decoded. Together they have 997,699 skinned vertices. The close, wide and shadow levels contain 1,132,460, 307,104 and 59,251 triangles respectively across the five performers.
-- The checks covered joint indices, weights, head positions, blink shapes, the 240-second loop, portrait framing, all five original spell palettes and rejection of a truncated motion file.
-- The finger test sampled each actor eight times per second for four minutes. The smallest gap between a sampled finger vertex and its own spell core was 12.4 mm. The test excludes light trails and particles.
-- Chrome and Playwright WebKit loaded both editions of the guide, decoded all 33 images, switched comparison views and checked the credit links and a 375-pixel layout. All five embedded photographs and three penguin screenshots matched the supplied files byte for byte. The website excludes the guide and private source images.
+The comparison uses the WebAssembly, performance tracks and body transforms of the 2.1 and 2.2 standalone editions. It samples the four-minute performance at 30 fps including the loop boundary. Each figure below is the maximum across all five actors. The turn is the angle between consecutive poses. The second measure compares the two most recent turns as vectors, so a sudden reversal counts even at constant speed.
 
-## Penguin ending
-
-- The preview lasts 17 seconds. **P** plays it, a second press during playback leaves it, and the final shot holds for replay. The director has a 56-second and a 39-second edit. Switching between them preserves the playhead during their shared segment.
-- The C++ test covered all 408 frames at 24 fps with four camera aspect ratios. It checked world coordinates for the head and eyes, fixed index counts and stable camera framing. It also sampled 48 separate launch times across the four-minute cast loop to check contact and framing on Sam’s shoulder.
-- The 26 footprint positions were compared with the actual foot geometry. The laptop stayed on the ground after 5.52 seconds. The penguin’s root peaked at 1.63 metres, then tracked Sam’s upper spine from 12.67 seconds. Turning the effect off restored the original poses.
-- Chrome and Playwright WebKit exercised preview, cancellation, hold, replay, frame stepping, toggling either side of the director cut and the film duration selector on WebGPU and WebGL 2.
-
-## Browser checks
-
-Chrome 159 and Playwright WebKit covered portraits and close-ups, reduced motion, weather controls, screen layouts, saved camera paths and invalid files. Chrome also exercised touch drag, pinch, device loss, restored WebGL state and unavailable graphics APIs.
-
-Chrome, Playwright WebKit and installed Safari 27.2 opened the hosted build in a subdirectory on a temporary local server. Each requested all 47 assets once and read a texture and the motion stream back from Cache Storage. The checks changed Jensen’s framing, turned the ending off and on, played the preview and exported its first 24 frames at 3840 × 2160 with stereo audio.
-
-## Rendering throughput
-
-WebGPU with BC1 textures. The moving wide camera ran for 210 measured frames. The ending ran through its 408 frames. Both tests warmed up for 15 frames, then waited for the GPU every three submissions. The table gives completed frames per second.
-
-| Engine | Scene | 2560 × 1440 | 3840 × 2160 |
+| Joint | Measure | 2.1 | 2.2 |
 |---|---|---:|---:|
-| Chrome 159 | Clear wide shot | 107.1 | 63.6 |
-| Playwright WebKit | Clear wide shot | 100.0 | 59.5 |
-| Chrome 159 | Snowy wide shot | 100.9 | 51.4 |
-| Playwright WebKit | Snowy wide shot | 98.8 | 57.8 |
-| Chrome 159 | Penguin ending in snow | 77.5 | 51.1 |
-| Playwright WebKit | Penguin ending in snow | 69.9 | 46.4 |
+| Head | Degrees per frame | 9.9406 | 2.5832 |
+| Head | Change in degrees per frame² | 9.8550 | 0.3082 |
+| Wrist | Degrees per frame | 3.7613 | 3.9025 |
+| Wrist | Change in degrees per frame² | 1.3579 | 0.4508 |
 
-One Safari test timed out during initial loading after six asset requests. A traced rerun and an untraced rerun both passed with the unchanged player. The cause of that one timeout remains unknown. On the last pass, installed Safari 27.2 showed 60 fps at 2983 × 1428 in the snowy wide shot and 57 fps at 3448 × 1650 in the close-up with automatic resolution. Playwright WebKit is a separate browser build. Refresh rate, camera, other work on the Mac and browser scheduling affect playback.
+The sharpest changes fell by 96.9% for heads and 66.8% for wrists. The fastest wrist movement is slightly quicker. These are measures of continuity. The side-by-side film is the visual check for acting, timing and likeness.
 
-## Film
+- The motion test checks the union of three timelines at 24, 30 and 60 fps. The largest measured drift of a planted ankle along any axis was 0.0075 mm. The preview checks include two landings that cross the four-minute loop.
+- The old collar and ring could change their orientation abruptly when a finger passed a particular angle. The two close checks now measure 0.0262 mm and 0.0318 mm of maximum vertex travel across those instants.
+- The gesture test samples each actor at 60 Hz, giving 72,000 poses in total. It measures the nearest skin or nail vertex against the outermost point on the moving crystal. The glow, trails and sparks can touch the hand.
+- The framing check uses the actual peak of each spell in the director edit. It projects every finger and crystal vertex for 25 frames around each release in tall, square, widescreen and ultrawide views. The smallest margin is the distance to the nearest image edge as a percentage of the relevant dimension.
 
-Chrome and Playwright WebKit downloaded 144-frame 1080p films from the player. Cancelling an export restored the previous view. Replaying the same camera sequence twice produced matching final pixels within each engine.
+| Performer | Minimum finger gap | Release | Smallest frame margin |
+|---|---:|---:|---:|
+| Elon | 9.8 mm | 12.30 s | 5.5% |
+| Mark | 5.2 mm | 15.10 s | 4.2% |
+| Jensen | 5.7 mm | 20.27 s | 6.3% |
+| Sam | 11.3 mm | 23.33 s | 6.1% |
+| Dario | 5.5 mm | 27.87 s | 13.3% |
 
-The full film has 16 shots over 56 seconds, with 1,344 frames. The separate ending has seven shots over 17 seconds, with 408 frames. Both use 3840 × 2160 H.264 at 24 fps and 48 kHz AAC stereo. FFmpeg decoded both tracks in full. Black-frame and freeze checks raised no events. Frames from all shots were reviewed visually.
+The five pairs of body and head meshes contain 997,693 skinned vertices. Their close, wide and shadow levels contain 1,132,460, 307,107 and 59,244 triangles. The cast checks cover joint indices, weights, blinking, portrait framing, colour assignments and rejection of a truncated motion stream. The private guide has 36 images, including four photographs for Sam. Both its embedded and folder versions passed a check in Chrome and Playwright WebKit at desktop width and at 375 pixels.
+
+## Guest and clearing
+
+The full edit has 16 shots. The 17-second ending begins after 39 seconds. The guest test checks all 510 frames in four aspect ratios and a further 48 starting times across the cast loop. Each of the 26 footprints was checked against actual toe positions. The laptop stays grounded after 5.52 seconds. The penguin reaches 1.629 metres at 12.40 seconds and keeps contact with Sam’s moving shoulder from 12.67 seconds. Cancelling the preview restores the underlying cast pose.
+
+Overhead captures at the same camera and clock show that the straight shadow edge below the fire has gone. The clearing was checked in snow, rain and clear weather. The foliage check counts 71,640 anchored forest sprays, 12,804 attached to the two firs and 435 fixed to the wreath. In both Chrome and Playwright WebKit a GPU test used the production vertex functions to compare two gusts. The sampled fir moved 34.19 mm, a free tip moved 24.78 mm and the grass moved 2.30 mm. The fixed points stayed still. Decoration alignment and previous wind positions agreed within one micrometre. Turning off the wind removed all movement in the probe.
+
+## Native 4K playback
+
+The timing page uses the production animation loop on a local copy of the player. It fixes the drawing surface and internal resolution at 3840 × 2160 with snow, wind, the guest and normal motion enabled. Each browser ran alone. The full edit ran for 56 seconds. The orbit and the close-up of Sam ran for six seconds each. Intervals include initial presentation and shot changes. The figures describe browser animation callbacks and can vary with system load and display scheduling.
+
+| Browser | Full edit | Orbit | Face | Full edit p95 | Full edit p99 | Gaps over 50 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Chrome 159 headless | 55.91 fps | 53.15 fps | 60.00 fps | 20.7 ms | 22.4 ms | 3 |
+| Safari 27.2 installed | 56.63 fps | 53.11 fps | 60.01 fps | 26 ms | 33 ms | 7 |
+
+4 of 3,132 Chrome intervals and 27 of 3,176 Safari intervals exceeded the 33.33 ms budget for 30 fps. The longest gap in each full run immediately followed the switch to 4K. Three extra native Safari passes over the overhead shot averaged 53.81 to 54.78 fps without a gap over 50 ms. One separate 1620p reconstruction trial had a 1.203-second pause. Four more 1620p runs through that section averaged 58.89 to 60.06 fps and two native runs averaged 55.06 to 55.38 fps. All six repeat runs had zero gaps over 50 ms. The cause of the single long pause remains unresolved.
+
+### Internal resolution
+
+This second test measures time per completed frame in milliseconds. The player still produces a 3840 × 2160 picture at each setting. Each run drew 15 warm-up frames and 90 measured frames, waiting for the GPU after each batch of three. These are throughput measurements independent of the screen refresh rate. They cover the wide shot, Sam’s spell and the guest landing.
+
+| Engine and shot | Native 2160p | 1800p | 1620p | 1440p |
+|---|---:|---:|---:|---:|
+| Chrome, wide | 16.76 | 14.68 | 11.74 | 10.55 |
+| Chrome, Sam | 16.53 | 13.74 | 11.22 | 10.42 |
+| Chrome, guest | 17.15 | 14.38 | 13.13 | 12.71 |
+| Playwright WebKit, wide | 17.59 | 13.59 | 12.11 | 10.77 |
+| Playwright WebKit, Sam | 17.08 | 13.02 | 11.88 | 10.39 |
+| Playwright WebKit, guest | 18.30 | 16.11 | 13.69 | 13.76 |
+
+Rendering at 1620p and reconstructing the 4K output saved 23–32% of frame time across these six runs. The lowest resolution did little for the guest shot in WebKit. Automatic quality starts at native on desktop WebGPU and waits for sustained slow readings before stepping down.
+
+## Playback and export checks
+
+Chrome and Playwright WebKit exercised WebGPU and WebGL 2, the five views and portraits, the guest button, the scene toggle, playback, frame stepping, saved paths, weather controls and narrow screens. The tests also covered touch input, graphics device loss, WebGL recovery and unsupported APIs in Chrome. The WebGPU pixel checks confirmed that camera cuts start from a clean frame, resizing the internal surface keeps the presented picture, and reduced motion suppresses blur. A separate test fed slow and fast timings to the production quality controller. It exercised each internal scale in both directions, checked the resolution readout and kept the output dimensions constant.
+
+Chrome, Playwright WebKit and installed Safari opened the website build from a subdirectory on a temporary local server. Each requested all 47 files once and loaded a texture and the motion stream again from local cache. Each exported the first 30 frames of the ending as 3840 × 2160 video with stereo sound. The hosted test uses the browser window size and includes UI interaction. During one Safari run its short FPS readout fell to 19 in Jensen’s portrait. A follow-up at the same 3785 × 2160 canvas size measured 59.01 fps over 16 seconds. Its longest interval was 33 ms.
+
+Chrome and Playwright WebKit downloaded six seconds of 1080p video, cancelled a separate export and restored the original player state. They checked that each output frame uses two spatial samples and that a shutter crossing a cut stays on the same shot. They reproduced the same pixels on repeated playback from a clean start within each browser. The exported standalone HTML also ran offline with sound on. Chrome looped the director sequence after 56.03 seconds. Playwright WebKit completed the guest preview after 17.03 seconds and held the ending. The shoulder contact check passed in both, with no external requests.
+
+| Film | Format | Frames | Duration |
+|---|---|---:|---:|
+| Full edit | 3840 × 2160, H.264, AAC stereo | 1,680 | 56 s |
+| Penguin | 3840 × 2160, H.264, AAC stereo | 510 | 17 s |
+| Comparison | 1920 × 1080, H.264, silent | 1,470 | 49 s |
+
+All three films use 30 fps. Both stereo mixes use 48 kHz. FFmpeg decoded all three in full. It reported no freeze of half a second or longer and no black interval of a tenth of a second or longer. Sample frames from all shots were inspected. The comparison disables motion blur in both players. Its last 23 seconds sample 120 distinct poses per second of source time and play them at quarter speed.
 
 ## Limits
 
-Hardware coverage was one Mac. Mobile touch and viewport checks used emulation. The characters are synthetic 3D renditions built around the supplied rigs. The WebGL 2 fallback retains the guest animation and scene decorations. Advanced weather, snow tracks, breath and lens effects need WebGPU. The live site was left unchanged.
+Only one Mac was measured. Phone widths and touch input were emulated. Playwright WebKit is a separate build from installed Safari. WebGL 2 keeps the performance, decorations and guest but omits advanced weather and lens effects. Likeness remains a visual judgement. The live site was left unchanged.

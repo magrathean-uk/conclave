@@ -8,7 +8,7 @@ in vec3 garment;
 flat in vec3 gaze;
 flat in int actor;
 const vec3 irisTones[5]=vec3[5](vec3(.35,.39,.34),vec3(.31,.419,.469),vec3(.258,.166,.122),
-    vec3(.292,.394,.433),vec3(.321,.205,.105));
+    vec3(.284,.353,.377),vec3(.321,.205,.105));
 #else
 uniform sampler2D earth,soil,stone,rock;
 #endif
@@ -53,6 +53,15 @@ void main(){
     float roughness=mix(textureLod(cloth,col.xy,lod-1.).g,textureLod(skin,col.xy,lod-1.).g,head);
     bool lid=layer.w>.025&&layer.w<.08;
     srgb=mix(srgb,textureLod(portrait,layer.xy,lod).rgb,lid?1.:sat((layer.w-.1)/.9));
+    if(head>.5 && actor==3 && !lid){
+        float dark=1.-smoothstep(.234,.448,dot(srgb,vec3(.3,.59,.11)));
+        float crown=max(smoothstep(.292,.320,garment.y),smoothstep(.052,.068,abs(garment.x))*smoothstep(.270,.300,garment.y));
+        float strand=smoothstep(.43,.72,noise3(garment*vec3(475.,135.,410.)));
+        float grey=dark*crown*(.78+.21*strand);
+        float luminance=dot(srgb,vec3(.299,.587,.114));
+        srgb=mix(srgb,vec3(luminance*1.08+.132+.092*strand),grey);
+        roughness=mix(roughness,.83,grey);
+    }
     if(lid)srgb*=1.-(layer.w>.055?.59:.18)*col.x*(1.-smoothstep(.0002,.00104+pixel*.4,col.y*.025));
     if(head<.5)srgb=mix(srgb,vec3(.071,.062,.075),layer.x);
     float flesh=smoothstep(.04,.15,srgb.r-srgb.b)*smoothstep(.26,.55,srgb.r);

@@ -24,7 +24,7 @@ for(const name of ['chrome','webkit']){
     for(const file of ['references/index.html','dist/cast.html']){
       await page.goto(pathToFileURL(resolve(file)).href);
       assert.equal(await page.locator('.card').count(),5);
-      assert.equal(await page.locator('#sources a').count(),10);
+      assert.equal(await page.locator('#sources a').count(),16);
       assert.deepEqual(await ready('.frame img'),people.map(()=>[1120,1400]));
       if(name==='chrome'&&file==='dist/cast.html')
         await page.screenshot({path:'build/portraits.jpg',type:'jpeg',quality:97});
@@ -45,6 +45,17 @@ for(const name of ['chrome','webkit']){
           const bytes=await page.locator('.pair a').last().evaluate(a=>a.getAttribute('href').split(',')[1]);
           assert(readFileSync('references/photos/'+people[m].key+'.jpg').equals(Buffer.from(bytes,'base64')));
         }
+        if(people[m].studies){
+          assert.equal(await page.locator('#studies button').count(),3);
+          for(const [i,p] of people[m].studies.entries()){
+            await page.locator('#studies button').nth(i).click();
+            await ready('.pair img');await fits();
+            assert.equal(await page.locator('#note a').first().getAttribute('href'),p.url);
+            const src=await page.locator('.pair a').last().getAttribute('href');
+            const bytes=src.startsWith('data:')?Buffer.from(src.split(',')[1],'base64'):readFileSync('references/'+src);
+            assert(readFileSync('references/'+p.path).equals(bytes));
+          }
+        }else assert.equal(await page.locator('#studies').isVisible(),false);
         await page.keyboard.press('Escape');
       }
       await page.setViewportSize({width:375,height:812});
@@ -79,7 +90,7 @@ for(const name of ['chrome','webkit']){
       await fits();await page.keyboard.press('Escape');
       await page.setViewportSize(screen);
       assert.deepEqual(errors,[]);
-      console.log(name,file,'· 33 local images, five portraits, four penguin views, credits, keyboard and narrow screen passed');
+      console.log(name,file,'· 36 local images, five portraits, four penguin views, credits, keyboard and narrow screen passed');
     }
   }finally{await browser.close()}
 }

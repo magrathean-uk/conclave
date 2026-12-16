@@ -1,23 +1,29 @@
 #pragma once
 #include "guest-plush.hpp"
 namespace guest {
-void scarf(Mesh& m,const Pose& a,F time){
+void scarf(Mesh& m,const Pose& a,F time,F sceneTime){
+    // Match the travelling spatial gust used by the foliage shader.
+    V location=a.torso.p;
+    F phase=location.x*.31f+location.z*.19f-sceneTime*.72f;
+    F envelope=.5f+.5f*sn(phase+.55f*sn(phase*.37f+1.4f));
+    F variation=.5f+.5f*sn(-location.x*.17f+location.z*.29f-sceneTime*.43f+2.1f);
+    F gust=(.38f+.82f*envelope*variation)*wind;
     auto wrap=[&](F u,F v,F thick){
         F w=tau*u+.29f*v,x=sn(w),z=cs(w);
         F y=.103f+.028f*v+.016f*x-.034f*z+.006f*cs(w*2+v);
         return a.torso((.17f+thick)*x,y,(.156f+thick)*z+.004f);
     };
     for(int j=-1;j<=1;j++){
-        m.wire(72,[&](F u){return wrap(u,j,0);},.0201f,red*.68f,WOOL,9);
+        m.wire(72,[&](F u){return wrap(u,j,0);},.0201f,red*.68f,WOOL,9,a.torso.y);
         for(int k=0;k<3;k++){
             m.wire(168,[&](F u){
                 F w=tau*(k/3.f+24*u)+.46f*j;
                 return wrap(u,j,.0142f*cs(w))+a.torso.y*(.0139f*sn(w));
-            },.0091f,red*(.89f+.097f*k),WOOL,6);
+            },.0091f,red*(.89f+.097f*k),WOOL,6,a.torso.y);
         }
     }
     auto tail=[&](F u,F v,int strand){
-        F w=u*wind;
+        F w=u*gust;
         F sail=.12f*a.walk+.129f*a.leap+.012f*a.ride;
         F flutter=.026f*sn(time*7-u*7+strand)*w+.009f*cs(10*time-11*u)*w;
         F x=.053f+v*.021f+u*(.131f+strand*.05f)+.039f*w*sn(6*time-5*u);
@@ -31,7 +37,7 @@ void scarf(Mesh& m,const Pose& a,F time){
                 m.wire(51,[&](F u){
                     F angle=tau*8*u+k*.37f;
                     return tail(u,k*.77f,strand)+(a.torso.x*sn(angle)+a.torso.y*cs(angle))*(.0056f*p);
-                },.0089f,red*(p==1?1.061f:.836f),WOOL,5);
+                },.0089f,red*(p==1?1.061f:.836f),WOOL,5,a.torso.x);
             }
             V tip=tail(1,k*.77f,strand),tangent=unit(tip-tail(.965f,k*.77f,strand));
             // Split the loose ends into strands as the braid unwinds.
@@ -39,12 +45,12 @@ void scarf(Mesh& m,const Pose& a,F time){
             for(int p=-1;p<=1;p++){
                 m.wire(11,[&](F u){
                     F f=u*tau*.817f+k*2.38f+strand;
-                    F wave=sn(time*7+k+.617f*p+u*4)*wind;
+                    F wave=sn(time*7+k+.617f*p+u*4)*gust;
                     V twist=a.torso.x*cs(f)+a.torso.y*sn(f);
                     return tip+tangent*(u*(length+.009f*p))+
                         a.torso.x*(u*(.009f*k+.005f*p))+up*((.012f*wave-.011f*u)*u)+
                         twist*(p*(.0035f+.0015f*u));
-                },p==0?.0046f:.0031f,red*(.89f+.14f*p),WOOL,5);
+                },p==0?.0046f:.0031f,red*(.89f+.14f*p),WOOL,5,a.torso.x);
             }
         }
     }
@@ -64,7 +70,7 @@ void notebook(Mesh& m,const Space& s){
     };
     slab(local(s,{0,0,-.006f}),.113f,.078f,.0053f,.036f,edge,ALLOY);
     slab(local(s,{0,0,.0023f}),.1132f,.0783f,.0054f,.036f,metal,ALLOY);
-    m.rod(s(-.101f,-.076f,-.004f),s(.101f,-.076f,-.004f),.0048f,.0048f,edge,ALLOY,9);
+    m.rod(s(-.101f,-.076f,-.004f),s(.101f,-.076f,-.004f),.0048f,.0048f,edge,ALLOY,9,s.z);
     // A dark apple with a small bite, leaf and two lobes.
     V ink=rgb(0x0c111c);
     auto disc=[&](F x,F y,F depth,F w,F h,F turn,V colour,Material mat){
@@ -80,7 +86,7 @@ void notebook(Mesh& m,const Space& s){
     slab(local(s,{-.076f,.046f,.0086f},0,0,-.126f),.0167f,.0134f,.00063f,.08f,rgb(0xdee1e6),ALLOY);
     V white=rgb(0xeef6fa);
     auto line=[&](F x,F y,F u,F v,V colour,F r=.00086f){
-        m.rod(s(x,y,.0097f),s(u,v,.0097f),r,r,colour,BADGE,5);
+        m.rod(s(x,y,.0097f),s(u,v,.0097f),r,r,colour,BADGE,5,s.z);
     };
     for(int k=0;k<6;k++){
         F a=k*tau/6,b=(k+1)*tau/6;
@@ -103,7 +109,7 @@ void notebook(Mesh& m,const Space& s){
     };
     for(int i=0;i<37;i++){
         F u=i/37.f;
-        m.rod(six(u),six((i+1)/37.f),.0063f,.0063f,mix(rgb(0x7de6cb),rgb(0xae72e6),u),BADGE,8);
+        m.rod(six(u),six((i+1)/37.f),.0063f,.0063f,mix(rgb(0x7de6cb),rgb(0xae72e6),u),BADGE,8,s.z);
     }
 }
 }

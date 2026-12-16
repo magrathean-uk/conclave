@@ -85,6 +85,20 @@ const full=mesh(0);
 const crowns=e.crownCount();
 assert(crowns>10000 && crowns<=96000);
 assert(new Uint32Array(memory,e.crownIndices(),crowns*6).every(i=>i<4*crowns));
+const packed=new Int16Array(memory,e.crownVertices(),crowns*4*8);
+const counts={mounted:0,sheltered:0,forest:0};
+for(let i=0;i<packed.length;i+=32){
+  const root=packed[i+3],tip=packed[i+19];
+  assert(root===packed[i+11]&&tip===packed[i+27]);
+  if(root===-32767){assert.equal(tip,root);counts.mounted++}
+  else{
+    assert.equal(root,0);
+    if(tip===0)counts.sheltered++;
+    else{assert(tip>22000);counts.forest++}
+  }
+}
+assert(counts.mounted&&counts.sheltered&&counts.forest>10000);
+console.log('Fixed and wind weighted sections',counts);
 console.log('Pine sprays',crowns,'· full scene triangles',full.ni/3);
 const total=e.prepare();
 const data=new Uint32Array(memory,e.buffers(0),6);
@@ -125,6 +139,8 @@ for(let i=0;i<5;i++){
   assert.equal(col,palette[i].lightColor);
 }
 const climate=(t,k,last=0)=>[...new Float32Array(memory,e.conditions(t,k,0,last,0,0,1),12)];
+const still=new Float32Array(memory,e.conditions(19,3,0,0,0,0,0),12);
+assert.equal(Math.hypot(still[0],still[1]),0);
 assert(climate(10,1)[2]>.8);
 assert(climate(2.51,2)[6]>.8);
 assert.equal(climate(18,3)[3],1);

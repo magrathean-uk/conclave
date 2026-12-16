@@ -68,5 +68,5 @@ function updateCamera(engine,state,shot,aspect,blend){
   if(shot.focal)state[36]=24/shot.focal;
   state[36]*=shot.lens??1;
 }
-const modes={penguin:true,weather:3,since:0,wet:0,snow:.95,dawn:0,breeze:1,aperture:0.22,focus:0,motion:0,exposure:0.88,detail:1};
+const modes={penguin:true,weather:3,since:0,wet:0,snow:.95,dawn:0,breeze:1,aperture:0.22,focus:0,motion:.35,exposure:0.88,detail:1};
 function makeInitialSettings(){return {...modes}}

@@ -2,9 +2,26 @@
 @group(1) @binding(3) var irradiance:texture_3d<f32>;
 @group(1) @binding(4) var albedo:texture_2d<f32>;
 @group(1) @binding(5) var normals:texture_2d<f32>;
-@group(1) @binding(6) var emit:texture_2d<f32>;
-@group(1) @binding(7) var params:texture_2d<f32>;
+@group(1) @binding(6) var emit:texture_2d<u32>;
+@group(1) @binding(7) var params:texture_2d<u32>;
 @group(1) @binding(8) var depth:texture_depth_2d;
+// Reproject filter taps across cube faces, keeping their depth in the new face.
+fn fireTap(p:vec3f, side:u32, shift:vec2f)->f32{
+    let q=localView(p,side);
+    let xy=q.xy+shift*vec2f(2.0,-2.0)*q.w;
+    var d=vec3f(0);
+    switch side {
+        case 0u:{d=vec3f(q.w,xy.y,-xy.x);}
+        case 1u:{d=vec3f(-q.w,xy.y,xy.x);}
+        case 2u:{d=vec3f(xy.x,q.w,-xy.y);}
+        case 3u:{d=vec3f(xy.x,-q.w,xy.y);}
+        case 4u:{d=vec3f(xy.x,xy.y,q.w);}
+        default:{d=vec3f(-xy.x,xy.y,-q.w);}
+    }
+    let face=cubeSide(d);
+    let v=localView(source()+d,face);
+    return textureSampleCompareLevel(localMap,compareDepth,toUV(v),face,v.z/max(v.w,0.001)-0.00053);
+}
 fn visibility(p:vec3f,side:u32,spread:f32)->f32{
     let s=localView(p,side);
     let uv=toUV(s);
@@ -13,18 +30,19 @@ fn visibility(p:vec3f,side:u32,spread:f32)->f32{
     let pixel=spread/f32(textureDimensions(localMap).x);
     let radius=vec2f(0.83,0.49)*pixel;
     let b=vec2f(-radius.y,radius.x);
-    let a=textureSampleCompareLevel(localMap,compareDepth,uv+radius,side,compare)+
-          textureSampleCompareLevel(localMap,compareDepth,uv-radius,side,compare);
-    let c=textureSampleCompareLevel(localMap,compareDepth,uv+b,side,compare)+
-          textureSampleCompareLevel(localMap,compareDepth,uv-b,side,compare);
+    var a=0.0; var c=0.0;
+    if(side<6u){
+        a=fireTap(p,side,radius)+fireTap(p,side,-radius);
+        c=fireTap(p,side,b)+fireTap(p,side,-b);
+    }else{
+        a=textureSampleCompareLevel(localMap,compareDepth,uv+radius,side,compare)+textureSampleCompareLevel(localMap,compareDepth,uv-radius,side,compare);
+        c=textureSampleCompareLevel(localMap,compareDepth,uv+b,side,compare)+textureSampleCompareLevel(localMap,compareDepth,uv-b,side,compare);
+    }
     var sum=0.25*(a+c);
     if(side<6u&&p.y<0.21&&p.x*p.x+p.z*p.z>0.53){
         let r=vec2f(0.201,0.979)*pixel*3.11;
         let l=vec2f(r.y,-r.x);
-        let extras=textureSampleCompareLevel(localMap,compareDepth,uv+r,side,compare)+
-                   textureSampleCompareLevel(localMap,compareDepth,uv-r,side,compare)+
-                   textureSampleCompareLevel(localMap,compareDepth,uv+l,side,compare)+
-                   textureSampleCompareLevel(localMap,compareDepth,uv-l,side,compare);
+        let extras=fireTap(p,side,r)+fireTap(p,side,-r)+fireTap(p,side,l)+fireTap(p,side,-l);
         sum=mix(sum,extras*0.25,0.45);
     }
     return 0.137+0.863*sum;
@@ -77,8 +95,8 @@ fn brdf(m:Material,n:vec3f,v:vec3f,l:vec3f,tan:vec3f)->vec3f{
 @fragment fn lighting(q:Quad)->@location(0) vec4f{
     let xy=vec2i(q.position.xy);
     let z=textureLoad(depth,xy,0);
-    let glow=textureLoad(emit,xy,0);
-    let surface=textureLoad(params,xy,0);
+    let glow=vec4f(textureLoad(emit,xy,0))/255.0;
+    let surface=vec4f(textureLoad(params,xy,0))/255.0;
     if(z>=0.999999||surface.b==0.0){return vec4f(glow.rgb,1);}
     let a=textureLoad(albedo,xy,0);
     let normal=textureLoad(normals,xy,0);
@@ -135,15 +153,29 @@ fn brdf(m:Material,n:vec3f,v:vec3f,l:vec3f,tan:vec3f)->vec3f{
         let delta=source()-pos;
         let intensity=f.power.y*8.85/(0.36+dot(delta,delta));
         if(dot(n,delta)>0.0||m.scatter>0.0){
-            result+=brdf(m,n,v,norm(delta),tan)*flameLight*intensity*select(select(1.0,.55,jacket),.42,portrait)*visibility(offset,cubeSide(-delta),0.98+0.37*d);
+            result+=brdf(m,n,v,norm(delta),tan)*flameLight*intensity*select(select(1.0,.55,jacket),.42,portrait)*visibility(offset,cubeSide(offset-source()),0.98+0.37*d);
         }
         for(var j=0u;j<5u;j++){
             let dir=f.orb[j].xyz-pos;
             let d2=dot(dir,dir);
+            if(d2<.57){
+                // Only the nearest pair of fingertips can light this point.
+                for(var k=0u;k<2u;k++){
+                    let hand=f.fingers[2u*j+k];
+                    let ray=hand.xyz-pos;
+                    let r2=dot(ray,ray);
+                    if(r2<.092){
+                        let light=f.tint[j].rgb*f.tint[j].rgb;
+                        let energy=hand.w*.012*sq(1.0-r2/.092)/(.012+r2);
+                        result+=brdf(m,n,v,norm(ray),tan)*light*energy;
+                    }
+                }
+            }
             if(d2<3.1&&(dot(n,dir)>0.0||m.scatter>0.0)){
                 let light=f.tint[j].rgb*f.tint[j].rgb;
                 let s=visibility(offset,6u+j,1.07);
-                let falloff=(0.225+0.1*f.power.x)*sq(1.0-d2/3.1)/(0.033+d2);
+                let charge=.5*(f.fingers[2u*j].w+f.fingers[2u*j+1u].w);
+                let falloff=(.17+.086*charge+.082*f.power.x)*sq(1.0-d2/3.1)/(.039+d2);
                 result+=brdf(m,n,v,norm(dir),tan)*light*falloff*s*select(select(1.0,.285,jacket),.48,portrait);
             }
         }

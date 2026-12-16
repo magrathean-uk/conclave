@@ -44,7 +44,8 @@ function castsInto(face,id){
 async function gpuActors(data,device,tools,engine){
   const {VERTEX,INDEX,UNIFORM}=GPUBufferUsage;
   const skin=skinMatrices(engine);
-  const palette=tools.buffer('Rig matrices',UNIFORM,skin);
+  const palette=tools.buffer('Rig matrices',UNIFORM|GPUBufferUsage.COPY_SRC,skin);
+  const previous=tools.buffer('Previous rig matrices',UNIFORM,skin);
   const actors=await castMeshes(data,(name,v,i,draws)=>({
     vertex:tools.buffer(name,VERTEX,v),index:tools.buffer(name+' levels',INDEX,i),draws
   }));
@@ -60,9 +61,10 @@ async function gpuActors(data,device,tools,engine){
     bind(pipelines,maps){
       const {people,peopleShadows}=pipelines;
       const shadow=peopleShadows.bind(palette);
-      for(const actor of actors)actor.bind=people.bind(palette,...actorMaps.map(k=>maps[actor.name+k]));
+      for(const actor of actors)actor.bind=people.bind(palette,...actorMaps.map(k=>maps[actor.name+k]),previous);
       return {
         upload(){device.queue.writeBuffer(palette,0,skin)},
+        remember(encoder){encoder.copyBufferToBuffer(palette,0,previous,0,skin.byteLength)},
         draw(pass,common,state){
           pass.setPipeline(people.pipe);pass.setBindGroup(0,common);
           for(const a of actors){

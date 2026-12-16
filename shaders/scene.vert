@@ -30,13 +30,19 @@ void main(){
     layer=vec4(detail.xy,normal.w,vertex.w);
     vec3 live=vertex.xyz+vec3(0.,detail.zw)*(mood.x/64.);
     if(mood.w>0.&&vertex.w>.08&&live.z>.056){
-        vec2 corner=vec2((abs(live.x+.007)-.022)/.014,(live.y-.204)/.014);
-        float pull=exp(-dot(corner,corner))*mood.w;
-        live.x+=sign(live.x+.007)*pull*.00316;
-        live.y+=pull*.0068;
+        float side=sign(live.x+.0073);
+        vec2 region=vec2(abs(live.x+.0073),live.y);
+        vec2 corner=(region-vec2(.034,.177))/vec2(.019,.015);
+        vec2 cheek=(region-vec2(.044,.207))/vec2(.022,.023);
+        float pull=exp(-dot(corner,corner))*mood.w*(1.+.127*side);
+        float lift=exp(-dot(cheek,cheek))*mood.w;
+        live.x+=side*pull*.00265;
+        live.y+=pull*.0069+lift*.00245;
+        live.z+=lift*.00168;
     }
     if(vertex.w>.025&&vertex.w<.08){
-        live.y+=texcoord.x*mood.z*mix(vertex.w>.055?.79:.21,.4,mood.x);
+        float follow=vertex.w>.055?.79:.21;
+        live.y+=texcoord.x*(mood.z*mix(follow,.4,mood.x)+(.001-.00138*follow)*mood.w*(1.-mood.x));
     }
     pos=vec4(live,1.)*skin;
     n=vec4(normal.xyz,0.)*skin;
@@ -47,9 +53,14 @@ void main(){
     n=normal;
     col=colour;
     pos=position;
-    if(kind==4){
-        float wind=sin(position.x*.88+position.z*.38+clockTime*1.35)+sin(clockTime*2.32+position.z*1.22)*.47;
-        pos.x+=wind*(.012+.017*min(4.,position.y))*smoothstep(.06,.5,position.y);
+    float treeDistance=min(length(position.xz-vec2(-4.19,-3.28)),length(position.xz-vec2(4.48,-3.95)));
+    float tree=(1.-smoothstep(1.18,1.40,treeDistance))*smoothstep(.12,.55,position.y)*(1.-smoothstep(3.65,3.95,position.y));
+    bool firPart=kind==3||kind==21||kind==22||kind==23||kind==6;
+    if(kind==4 || (firPart && tree>0.)){
+        float weight=smoothstep(.025,.65,position.y)*min(4.,position.y);
+        vec3 gust=sceneGust(position,clockTime);
+        float flutter=sin(dot(position.xz,vec2(2.8,3.1))+clockTime*3.3)*.006*weight*(1.-tree);
+        pos+=(gust*(.025*weight)+vec3(flutter,-dot(gust,gust)*.004*weight,flutter*.6))*(kind==4?1.:tree);
     }
 #endif
 #ifdef CANDLE

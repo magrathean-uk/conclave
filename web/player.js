@@ -14,14 +14,14 @@ let nextSound=0;
 let scale=1,frames=0,statsStart=0,fps=0,slow=0,fast=0;
 const autoCap=mobile?1080:2160;
 let calibration=true;
-// Start one step below the maximum on very dense displays. Measure completed
+// Start at native output on desktop WebGPU. Measure completed
 // GPU work and animation cadence separately, including browsers without clocks.
 function resetMeter(){
   frames=slow=fast=0;statsStart=performance.now();smoothGPU=0;
   lastSample=renderer?.timings?.samples??0;
 }
 function adapt(){
-  const target=mobile?30:60;
+  const target=mobile||canvas.height>=1800?30:60;
   const budget=1000/target;
   const over=smoothGPU>budget*1.06;
   // A 30 Hz display or browser cap needn't lower the resolution if the GPU
@@ -30,8 +30,9 @@ function adapt(){
   slow=limited||over?slow+1:0;
   fast=fps>=target*.94&&(!smoothGPU||smoothGPU<budget*.77)?fast+1:0;
   if(slow<2&&fast<4)return;
-  const down=smoothGPU?Math.sqrt(.92*budget/smoothGPU):Math.sqrt(fps/target);
-  const next=clamp(scale*(slow>=2?clamp(down,.77,.925):1.075),.5,1);
+  const tiers=[1, 1800/2160, 1620/2160, 1440/2160];
+  const tier=tiers.reduce((best,v,i)=>Math.abs(v-scale)<Math.abs(tiers[best]-scale)?i:best,0);
+  const next=tiers[clamp(tier+(slow>=2?1:-1),0,tiers.length-1)];
   fast=slow=0;
   if(Math.abs(scale-next)>.002){scale=next;resize();resetMeter()}
 }
@@ -77,15 +78,19 @@ function resize(){
   const ratio=Math.min(cap/Math.min(w,h),cap*16/9/Math.max(w,h),devicePixelRatio);
   if(calibration&&quality.value==='auto'){
     const pixels=w*h*ratio*ratio;
-    scale=Math.min(1,Math.sqrt((mobile?1360000:3686400)/pixels));
+    scale=renderer.kind==='WebGPU'||pixels<=5000000 ? 1 : 1800/2160;
     calibration=false;
   }
-  const factor=ratio*(quality.value==='auto'?scale:1);
-  renderer.resize(Math.max(1,Math.round(w*factor)),Math.max(1,Math.round(h*factor)));
+  const factor=ratio;
+  const internal=quality.value==='auto'?scale:1;
+  if(renderer.kind==='WebGPU')renderer.resize(Math.max(1,Math.round(w*factor)),Math.max(1,Math.round(h*factor)),internal);
+  else renderer.resize(Math.max(1,Math.round(w*factor*internal)),Math.max(1,Math.round(h*factor*internal)));
 }
 function status(){
   if(!renderer)return;
-  const first=canvas.width+' × '+canvas.height+' · '+(paused?'Paused':fps?fps+' fps':'Measuring');
+  const internal=renderer.internal;
+  const input=internal&&internal[0]<canvas.width?' from '+internal.join(' × '):'';
+  const first=canvas.width+' × '+canvas.height+input+' · '+(paused?'Paused':fps?fps+' fps':'Measuring');
   const ms=smoothGPU?' · '+smoothGPU.toFixed(1)+' ms GPU':'';
   byId('stats').textContent=renderer.kind+' · '+first+ms;
   byId('performance').textContent=[renderer.kind+' · '+(renderer.compression||'RGBA')+' · SDR',first+ms,
@@ -330,7 +335,7 @@ function redraw(){
 }
 function step(direction){
   if(!paused)togglePause();
-  const time=sceneTime+direction/24;
+  const time=sceneTime+direction/30;
   sceneTime=mode==='ending'?clamp(time,cinema.startedAt,cinema.startedAt+17):Math.max(0,time);
   prev=0;
   snap=true;settling=5;request();notify(sceneTime.toFixed(3)+' s');
@@ -400,7 +405,7 @@ byId('guest-toggle').onclick=()=>{
   if(!settings.penguin&&mode==='ending')choose(0);
   if(!settings.penguin&&byId('movie-camera').value==='ending')byId('movie-camera').value='director';
   if(mode==='director')cinema.start(sceneTime-(offset<cinema.length?offset:0));
-  byId('film-hint').textContent='24 fps · Stereo · Full sequence takes '+cinema.length+' s';
+  byId('film-hint').textContent='30 fps · Stereo · Full sequence takes '+cinema.length+' s';
   renderer.reset();pathControls();update();redraw();
   notify(settings.penguin?'Penguin ending on':'Penguin ending off');
 };
