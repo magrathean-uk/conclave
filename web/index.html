@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- CC0 ground and stone surfaces from Poly Haven via The Conclave. See CREDITS.md in the source archive. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090e12">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; media-src blob:; connect-src 'none'">
+<link rel="icon" href="data:,">
+<title>The Conclave</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<main aria-label="The Conclave">
+  <canvas id="scene" tabindex="0" aria-label="Five masked figures gather around a woodland fire. Drag to orbit. Scroll or pinch to zoom."></canvas>
+  <div class="shade"></div>
+  <header>
+    <h1><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17"/><path d="M24 1 37 33H11ZM24 47 11 15H37ZM2 24H46"/><path fill="currentColor" d="m24 15 3 9-3 9-3-9Z"/></svg>The Conclave</h1>
+    <div class="tools rail">
+      <button id="sound" aria-label="Enable sound" aria-pressed="false" title="Sound (M)"></button>
+      <button id="settings" aria-label="Display and controls" title="Display and controls" aria-expanded="false" aria-controls="panel"><svg><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button>
+      <button id="expand" aria-label="Enter fullscreen" title="Fullscreen (F)"><svg><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+    </div>
+  </header>
+  <aside id="panel" hidden aria-label="Display and controls">
+    <label for="quality">Resolution</label>
+    <select id="quality"><option value="auto">Automatic</option><option value="720">Up to 720p</option><option value="1080">Up to 1080p</option><option value="1440">Up to 1440p</option><option value="2160">Up to 4K</option></select>
+    <output id="stats"></output>
+    <dl><dt>Orbit</dt><dd>Drag or ← →</dd><dt>Zoom</dt><dd>Pinch, scroll or + −</dd><dt>Camera</dt><dd>1 – 8</dd><dt>Pause</dt><dd>Space</dd><dt>Hide controls</dt><dd>H or double-tap</dd></dl>
+    <button id="snapshot">Save frame</button>
+    <button id="hide">Hide controls</button>
+  </aside>
+  <footer>
+    <div class="rail playback">
+      <button id="play" title="Play or pause (Space)" aria-label="Pause"></button>
+      <button id="restart" title="Restart (R)" aria-label="Restart"><svg><path d="M3.5 10a8.5 8.5 0 1 1 1.7 7.5M3.5 4v6h6"/></svg></button>
+    </div>
+    <nav class="rail views" aria-label="Camera">
+      <button data-id="0" aria-pressed="true"><svg><circle cx="12" cy="12" r="8"/><path d="m12 5 6 11H6z"/></svg>Circle</button>
+      <button data-id="1"><svg><path d="M12 2c1 6-7 7-7 13a7 7 0 1 0 14 0c0-3-2-5-2-7l-2 3c1-5-3-9-3-9Zm0 20c-5-2-2-6 0-8 3 3 4 6 0 8Z"/></svg>Hearth</button>
+      <span class="divider"></span>
+      <button data-id="2" aria-label="Alder" title="Alder (3)" style="--tone:#82e4c4"><svg><path d="M12 22V2M3 7l9 9 9-9M6 3l6 6 6-6M7 21l5-5 5 5"/></svg></button>
+      <button data-id="3" aria-label="Ember" title="Ember (4)" style="--tone:#ffa48d"><svg><path d="m12 2 9 15H3zM6 10h12l-6 12z"/></svg></button>
+      <button data-id="4" aria-label="Sol" title="Sol (5)" style="--tone:#ffce79"><svg><circle cx="12" cy="12" r="5"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5M4 4l4 4m8 8 4 4M4 20l4-4m8-8 4-4"/></svg></button>
+      <button data-id="5" aria-label="Tide" title="Tide (6)" style="--tone:#94daff"><svg><path d="m12 2 7 10-7 10-7-10zM2 10c6-6 14 6 20 0M2 14c6-6 14 6 20 0"/></svg></button>
+      <button data-id="6" aria-label="Vesper" title="Vesper (7)" style="--tone:#cda4ff"><svg><path d="M15 3a9.3 9.3 0 1 0 6 13A9.3 9.3 0 0 1 15 3ZM18 4v6m-3-3h6"/></svg></button>
+      <span class="divider"></span>
+      <button data-id="7" aria-label="Drift" title="Moving camera (8)"><svg><ellipse cx="12" cy="12" rx="11" ry="5" transform="rotate(-35 12 12)"/><circle cx="12" cy="12" r="2.5"/></svg><span>Drift</span></button>
+    </nav>
+    <div class="rail orbit">
+      <button id="left" aria-label="Orbit left" title="Orbit left (←)"><svg><path d="m15 5-7 7 7 7"/></svg></button>
+      <button id="right" aria-label="Orbit right" title="Orbit right (→)"><svg><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+  </footer>
+  <button id="show" aria-label="Show controls" hidden><svg><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <div id="loader" role="status">Entering the clearing</div>
+  <div id="failure" role="alert" hidden><p></p><button id="retry">Reload</button></div>
+  <div id="notice" role="status"></div>
+</main>
+<script>/*APP*/</script>
+</body>
+</html>

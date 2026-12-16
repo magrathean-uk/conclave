@@ -1,0 +1,17 @@
+{
+  "name": "conclave-web",
+  "version": "1.0.0",
+  "description": "The Conclave, a self-contained C++20 and WebGL 2 woodland scene",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "sh tools/compile.sh && node tools/pack.mjs",
+    "test": "npm run build && node tests/engine.mjs && node tests/browser.mjs chrome && node tests/resilience.mjs",
+    "test:engines": "node tests/browser.mjs webkit && node tests/browser.mjs firefox",
+    "bench": "node tests/bench.mjs",
+    "film": "node tools/film.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  }
+}
