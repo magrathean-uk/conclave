@@ -1,0 +1,79 @@
+# Running the checks
+
+Start with a [built checkout](build-and-capture.md#build-the-player) and installed
+Chrome. Run these commands from the repository root. Playwright WebKit is a separate
+browser build. The Safari checks below use the installed Mac app.
+
+```sh
+npx playwright-core install webkit
+npm test
+npm run test:engines
+npm run test:gestures
+npm run test:gallery
+EXPORT_WIDTH=3840 npm run test:hosted
+```
+
+| Command | What to check |
+| --- | --- |
+| `npm test` | Rebuilds the scene. Checks the cast, engine, visit, motion, Chrome playback, temporal rendering, recovery and film export |
+| `npm run test:engines` | WebKit playback, frame reconstruction and film export, then WebGL 2 in Chrome and WebKit |
+| `npm run test:gestures` | Finger clearance over 14,400 poses per actor. Checks framing for 25 frames around each spell release in four aspect ratios |
+| `npm run test:gallery` | Rebuilds the guide and checks both editions at desktop and phone widths in Chrome and WebKit |
+| `npm run test:hosted` | Serves the website in a local subdirectory, loads the assets and exports a one-second clip in Chrome and WebKit |
+
+On a Mac, `EXPORT_WIDTH=3840 npm run test:safari` opens a temporary page on the
+loopback interface in Safari. The page controls its own copy of the scene and returns
+the results and a one-second film to the local test server.
+
+## Check motion and the visit
+
+`npm run test:motion` measures head and wrist rotation across the four-minute loop at
+24, 30 and 60 fps. `npm run test:guest` checks footfalls, framing, shoulder contact
+and continued playback after the 17-second visit. Both run as part of `npm test`.
+
+To compare against the earlier player, first [extract the comparison files](artwork.md#recover-the-original-models).
+Use a fresh output filename for the film.
+
+```sh
+npm run test:motion -- comparison/The-Conclave-2.1.html
+npm run study -- comparison/The-Conclave-2.1.html build/motion-study.mp4
+```
+
+The first command compares joint transforms at 30 fps. The second shows the two
+players side by side with motion blur off. The last 23 seconds sample 120 poses per
+second and show them at 30 fps so you can inspect a turn or a release.
+
+## Measure playback and rendering
+
+Use the pacing test for the frame intervals a viewer sees. Run one browser at a time.
+
+```sh
+npm run test:pacing -- chrome
+npm run test:pacing -- webkit
+npm run test:pacing -- safari
+```
+
+A local copy of the player records animation callbacks at native 4K through Director,
+an orbit and a portrait. Results and matching stills go to `build/pacing/`. Set
+`IMAGES_ONLY=1` to skip the timed portion. The Safari command needs macOS.
+
+Use the benchmark for rendering throughput. It draws 15 warm-up frames and waits for
+each group of three GPU submissions. Display refresh, window size and browser
+scheduling also affect live playback.
+
+```sh
+HEIGHTS=1080,1440,2160 SAMPLES=210 npm run bench -- chrome
+HEIGHTS=1080,1440,2160 SAMPLES=210 npm run bench -- webkit
+WEATHER=3 HEIGHTS=1440,2160 SAMPLES=210 npm run bench -- chrome
+ENDING=1 WEATHER=3 HEIGHTS=1440,2160 SAMPLES=510 npm run bench -- chrome
+VIEW=portrait WEATHER=3 OUTPUT_HEIGHT=2160 HEIGHTS=2160,1800,1620,1440 SAMPLES=90 npm run bench -- chrome
+```
+
+`ENDING=1` with 510 samples covers the complete visit. `VIEW` accepts `wide`,
+`portrait` or `guest`. Set `OUTPUT_HEIGHT=2160` to compare internal resolutions with
+the same 4K output. The [film settings](build-and-capture.md#capture-from-the-command-line)
+list the weather numbers.
+
+The [recorded results](../CHECKS.md) separate the continuous playback checks from
+the earlier measurements on one Mac. They include frame intervals, joint angles,
+finger clearance, film formats and the unresolved pause in one 1620p run.

@@ -1,6 +1,8 @@
-# The Conclave 2.2.1 · Christmas verification
+# The Conclave verification results
 
-## Continuous playback
+[Running the checks](docs/checks.md) covers the test commands, browser setup and benchmark settings.
+
+## Continuous playback in 2.2.1
 
 The standalone player runs through the former 17-second pause and the 56-second Director restart. The browser checks exercise pause, resume, single-frame stepping, dismissal, restart, switching to Sam, free flight and a saved camera path. The optional 39-second Director loop and the fixed 17-second and 56-second film choices remain available.
 
@@ -90,4 +92,4 @@ All three films use 30 fps. Both stereo mixes use 48 kHz. FFmpeg decoded all thr
 
 ### Limits
 
-Only one Mac was measured. Phone widths and touch input were emulated. Playwright WebKit is a separate build from installed Safari. WebGL 2 keeps the performance, decorations and guest but omits advanced weather and lens effects. Likeness remains a visual judgement. The live site was left unchanged.
+Only one Mac was measured. Phone widths and touch input were emulated. Playwright WebKit is a separate build from installed Safari. WebGL 2 keeps the performance, decorations and guest but omits advanced weather and lens effects. Likeness remains a visual judgement. The 2.2 measurements used local builds.
