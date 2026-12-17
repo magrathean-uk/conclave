@@ -5,14 +5,28 @@ build/
 dist/
 .DS_Store
 
-# Private, reproducible derivatives of the owner-supplied archive
-assets/cast/
+# This private checkout carries the prepared cast, gallery and references.
+# Keep unprocessed downloads and local variations out of new commits.
+/assets/cast/*
+!/assets/cast/*.bin.gz
+!/assets/cast/*.webp
+!/assets/cast/index.json
+!/assets/cast/LICENSE
+!/assets/cast/NOTICE.md
+/references/*
+!/references/photos/
+!/references/photos.json
+!/references/prompts.json
+!/references/casts/
+!/references/penguin/
+!/references/plates/
+!/references/portraits/
+!/references/renders/
+!/references/index.html
+!/references/PHOTO-CREDITS.md
+!/references/SHA256SUMS
 
-# Keep the credited source photographs. The owner-supplied character
-# meshes, derived artwork and local guide belong to the private archive.
-references/*
-!references/photos/
-!references/photos.json
-!references/prompts.json
+# Original inputs and comparisons are in the private release archive.
 Conclave-original-cast.zip
+The-Conclave-*-source.zip
 comparison/

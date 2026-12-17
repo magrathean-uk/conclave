@@ -1,0 +1,212 @@
+[
+  {
+    "name": "elon",
+    "source": "aa36417de4d30c32168669018adeda7a5ab9cd155bc5381b99af4675e21664fb",
+    "groups": [
+      {
+        "count": 48227,
+        "bytes": 645252,
+        "levels": [
+          {
+            "indices": 204000,
+            "bytes": 77233
+          },
+          {
+            "indices": 80997,
+            "bytes": 133574
+          },
+          {
+            "indices": 23550,
+            "bytes": 48410
+          }
+        ]
+      },
+      {
+        "count": 137733,
+        "bytes": 1777611,
+        "levels": [
+          {
+            "indices": 473442,
+            "bytes": 219199
+          },
+          {
+            "indices": 102045,
+            "bytes": 191688
+          },
+          {
+            "indices": 11664,
+            "bytes": 24663
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "mark",
+    "source": "e8f4fb78ea7808fc0b142405c4daca809e8c2742994d000f3b474c77ee6f2dee",
+    "groups": [
+      {
+        "count": 44908,
+        "bytes": 600126,
+        "levels": [
+          {
+            "indices": 203997,
+            "bytes": 77452
+          },
+          {
+            "indices": 80997,
+            "bytes": 134217
+          },
+          {
+            "indices": 23550,
+            "bytes": 47858
+          }
+        ]
+      },
+      {
+        "count": 120907,
+        "bytes": 1534066,
+        "levels": [
+          {
+            "indices": 475956,
+            "bytes": 218250
+          },
+          {
+            "indices": 101343,
+            "bytes": 181603
+          },
+          {
+            "indices": 12102,
+            "bytes": 25129
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "jensen",
+    "source": "d440440b0753f1478f9f8bb306f08469b1a37f6affd9519b9c7b57fad3f7a695",
+    "groups": [
+      {
+        "count": 44604,
+        "bytes": 592298,
+        "levels": [
+          {
+            "indices": 204000,
+            "bytes": 77740
+          },
+          {
+            "indices": 80997,
+            "bytes": 136406
+          },
+          {
+            "indices": 23550,
+            "bytes": 48658
+          }
+        ]
+      },
+      {
+        "count": 130699,
+        "bytes": 1619127,
+        "levels": [
+          {
+            "indices": 476592,
+            "bytes": 217337
+          },
+          {
+            "indices": 102648,
+            "bytes": 183195
+          },
+          {
+            "indices": 12144,
+            "bytes": 24492
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "sam",
+    "source": "53748a3ca668911532fb2d55868c048589748d0a7f5a08701eb2f9901093e5f0",
+    "groups": [
+      {
+        "count": 52330,
+        "bytes": 697238,
+        "levels": [
+          {
+            "indices": 204000,
+            "bytes": 77023
+          },
+          {
+            "indices": 81000,
+            "bytes": 144492
+          },
+          {
+            "indices": 23547,
+            "bytes": 49939
+          }
+        ]
+      },
+      {
+        "count": 176831,
+        "bytes": 2249672,
+        "levels": [
+          {
+            "indices": 476592,
+            "bytes": 217577
+          },
+          {
+            "indices": 102648,
+            "bytes": 178702
+          },
+          {
+            "indices": 12015,
+            "bytes": 27338
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "dario",
+    "source": "c7c7b2a1c1fc2b1cbd95be6184645a11fb0c11d48ea567f4644b71b7e905578d",
+    "groups": [
+      {
+        "count": 53770,
+        "bytes": 742423,
+        "levels": [
+          {
+            "indices": 203997,
+            "bytes": 77011
+          },
+          {
+            "indices": 81000,
+            "bytes": 149136
+          },
+          {
+            "indices": 23541,
+            "bytes": 53807
+          }
+        ]
+      },
+      {
+        "count": 187684,
+        "bytes": 2358353,
+        "levels": [
+          {
+            "indices": 474804,
+            "bytes": 227692
+          },
+          {
+            "indices": 107646,
+            "bytes": 134834
+          },
+          {
+            "indices": 12069,
+            "bytes": 22958
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -2,6 +2,8 @@
 
 An interactive 3D clearing for current Chrome and Safari on recent hardware. C++20 builds the scene in WebAssembly. WebGPU renders the full scene in standard sRGB. The browser handles input, sound and video capture. No account or game engine required.
 
+The [private 2.2.1 release](https://github.com/magrathean-uk/conclave/releases/tag/v2.2.1) includes the standalone player, website ZIP and complete source package. Publish only the website files from `dist/site/`. The source archive contains private artwork and original models.
+
 ## Open the player
 
 Open the standalone HTML file directly. It contains the code, cast, motion, textures, foliage, shaders and sound synthesis. It makes no network requests. Press **3–7** to choose a performer. Press the same number again for a close-up. Press **P** or choose **Penguin** to invite the penguin. Press **9** for Director, which brings him in after 39 seconds. Press **M** for sound. With reduced motion enabled the scene opens paused.
@@ -16,9 +18,9 @@ WebGPU requires browser and GPU support. The WebGL 2 fallback retains the five a
 
 The five characters use the owner’s four-minute motion and casting tracks. Preparation repairs seven abrupt turns on each head track. During playback the eyes lead, the head turns and the shoulders follow. The elbows and wrists guide the palms while each finger curls and releases at its own time. Each has a newly shaped face and eye sockets, moving eyelids, a separate gaze and hands fitted to his wrist motion. Jensen and Dario wear individually modelled frames. Each wears blue jeans and a different black leather jacket. Jensen’s jacket has a raised collar, metal zips and a black T-shirt underneath. Decorated trees, parcels, a wreath and warm lights surround the fire. Snow is on by default.
 
-The guest is a separate C++ model built from three supplied stills. He shivers on the way in, puts down his laptop, warms his flippers and takes a running jump onto Sam’s shoulder. On WebGPU, his breath hangs briefly in the cold air and his feet leave prints in the snow. The landing follows Sam’s moving upper spine. A preview stops on the last wide shot. Press **P** again to replay or press it during the preview to return to the circle. Director mode loops the whole edit.
+The guest is a separate C++ model built from three supplied stills. He shivers on the way in, puts down his laptop, warms his flippers and takes a running jump onto Sam’s shoulder. On WebGPU, his breath hangs briefly in the cold air and his feet leave prints in the snow. The landing follows Sam’s moving upper spine. After the landing, both Penguin and Director continue in the wide shot until you change the view. The penguin stays on Sam’s shoulder as the others cast.
 
-Open [the comparison guide](references/index.html) from the extracted private source to see the new portraits alongside the originals. Select a face for the reference photo, profile or texture. Sam’s detail view includes Tokyo, New Delhi and Washington. Choose **Penguin** for three source comparisons and the shoulder shot. The images are local. Author and licence links are in the guide and [photo credits](PHOTO-CREDITS.md). The hosted edition only needs the contents of `dist/site`.
+Open [the comparison guide](references/index.html) from the checkout or extracted private source to see the new portraits alongside the originals. Select a face for the reference photo, profile or texture. Sam’s detail view includes Tokyo, New Delhi and Washington. Choose **Penguin** for three source comparisons and the shoulder shot. The images are local. Author and licence links are in the guide and [photo credits](PHOTO-CREDITS.md). The hosted edition only needs the contents of `dist/site`.
 
 | Position from the opening camera | Original assignment | Spell | Light |
 |---|---|---|---|
@@ -59,7 +61,16 @@ The exporter advances in fixed 30 fps steps and writes H.264 video in memory. We
 
 ## Build from source
 
-Extract the whole private source archive first. Use Node.js and Zig. The tested toolchain was Node.js 26.15 and Zig 0.14.1 on macOS. A Zig installation on PATH takes precedence. Alternatively install the compiler inside the project.
+The `main` branch includes the prepared models, lighting data, motion streams and reference guide. For a smaller download, clone just this branch.
+
+```sh
+git clone --single-branch --branch main https://github.com/magrathean-uk/conclave.git
+cd conclave
+```
+
+The [original scene](https://github.com/magrathean-uk/conclave/tree/legacy/vps-main) is on `legacy/vps-main` with its original history. The deployed 2.2.1 player was built from `e4dd1f6` on `cast-restoration`. The earlier C++ versions remain on `conclave-2` and at the `v1.0.0` tag.
+
+Use Node.js and Zig. The tested toolchain was Node.js 26.15 and Zig 0.14.1 on macOS. A Zig installation on PATH takes precedence. Alternatively install the compiler inside the project.
 
 ```sh
 npm ci
@@ -68,11 +79,20 @@ python3 -m venv .venv
 npm run build
 ```
 
-The build writes `build/scene.wasm`, `dist/index.html` and `dist/site/`. The private source ZIP includes prepared materials and the original archive. The Git checkout includes the original five photographs, metadata for eight photographs and the prompt list. The owner's artwork remains in the private archive. Copy `assets/cast/`, `references/` and `Conclave-original-cast.zip` from the private package to the same paths when developing in Git.
+The build writes `build/scene.wasm`, `dist/index.html` and `dist/site/`. The normal build reads the prepared files directly from the checkout.
 
 ### Rebuild the cast or guide
 
-For changes to the sculpt, motion or textures, use the original archive in the project root. This step also needs `unzip`, a C++17 compiler and `cwebp` from libwebp. Set `CXX` to select another compiler. The supplied face studies provide the skin and hair detail. There is no image generation or network step during the build.
+For changes to the sculpt, motion or textures, extract the original models from the private release. The same package contains the old player used by the motion comparison. From the repository root with the GitHub CLI signed in, run these commands.
+
+```sh
+gh release download v2.2.1 --pattern 'The-Conclave-2.2.1-source.zip' --skip-existing
+unzip -jn The-Conclave-2.2.1-source.zip 'The-Conclave-2.2.1/Conclave-original-cast.zip'
+unzip -jn The-Conclave-2.2.1-source.zip 'The-Conclave-2.2.1/comparison/*.html' -d comparison
+shasum -a 256 Conclave-original-cast.zip
+```
+
+Compare the hash with [the recorded original](CREDITS.md#cast-and-source-material). Rebuilding the cast also needs `unzip`, a C++17 compiler and `cwebp` from libwebp. Set `CXX` to select another compiler. The supplied face studies provide the skin and hair detail. There is no image generation or network step during the build.
 
 ```sh
 npm run cast
