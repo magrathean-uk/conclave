@@ -97,20 +97,59 @@ for(let i=0;i<510;i++){
   }
 }
 assert(peak>12.2&&peak<12.67&&top>1.56);
+// The shot stays wide but the cast, fire and guest keep moving. Check
+// continuity through the former end, the cast loop and a long unattended run.
+let wide,firstHead,firstLook,firstFire,breathing=0,turn=0,flicker=0;
+for(const t of [...Array.from({length:420},(_,i)=>17+i/30),56,200.98,201,201.02,240,300,3600,14400]){
+  e.guestCue(t,1);e.frame(t+39);
+  e.guestCamera(16/9);
+  const camera=state.slice(30,37);
+  wide??=camera;
+  assert.deepEqual(camera,wide,'Last shot moved at '+t);
+  assert(fields.every(Number.isFinite)&&state.every(Number.isFinite));
+  const root=vec(fields,0),head=vec(fields,6),look=sub(vec(fields,12),head);
+  assert(distance(root,vec(fields,3))<1e-4,'Seat drifted at '+t);
+  assert(distance(vec(fields,9),rest)<1e-5,'Laptop moved at '+t);
+  if(t<31){
+    assert(distance(root,previous)<.04,'Snap on the shoulder at '+t);
+    previous=root;
+    firstHead??=sub(head,root);firstLook??=look;firstFire??=state[38];
+    breathing=Math.max(breathing,distance(firstHead,sub(head,root)));
+    turn=Math.max(turn,distance(firstLook,look));
+    flicker=Math.max(flicker,Math.abs(firstFire-state[38]));
+  }else assert(vertices.every(Number.isFinite),'Invalid guest at '+t);
+}
+assert(breathing>.002&&turn>.02&&flicker>.04,'The final shot froze');
+console.log('Continuous wide shot and live guest passed, shoulder contact sampled up to four hours');
 // The P shortcut can begin anywhere in the four-minute animation. Exercise
 // independent starts, including hops across the wrap back to frame zero.
 const sam=new Float32Array(mem,e.headCentres()+36,3);
-let closest=Infinity,farthest=0;
+let closest=Infinity,farthest=0,pairEdge=0;
 for(let n=0;n<48;n++){
   const start=(n*5+.61)%240;
-  for(const elapsed of [12.68,13.76,14.22,15.55,16.18]){
+  for(const elapsed of [12.68,13.76,14.22,15.55,16.18,18.6,24.2,240.01]){
     e.guestCue(elapsed,1);
     e.frame(start+elapsed);
     assert(distance(vec(fields,0),vec(fields,3))<1e-4);
     assert(fields.every(Number.isFinite));
     const gap=distance(vec(fields,6),Array.from(sam));
     closest=Math.min(closest,gap);farthest=Math.max(farthest,gap);
-    if(elapsed>=16.09||elapsed<13.18)continue;
+    if(elapsed>=16.09){
+      // Switching to Sam should keep both heads inside a phone portrait
+      // as well as a landscape close-up, throughout the performance.
+      for(const portrait of [0,1])for(const aspect of [9/19.5,1,16/9]){
+        e.camera(5,0,0,1,aspect,1,portrait);
+        const eye=vec(state,30),dir=normal(sub(vec(state,33),eye));
+        const right=normal(cross(dir,[0,1,0])),up=cross(right,dir);
+        for(const [centre,radius] of [[Array.from(sam),.125],[vec(fields,6),.13]]){
+          const delta=sub(centre,eye),half=dot(delta,dir)*state[36]/2;
+          pairEdge=Math.max(pairEdge,(Math.abs(dot(delta,right))+radius)/(half*aspect),
+            (Math.abs(dot(delta,up))+radius)/half);
+        }
+      }
+      continue;
+    }
+    if(elapsed<13.18)continue;
     for(const aspect of [9/19.5,16/9]){
       e.guestCamera(aspect);
       const eye=vec(state,30),dir=normal(sub(vec(state,33),eye));
@@ -124,7 +163,8 @@ for(let n=0;n<48;n++){
   }
 }
 assert(closest>.148&&farthest<.515,'Check shoulder offset '+[closest,farthest]);
-console.log('48 additional preview starts through the full cast loop passed');
+assert(pairEdge<.97,'Head cropped in the paired close-up '+pairEdge);
+console.log('48 additional visit starts through the full cast loop passed, paired framing',pairEdge);
 e.guestCue(-1,1);
 e.frame(52.8);
 assert.deepEqual(marks,saved,'Track must not depend on a previous playback');

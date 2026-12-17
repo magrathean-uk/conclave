@@ -86,12 +86,23 @@ async function test(){
   click('#watch-guest');
   await wait(575);
   const tracking=w.activeView().guest;
-  if(!(tracking>0&&tracking<2))throw Error('Penguin preview did not advance');
-  if(sel('#play').getAttribute('aria-label')==='Pause')click('#play');
+  if(!(tracking>0&&tracking<2))throw Error('Penguin visit did not advance');
+  // Play through the old pause point using the browser's real clock.
+  progress('shoulder');
+  const until=performance.now()+35000;
+  while(w.activeView().guest<18.5){
+    if(performance.now()>until||sel('#play').getAttribute('aria-label')!=='Pause')
+      throw Error('Penguin visit stopped');
+    await wait(200);
+  }
+  const riding=w.activeView().guest;
+  if(!(riding>=18.5&&sel('#watch-guest').getAttribute('aria-pressed')==='true'))
+    throw Error('Penguin disappeared');
+  click('#play');
   progress('export');
   const record=await w.encodeMovie({width:${width},seconds:1,view:'ending'});
   await post('film',record.blob);
-  const result={ua:navigator.userAgent,tracking,weatherId:${weatherId},exportWidth:${width},engine,camera,portrait,disabled,enabled,weather,startStats,wide,stats,size,loadTime,cache:cache?cached.length:null,stereo:record.stereo,frames:record.frames,bytes:record.blob.size};
+  const result={ua:navigator.userAgent,tracking,riding,weatherId:${weatherId},exportWidth:${width},engine,camera,portrait,disabled,enabled,weather,startStats,wide,stats,size,loadTime,cache:cache?cached.length:null,stereo:record.stereo,frames:record.frames,bytes:record.blob.size};
   document.title='The Conclave · Checked';
   await post('report',JSON.stringify(result));
   document.body.innerHTML='<p>Local check complete. You can close this tab.</p>';
@@ -144,7 +155,7 @@ const server=createServer(async(req,res)=>{
 server.listen(0,'127.0.0.1');await once(server,'listening');
 const url='http://127.0.0.1:'+server.address().port+root;
 let browser;
-const timeout=setTimeout(()=>report({error:'Timed out waiting for '+kind}),70000);
+const timeout=setTimeout(()=>report({error:'Timed out waiting for '+kind}),105000);
 try{
   if(kind==='safari'){
     // SafariDriver permissions and the user's persistent browser preferences are untouched.
@@ -162,7 +173,7 @@ try{
   assert.equal(result.exportWidth,width);
   assert.equal(result.camera,4);assert.equal(result.weather,'true');
   assert.equal(result.portrait,1);
-  assert(result.disabled&&result.enabled&&result.tracking>0);
+  assert(result.disabled&&result.enabled&&result.tracking>0&&result.riding>=18.5);
   assert.equal(result.frames,30);assert.equal(result.stereo,true);
   assert(result.bytes>30000);
   assert.equal(film.length,result.bytes);

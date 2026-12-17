@@ -1,14 +1,16 @@
-# The Conclave 2.2 · Christmas
+# The Conclave 2.2.1 · Christmas
 
 An interactive 3D clearing for current Chrome and Safari on recent hardware. C++20 builds the scene in WebAssembly. WebGPU renders the full scene in standard sRGB. The browser handles input, sound and video capture. No account or game engine required.
 
 ## Open the player
 
-Open the standalone HTML file directly. It contains the code, cast, motion, textures, foliage, shaders and sound synthesis. It makes no network requests. Press **3–7** to choose a performer. Press the same number again for a close-up. Press **P** or choose **Penguin** to watch the 17-second ending, **9** to watch the full 56-second sequence and **M** for sound. Turn off **Scene → Penguin ending** for the original 39-second edit. The Penguin button can still play the ending on its own. With reduced motion enabled the scene opens paused.
+Open the standalone HTML file directly. It contains the code, cast, motion, textures, foliage, shaders and sound synthesis. It makes no network requests. Press **3–7** to choose a performer. Press the same number again for a close-up. Press **P** or choose **Penguin** to invite the penguin. Press **9** for Director, which brings him in after 39 seconds. Press **M** for sound. With reduced motion enabled the scene opens paused.
+
+Once he lands on Sam’s shoulder, the camera pulls back to the circle and the scene keeps playing. Switch cameras freely. Press **6** twice to see the pair up close. Press **P** to dismiss him or **R** to restart the scene. Turn off **Scene → Penguin visit** for the original 39-second Director loop. You can still invite him with **P**.
 
 For a website, serve the contents of `dist/site/` together over HTTPS. This edition also works in a subdirectory. Keep the relative `assets/` path. The 41 images and six binary streams have content hashes in their filenames. Cache the assets for long periods and revalidate the HTML on each visit. Where available, Cache Storage retains loaded assets. Serve the `.bin` files as `application/octet-stream`. They contain gzip data that the player decompresses itself. Keep the original payload intact and leave `Content-Encoding` unset for those files. There is no server programme, telemetry or upload endpoint.
 
-WebGPU requires browser and GPU support. The WebGL 2 fallback retains the five animated figures, the penguin ending, the Christmas decorations, spell colours, fire, cameras and audio. It disables the advanced weather and lens effects. The Display panel identifies the active renderer. For testing, append `?renderer=gpu` or `?renderer=gl` to the URL to request a specific renderer.
+WebGPU requires browser and GPU support. The WebGL 2 fallback retains the five animated figures, the penguin visit, the Christmas decorations, spell colours, fire, cameras and audio. It disables the advanced weather and lens effects. The Display panel identifies the active renderer. For testing, append `?renderer=gpu` or `?renderer=gl` to the URL to request a specific renderer.
 
 ## Cast
 
@@ -33,7 +35,7 @@ Open [the comparison guide](references/index.html) from the extracted private so
 | 1, 2 | Circle, hearth |
 | 3 to 7 | Select a performer, left to right. Select again to switch between spell and face |
 | 8, 9, 0 | Drift, director, free flight |
-| P | Play or leave the penguin ending |
+| P | Invite or dismiss the penguin |
 | Drag, scroll, pinch | Orbit or look around, zoom or move |
 | Arrow keys, plus, minus | Orbit and zoom |
 | W A S D, Q E, Shift | Fly, descend or climb, go faster |
@@ -44,14 +46,14 @@ Open [the comparison guide](references/index.html) from the extracted private so
 
 Use the sliders button to open four panels.
 
-- **Scene** controls the penguin ending, weather, light, wind and playback speed. Storm includes lightning flashes. Snow builds up and melts. The rain leaves wet ground that dries over time.
+- **Scene** controls the penguin visit, weather, light, wind and playback speed. Storm includes lightning flashes. Snow builds up and melts. The rain leaves wet ground that dries over time.
 - **Camera** controls flight, focal length, focus, depth of field and motion blur. Motion blur starts at 35% and respects reduced motion. Set it to zero to inspect the animation. Save frame writes a PNG at the current drawing resolution.
 - **Film** saves up to 48 positions in browser storage. Add two or more positions, set the path length and press Play path. Live playback goes there and back. An export makes one trip. Save and Load transfer positions as JSON between browsers. Keep a saved copy if browser storage may be cleared.
 - **Display** controls resolution, exposure and performance figures. Automatic quality starts at native resolution on desktop WebGPU, up to 4K. It measures frame cadence and GPU time where available. At 4K it targets at least 30 fps and can render at 1800p, 1620p or 1440p, then reconstruct the picture at 2160p. The performance readout shows both sizes during reconstruction. Manual choices keep the scene at the selected cap or the display’s pixel budget, whichever is lower.
 
 ## Film
 
-Choose Director, Penguin ending, Current view or Saved path. Select 1080p, 1440p or 4K and press Export MP4. A full director export runs for 56 seconds with the penguin or 39 seconds without him. The separate 17-second ending starts from the same cast pose as the full edit. Current view starts at the current scene time. Saved paths use the chosen path duration. Press Escape or Cancel to return to the scene.
+Choose Director, Penguin visit, Current view or Saved path. Select 1080p, 1440p or 4K and press Export MP4. A full director export runs for 56 seconds with the penguin or 39 seconds without him. The separate 17-second visit starts from the same cast pose as the full edit. To film the group after the landing, use Current view. It starts at the current scene time and keeps the penguin on Sam’s shoulder. Saved paths use the chosen path duration. Press Escape or Cancel to return to the scene.
 
 The exporter advances in fixed 30 fps steps and writes H.264 video in memory. WebGPU renders two samples per output frame at the chosen resolution and averages the light before applying the film curve. The shutter closes at camera cuts. With motion blur turned off, both samples use the same time. It synthesises the soundtrack independently of live mute and adds AAC stereo at 48 kHz when the browser supports it. The result downloads locally. A long 4K export can use several hundred megabytes. A smaller size or shorter path reduces memory use. The encoder and GPU can differ between machines. The camera timeline and simulation time are fixed.
 

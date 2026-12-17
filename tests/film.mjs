@@ -94,6 +94,30 @@ try{
     else assert(Math.abs(b[0]-a[0]-.5/(30*Math.sqrt(3)))<1e-9,
                 'Incorrect shutter at frame '+i+' '+JSON.stringify([a,b]));
   }
+  // A current-view export may cross the old stop time or start much
+  // later with another camera. The guest moves in both cases.
+  const visits=await page.evaluate(async()=>{
+    recording=true;cancelAnimationFrame(pending);pending=0;
+    const draw=renderer.draw,frames=[];
+    renderer.draw=(t,shot,blend,quality,sample)=>{
+      if(sample===1)frames.push([shot.id,shot.guest]);
+      return draw(t,shot,blend,quality,sample);
+    };
+    try{
+      visitStart=0;
+      for(const start of [16.8,72]){
+        sceneTime=start;
+        if(start===72)choose(5);
+        await encodeMovie({width:1280,seconds:1,view:'current',start});
+      }
+      return frames;
+    }finally{renderer.draw=draw;recording=false}
+  });
+  assert.equal(visits.length,60);
+  for(const [i,[id,t]] of visits.entries()){
+    assert.equal(id,i<30?11:5);
+    assert(Math.abs(t-(i<30?16.8:72)-i%30/30)<1e-7);
+  }
   assert.deepEqual(errors,[]);
   console.log(name,'MP4 saved, 180 frames, stereo track, cancellation and restored view passed');
 }finally{await browser.close()}

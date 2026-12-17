@@ -18,7 +18,7 @@
   <header>
     <h1><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17"/><path d="M24 1 37 33H11ZM24 47 11 15H37ZM2 24H46"/><path fill="currentColor" d="m24 15 3 9-3 9-3-9Z"/></svg>The Conclave</h1>
     <div class="tools rail">
-      <button id="watch-guest" title="Watch the penguin ending (P)" aria-pressed="false" aria-label="Watch penguin ending"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15C5 7 7 2 12 2s7 5 7 13c0 4-3 6-7 6s-7-2-7-6ZM6 9l-4 7 3-1m13-6 4 7-3-1M8 20l-2 2m10-2 2 2"/><path d="m10 9 2-1 2 1-2 2zm-4 3q6 3 12 0M9 6v.7m6-.7v.7"/></svg><span>Penguin</span></button>
+      <button id="watch-guest" title="Invite the penguin (P)" aria-pressed="false" aria-label="Penguin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15C5 7 7 2 12 2s7 5 7 13c0 4-3 6-7 6s-7-2-7-6ZM6 9l-4 7 3-1m13-6 4 7-3-1M8 20l-2 2m10-2 2 2"/><path d="m10 9 2-1 2 1-2 2zm-4 3q6 3 12 0M9 6v.7m6-.7v.7"/></svg><span>Penguin</span></button>
       <button id="sound" aria-label="Enable sound" aria-pressed="false" title="Sound (M)"></button>
       <button id="director" aria-label="Play director sequence" title="Director (9)" aria-pressed="false"><svg><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4M8 9v6l4-3Z"/></svg></button>
       <button id="settings" aria-label="Scene and camera controls" title="Scene and camera controls" aria-expanded="false" aria-controls="panel"><svg><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button>
@@ -44,7 +44,7 @@
         <button data-weather="2" aria-describedby="storm-warning" title="Storm with lightning flashes" aria-pressed="false"><svg><path d="M5 15A5 5 0 0 1 5 5a6 6 0 0 1 11.5 2A4 4 0 1 1 18 15M13 9l-5 7h5l-1 6 5-9h-5Z"/></svg>Storm</button>
         <button data-weather="3" aria-pressed="true"><svg><path d="M12 2v20M3.4 7l17.2 10M3.4 17 20.6 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l4-1-1-4m10 12-1-4 4-1M4 13l4 1-1 4M17 6l-1 4 4 1"/></svg>Snow</button>
       </div>
-      <div class="setting"><span>Penguin ending</span><button id="guest-toggle" aria-label="Include penguin ending" aria-pressed="true">On</button></div>
+      <div class="setting"><span>Penguin visit</span><button id="guest-toggle" aria-label="Include penguin visit in Director" aria-pressed="true">On</button></div>
       <div class="setting"><label for="light">Time of day</label><select id="light"><option value="0">Moonlight</option><option value=".42">Blue hour</option><option value="1">Dawn</option></select></div>
       <label class="slider" for="wind">Wind <output id="wind-v">100%</output></label>
       <input id="wind" type="range" min="0" max="180" value="100" step="5">
@@ -75,7 +75,7 @@
       <input id="path-file" type="file" accept=".json,application/json" hidden>
       <p>Add at least two camera positions. Play traces the path in both directions.</p>
       <hr>
-      <div class="setting"><label for="movie-camera">Film</label><select id="movie-camera"><option value="director">Director</option><option value="ending">Penguin ending</option><option value="current">Current view</option><option value="path" id="custom-track">Saved path</option></select></div>
+      <div class="setting"><label for="movie-camera">Film</label><select id="movie-camera"><option value="director">Director</option><option value="ending">Penguin visit</option><option value="current">Current view</option><option value="path" id="custom-track">Saved path</option></select></div>
       <div class="setting"><label for="movie-size">Size</label><select id="movie-size"><option value="1920">1080p</option><option value="2560">1440p</option><option value="3840" selected>4K</option></select></div>
       <div class="setting"><label for="movie-time">Duration</label><select id="movie-time"><option value="6">6 s</option><option value="16">16 s</option><option value="24">24 s</option><option id="full-sequence" value="56" selected>56 s · Full</option></select></div>
       <button id="record" class="primary">Export MP4</button>
@@ -87,7 +87,7 @@
       <input id="exposure" type="range" min="-12" max="12" value="0">
       <output id="stats"></output>
       <button id="diagnostics">Show performance</button>
-      <dl><dt>Orbit</dt><dd>Drag or ← →</dd><dt>Zoom</dt><dd>Pinch, scroll or + −</dd><dt>Camera</dt><dd>1 – 8</dd><dt>Director / Flight</dt><dd>9 / 0</dd><dt>Penguin</dt><dd>P</dd><dt>Pause</dt><dd>Space</dd><dt>Hide controls</dt><dd>H or double-tap</dd></dl>
+      <dl><dt>Orbit</dt><dd>Drag or ← →</dd><dt>Zoom</dt><dd>Pinch, scroll or + −</dd><dt>Camera</dt><dd>1 – 8</dd><dt>Director / Flight</dt><dd>9 / 0</dd><dt>Invite / dismiss penguin</dt><dd>P</dd><dt>Pause</dt><dd>Space</dd><dt>Hide controls</dt><dd>H or double-tap</dd></dl>
       <button id="hide">Hide controls</button>
     </section>
     <p id="compatibility" hidden>WebGL mode. Advanced lighting, weather and lens effects need WebGPU.</p>

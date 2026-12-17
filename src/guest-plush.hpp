@@ -67,6 +67,8 @@ void face(Mesh& m,const Pose& a,F t){
     F tired=1-smooth((t-5.61f)/1.165f);
     F gaze=.116f*sn(t*2.89f)-.53f*hold(t,13.12f,13.44f,14.4f,14.7f)+.16f*a.walk;
     F pitch=.148f*tired-.231f*a.look+.224f*a.ride-.276f*hold(t,15.79f,16.06f,17,17.5f);
+    gaze=mix(gaze,.055f*sn(1.02f*t),a.resting)-.29f*a.glance;
+    pitch+=.091f*a.glance;
     const F eyeR=.0415f;
     for(int k=-1;k<=1;k+=2){
         F centre=.064f*k;

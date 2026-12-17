@@ -56,7 +56,7 @@ function climate(engine,settings,t){
   return new Float32Array(engine.memory.buffer,ptr,12);
 }
 function updateCamera(engine,state,shot,aspect,blend){
-  if(shot.guest!=null){
+  if(shot.followGuest){
     engine.guestCamera(aspect);
     return;
   }

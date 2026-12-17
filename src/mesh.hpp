@@ -30,6 +30,7 @@ F dot(V a,V b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 V cross(V a,V b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 F len(V a){return root(dot(a,a));}
 V unit(V a){return a*(1/max(.000001f,len(a)));}
+constexpr F mix(F a,F b,F t){return a+(b-a)*t;}
 V mix(V a,V b,F t){return a+(b-a)*t;}
 V ring(F a){return {sn(a),0,cs(a)};}
 V rgb(U c){return V{F(c>>16),F((c>>8)&255),F(c&255)}*(1.f/255);}

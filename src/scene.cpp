@@ -41,6 +41,7 @@ struct Shot {V target; F angle,pitch,range,lens;};
 Shot live;
 API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend,F detail){
     const F portrait=detail>0?sat(detail):0.f;
+    const F pair=mode==5?ensemble::fade(guest::cue,12.59f,13.32f):0.f;
     Shot s={{0,1.07f,-.45f},0,.146f,6.55f,.685f};
     if(mode==1)s={{0,.57f,0},.22f,.419f,2.51f,.773f};
     if(mode>=2&&mode<=6){
@@ -56,6 +57,12 @@ API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend,F det
         V close=mix(eye,circle::feet[id]+up*(y[id]+.205f)+ring(circle::turns[id])*.129f,.24f)-up*.068f;
         s={mix(centre,close,portrait),circle::turns[id]+side[id]*(1-.32f*portrait),
            .058f-.036f*portrait,1.603f-.307f*portrait,.659f-.249f*portrait};
+        // Give the rider room without following every bob of his head.
+        if(pair>0){
+            V sideSeat=ring(circle::turns[id]+pi*.5f);
+            s.target=s.target+(sideSeat*(.053f+.056f*portrait)+up*(.026f*portrait))*pair;
+            s.lens+=.039f*portrait*pair;
+        }
     }
     if(mode==7){
         F a=state.time*.14f;
@@ -91,6 +98,7 @@ API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend,F det
     // tall screens while keeping the same close framing on the eyes.
     F handsFit=mode==3?.91f:.68f;
     F fit=(mode==0||mode==7)?1.51f:mode==1?1.19f:handsFit+(.757f-handsFit)*portrait;
+    fit=mix(fit,.771f+.28f*portrait,pair);
     s.lens*=max(1,fit/max(.33f,aspect));
     // Fixed shots must be independent of the previous view. Interpolating a
     // full turn through the nearest angle can retain a few bits of rounding.

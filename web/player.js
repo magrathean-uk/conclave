@@ -10,6 +10,8 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const shot={id:0,yaw:0,pitch:0,zoom:1,portrait:0};
 let paused=reduced.matches, sound=false, clean=false, audio, renderer;
 let sceneTime=0,prev=0,pending=0,moveUntil=0,snap=true,noticeTimer;
+// The guest's clock survives a switch to an independent camera.
+let visitStart=null;
 let nextSound=0;
 let scale=1,frames=0,statsStart=0,fps=0,slow=0,fast=0;
 const autoCap=mobile?1080:2160;
@@ -39,6 +41,11 @@ function adapt(){
 const clamp=(x,min,max)=>Math.max(min,Math.min(x,max));
 function icon(path){return '<svg viewBox="0 0 24 24"><path d="'+path+'"/></svg>'}
 for(const svg of document.querySelectorAll('button svg'))svg.setAttribute('viewBox','0 0 24 24');
+function updateGuestButton(){
+  const button=byId('watch-guest');
+  button.setAttribute('aria-pressed',visitStart!=null);
+  button.title=visitStart==null?'Invite the penguin (P)':'Dismiss the penguin (P)';
+}
 function update(){
   byId('play').innerHTML=icon(paused?'M6 4v16l13-8Z':'M8 5v14M16 5v14');
   byId('play').setAttribute('aria-label',paused?'Play':'Pause');
@@ -46,7 +53,7 @@ function update(){
   byId('sound').setAttribute('aria-pressed',sound);
   byId('sound').setAttribute('aria-label',sound?'Mute':'Enable sound');
   for(const button of buttons)button.setAttribute('aria-pressed',mode==='orbit'&&Number(button.dataset.id)===shot.id);
-  byId('watch-guest').setAttribute('aria-pressed',mode==='ending');
+  updateGuestButton();
   byId('guest-toggle').setAttribute('aria-pressed',settings.penguin);
   byId('guest-toggle').textContent=settings.penguin?'On':'Off';
   for(const id of ['director','auto-director'])byId(id).setAttribute('aria-pressed',mode==='director');
@@ -110,10 +117,11 @@ function tick(now){
     const dt=prev?clamp((now-prev)/1000,0,.1):0;
     prev=now;
     if(!paused)sceneTime+=dt*rate;
-    if(mode==='ending'&&sceneTime-cinema.startedAt>=17&&!paused){
-      sceneTime=cinema.startedAt+17;paused=true;prev=0;syncSound();update();
-    }
     const view=activeView(dt);
+    if(mode==='director'&&(view.guest!=null)!==(visitStart!=null)){
+      visitStart=view.guest==null?null:cinema.startedAt+cinema.endingStart;
+      updateGuestButton();
+    }
     const fixed=mode!=='orbit'||snap||reduced.matches||(now>=moveUntil&&shot.id!==7);
     renderer.draw(sceneTime,view,fixed?1:1-Math.exp(-dt*9),mobile?36:48);
     const metrics=renderer.timings;
@@ -148,7 +156,11 @@ function tick(now){
 }
 function activeView(dt=0){
   const view=cinema.evaluate(sceneTime,mode,dt,renderer.engine)??shot;
-  return {...view,focal:mode==='path'?0:settings.focal};
+  const current={...view,focal:mode==='path'?0:settings.focal};
+  if(visitStart!=null&&mode!=='director'&&!view.followGuest&&sceneTime>=visitStart){
+    current.guest=sceneTime-visitStart;
+  }
+  return current;
 }
 function choose(id){
   const person=id>=2&&id<=6;
@@ -180,13 +192,12 @@ function syncSound(){
   if(audio)audio.set(sound&&!paused&&!document.hidden&&!recording).catch(()=>{sound=false;update();notify('Sound unavailable')});
 }
 function togglePause(){
-  if(mode==='ending'&&paused&&sceneTime-cinema.startedAt>=16.999)cinema.start(sceneTime);
   paused=!paused;prev=0;statsStart=performance.now();frames=0;
   update();syncSound();request();
 }
 function toggleClean(){clean=!clean;panel.hidden=true;update()}
 function reset(){
-  sceneTime=0;prev=0;snap=true;settings.since=0;settings.wet=0;settings.snow=settings.weather===3?.95:0;
+  visitStart=null;sceneTime=0;prev=0;snap=true;settings.since=0;settings.wet=0;settings.snow=settings.weather===3?.95:0;
   renderer?.reset();choose(0);
 }
 for(const b of buttons)b.onclick=()=>choose(Number(b.dataset.id));
@@ -336,18 +347,20 @@ function redraw(){
 function step(direction){
   if(!paused)togglePause();
   const time=sceneTime+direction/30;
-  sceneTime=mode==='ending'?clamp(time,cinema.startedAt,cinema.startedAt+17):Math.max(0,time);
+  sceneTime=Math.max(mode==='ending'?cinema.startedAt:0,time);
   prev=0;
   snap=true;settling=5;request();notify(sceneTime.toFixed(3)+' s');
 }
 function playMode(name){
   if(!renderer)return;
-  if(mode===name&&!(mode==='ending'&&paused&&sceneTime-cinema.startedAt>=16.999)){choose(0);return}
+  if(mode===name){choose(0);return}
   if(name==='path'&&cinema.count<2){notify('Add two camera positions first');return}
+  if(name==='ending')visitStart=sceneTime;
+  if(name==='director')visitStart=null;
   mode=name;cinema.start(sceneTime);snap=true;settings.focal=0;resetFocal();
   paused=false;prev=0;resetMeter();
   panel.hidden=true;
-  update();request();syncSound();notify(name==='director'?'Director · '+cinema.length+' s':name==='ending'?'Penguin ending':'Camera path');
+  update();request();syncSound();notify(name==='director'?'Director':name==='ending'?'Penguin on the way':'Camera path');
 }
 function direct(){playMode('director')}
 function flight(){
@@ -400,16 +413,23 @@ byId('step-next').onclick=()=>step(1);
 byId('step-back').onclick=()=>step(-1);
 byId('speed').onchange=e=>{rate=+e.target.value;prev=0;redraw()};
 byId('guest-toggle').onclick=()=>{
-  const offset=(sceneTime-cinema.startedAt)%cinema.length;
+  const elapsed=Math.max(0,sceneTime-cinema.startedAt);
+  const offset=settings.penguin?elapsed:elapsed%cinema.endingStart;
   settings.penguin=!settings.penguin;
+  if(!settings.penguin)visitStart=null;
   if(!settings.penguin&&mode==='ending')choose(0);
   if(!settings.penguin&&byId('movie-camera').value==='ending')byId('movie-camera').value='director';
-  if(mode==='director')cinema.start(sceneTime-(offset<cinema.length?offset:0));
+  if(mode==='director')cinema.start(sceneTime-(offset<cinema.endingStart?offset:0));
   byId('film-hint').textContent='30 fps · Stereo · Full sequence takes '+cinema.length+' s';
   renderer.reset();pathControls();update();redraw();
-  notify(settings.penguin?'Penguin ending on':'Penguin ending off');
+  notify(settings.penguin?'Penguin visit on':'Penguin visit off');
 };
-byId('watch-guest').onclick=()=>playMode('ending');
+byId('watch-guest').onclick=()=>{
+  if(visitStart==null){playMode('ending');return}
+  visitStart=null;
+  if(mode==='ending'||mode==='director')choose(0);
+  else{updateGuestButton();redraw()}
+};
 byId('light').onchange=e=>{settings.dawn=+e.target.value;redraw()};
 byId('play-path').onclick=()=>playMode('path');
 byId('add-mark').onclick=()=>{

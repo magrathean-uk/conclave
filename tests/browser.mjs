@@ -78,19 +78,46 @@ try{
   await page.keyboard.press('p');
   await page.waitForFunction(()=>mode==='ending'&&!paused&&activeView().guest>.08);
   await check();
-  // Jump over the waiting time, but use the real animation loop to stop.
+  // Use the real player loop on both sides of the old cut-offs.
   await page.evaluate(()=>{sceneTime=cinema.startedAt+16.98;request()});
-  await page.waitForFunction(()=>mode==='ending'&&paused);
-  assert.equal(await page.evaluate(()=>activeView().guest),16.999);
+  await page.waitForFunction(()=>mode==='ending'&&!paused&&activeView().guest>17.3,null,{timeout:4000});
+  await page.click('#play');
+  const at=await page.evaluate(()=>activeView().guest);
   await page.keyboard.press('.');
-  assert(Math.abs(await page.evaluate(()=>sceneTime-cinema.startedAt-17))<1e-5);
+  assert(Math.abs((await page.evaluate(()=>activeView().guest))-at-1/30)<1e-6);
   await page.keyboard.press(',');
-  assert((await page.evaluate(()=>activeView().guest))<16.98);
-  await page.keyboard.press('.');
+  assert(Math.abs((await page.evaluate(()=>activeView().guest))-at)<1e-6);
+  await page.click('#play');
+  await page.waitForFunction(at=>activeView().guest>at+.12,at,{timeout:4000});
+  await page.keyboard.press('6');
+  await check();
+  assert(await page.evaluate(()=>activeView().id===5&&activeView().guest>17&&renderer.state()[36]<.7));
+  assert.equal(await page.getAttribute('#watch-guest','aria-pressed'),'true');
+  await page.keyboard.press('0');
+  await check();
+  assert(await page.evaluate(()=>activeView().pose!=null&&activeView().guest>17));
+  await page.keyboard.press('p');
+  assert(await page.evaluate(()=>mode==='fly'&&activeView().guest==null));
   await page.click('#watch-guest');
   await page.waitForFunction(()=>mode==='ending'&&!paused&&activeView().guest<1);
   await page.locator('#watch-guest').click();
-  await page.waitForFunction(()=>mode==='orbit');
+  await page.waitForFunction(()=>mode==='orbit'&&activeView().guest==null);
+  await page.keyboard.press('9');
+  await page.evaluate(()=>{sceneTime=cinema.startedAt+55.98;request()});
+  await page.waitForFunction(()=>mode==='director'&&!paused&&activeView().guest>17.3,null,{timeout:4000});
+  await page.evaluate(()=>{sceneTime=cinema.startedAt+279;request()});
+  await check();
+  assert(await page.evaluate(()=>{
+    const view=activeView(),engine=renderer.engine;
+    const pose=new Float32Array(engine.memory.buffer,engine.guestPosition(),6);
+    return !paused&&view.guest>=240&&view.edit===15&&view.followGuest&&
+      Math.hypot(pose[0]-pose[3],pose[1]-pose[4],pose[2]-pose[5])<1e-4;
+  }));
+  await page.keyboard.press('1');
+  assert(await page.evaluate(()=>activeView().id===0&&activeView().guest>=240));
+  await page.keyboard.press('r');
+  assert(await page.evaluate(()=>activeView().guest==null));
+  assert.equal(await page.getAttribute('#watch-guest','aria-pressed'),'false');
   await page.keyboard.press('9');
   await page.waitForFunction(()=>mode==='director'&&!paused);
   const cut=await page.evaluate(()=>{
@@ -125,7 +152,8 @@ try{
   assert.equal(await page.evaluate(()=>settings.penguin&&settings.weather===3),true);
   await page.click('#guest-toggle');await check();
   assert.deepEqual(await page.evaluate(()=>[settings.penguin,cinema.length,
-    cinema.evaluate(42,'director',0,renderer.engine,0).guest??null]),[false,39,null]);
+    cinema.evaluate(42,'director',0,renderer.engine,0).guest??null,
+    cinema.evaluate(42,'director',0,renderer.engine,0).edit]),[false,39,null,0]);
   await page.click('#guest-toggle');await check();
   assert.deepEqual(await page.evaluate(()=>[settings.penguin,cinema.length,
     cinema.evaluate(42,'director',0,renderer.engine,0).guest]),[true,56,3]);
@@ -182,9 +210,17 @@ try{
   await loadPath(path);
   await page.waitForFunction(()=>cinema.count===2);
   assert.equal(await page.evaluate(()=>cinema.serialise()),path);
+  await page.click('#watch-guest');
+  await page.evaluate(()=>{sceneTime=cinema.startedAt+24;request()});
+  await check();
+  await page.click('#settings');
   await page.locator('#play-path').click();
   await page.waitForFunction(()=>mode==='path'&&!paused);
-  await page.evaluate(()=>{togglePause();choose(0)});
+  await check();
+  assert(await page.evaluate(()=>activeView().pose!=null&&activeView().guest>=24));
+  await page.evaluate(()=>{togglePause();byId('guest-toggle').click()});
+  assert(await page.evaluate(()=>mode==='path'&&activeView().guest==null));
+  await page.evaluate(()=>choose(0));
   await page.reload();await page.waitForFunction(()=>document.body.dataset.ready);
   assert.equal(await page.evaluate(()=>cinema.count),2);
   for(const [width,height] of [[390,844],[844,390],[320,568],[768,1024],[1024,768]]){

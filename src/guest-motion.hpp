@@ -28,6 +28,7 @@ struct Pose {
     Space torso,skull,laptop;
     V leg[2];
     F yawAngle,walk,bounce,warm,leap,ride,look,relax,flap,reach,lay,shiver,smile,blink;
+    F resting,glance;
 } pose;
 constexpr V hearthSpot={1.313f,0,.178f};
 constexpr F toyScale=.727f;
@@ -106,6 +107,13 @@ void perform(F t){
     a.flap=a.leap*sn(33*t);
     a.blink=max(a.relax,max(blink(t,1.87f),max(blink(t,3.71f),max(blink(t,5.54f),
         max(blink(t,8.664f),max(blink(t,10.155f),max(blink(t,11.754f),max(blink(t,12.73f),blink(t,14.41f)))))))));
+    // After the wave the ride continues. Stagger his glances and blinks
+    // independently of the cast loop, even when the viewer seeks or pauses.
+    a.resting=ensemble::fade(t,17,18.32f);
+    F glanceTime=ensemble::centred(t-23.1f+.9f*sn(.221f*t),13.7f);
+    a.glance=a.resting*ensemble::phrase(glanceTime,-1.2f,-.49f,.52f,1.35f);
+    F blinkTime=ensemble::centred(t-18.86f+.44f*sn(.67f*t)+.22f*sn(1.03f*t),4.12f);
+    a.blink=max(a.blink,a.resting*blink(blinkTime,0));
     F beat=t*tau/.526f;
     F rock=sn(beat)*a.walk;
     F walkBob=sq(cs(beat))*.035f*a.walk;
@@ -114,7 +122,8 @@ void perform(F t){
     root.y=(1-jump)*track(t).y+jump*a.seat.y+3.46f*jump*(1-jump);
     a.root=root;
     a.yawAngle=direction;
-    a.bounce=walkBob-.048f*crouch-.029f*land-.013f*settle+.003f*sn(3.4f*t);
+    F inhale=sn(2.04f*t+.26f*sn(.71f*t));
+    a.bounce=walkBob-.048f*crouch-.029f*land-.013f*settle+.003f*mix(sn(3.4f*t),inhale,a.resting);
     Space b=yaw(root,direction);
     b.p=b(-rock*.028f,.205f+a.bounce-.037f*a.reach-.031f*a.ride+.0016f*a.shiver*sn(53*t),.022f*a.warm);
     a.torso=tilt(b,.107f*a.walk+.45f*a.reach+.059f*a.warm+.255f*crouch-.212f*a.leap-.112f*a.ride,
@@ -122,8 +131,12 @@ void perform(F t){
     F lookAtSam=hold(t,13.08f,13.68f,14.285f,14.91f);
     F turn=.086f*sn(4.7f*t)-.186f*a.walk-.177f*a.reach-.723f*lookAtSam-.672f*hold(t,8.23f,8.79f,9.14f,9.83f);
     F angle=-.078f+.188f*sn(2.21f*t)*a.warm+.336f*a.reach-.417f*a.look-.36f*crouch+.23f*lookAtSam-.129f*a.relax;
-    a.skull=local(a.torso,{.006f*sn(beat)*a.walk,.222f+.0035f*sn(t*3.6f)-.01f*crouch,.011f},turn,angle,
-        -.042f*rock+.069f*cs(t*2.37f)+.16f*lookAtSam-.085f*a.look+.084f*settle);
+    turn=mix(turn,.073f*sn(.87f*t)+.042f*sn(.41f*t),a.resting)-.38f*a.glance;
+    angle+=a.resting*(.073f+.033f*sn(1.18f*t))+.115f*a.glance;
+    F lift=mix(sn(t*3.6f),.66f*inhale,a.resting);
+    F tiltHead=mix(.069f*cs(t*2.37f),.028f*cs(1.41f*t),a.resting)+.064f*a.glance;
+    a.skull=local(a.torso,{.006f*sn(beat)*a.walk,.222f+.0035f*lift-.01f*crouch,.011f},turn,angle,
+        -.042f*rock+tiltHead+.16f*lookAtSam-.085f*a.look+.084f*settle);
     a.head=a.skull.p;a.eyes=a.skull(0,.017f,.153f);
     a.beak=mix(root,a.skull(0,-.056f,.205f),toyScale);
     a.breath=a.skull.z*.29f-(track(t+.012f)-track(t-.012f))*14.f;
@@ -131,7 +144,7 @@ void perform(F t){
         F side=i?1.f:-1.f;
         V walking=ankle(t,i,a.walk,direction);
         V airborne=a.torso(side*.065f,-.146f,.077f+.043f*sn(10*t+side));
-        V sitting=s(.174f+side*.056f,.277f+.006f*sn(7*t+side),.148f);
+        V sitting=s(.174f+side*.056f,.277f+.006f*sn(7*t+side)*(1-.79f*a.resting),.148f);
         a.leg[i]=mix(mix(walking,airborne,ramp(t,11.81f,11.976f)),sitting,ramp(t,12.33f,12.685f));
     }
     V floorBook=hearthSpot+V{-.132f,0,-.272f};

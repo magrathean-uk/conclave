@@ -89,7 +89,7 @@ function cinemaCamera(){
     const now=Math.fround(at);
     let edit=track.length;
     for(const boundary of guestCuts)if(now>=boundary)edit++;
-    return {id:11,guest:at,edit};
+    return {id:11,guest:at,followGuest:true,edit};
   }
   function evaluate(t,mode,dt,engine,start=routeStart){
     const elapsed=Math.max(0,t-start);
@@ -101,11 +101,12 @@ function cinemaCamera(){
       view.eye[1]=Math.max(view.eye[1],engine.groundLevel(view.eye[0],view.eye[2])+.15);
       return {id:10,pose:view};
     }
-    if(mode==='ending')return follow(Math.min(elapsed,16.999));
+    if(mode==='ending')return follow(elapsed);
     if(mode!=='director')return null;
-    const withGuest=settings.penguin;
-    const s=elapsed%(total+(withGuest?17:0));
-    if(withGuest&&s>=total)return follow(s-total);
+    // The film has a fixed duration. In the player the last wide shot
+    // continues with the guest on Sam's shoulder for as long as we watch.
+    if(settings.penguin&&elapsed>=total)return follow(elapsed-total);
+    const s=elapsed%total;
     // Do not subtract fractional durations from the running clock.
     // Adjacent cuts can also share an orbit ID with different lenses.
     let tick=0;

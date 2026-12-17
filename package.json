@@ -1,6 +1,6 @@
 {
   "name": "conclave-web",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "The Conclave, an interactive C++20 woodland scene for Chrome and Safari",
   "private": true,
   "license": "UNLICENSED",

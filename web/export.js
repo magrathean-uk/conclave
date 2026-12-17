@@ -138,7 +138,10 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
   const pose=(elapsed,dt)=>{
     const t=start+elapsed*speed;
     let shot=view==='current'?fixed:cinema.evaluate(t,view,dt,engine.engine,start);
-    if(view==='current'&&fixed.guest!=null)shot={...fixed,...cinema.follow(Math.min(16.999,fixed.guest+elapsed*speed))};
+    if(view==='current'&&fixed.guest!=null){
+      const at=fixed.guest+elapsed*speed;
+      shot=fixed.followGuest?{...fixed,...cinema.follow(at)}:{...fixed,guest:at};
+    }
     if(!shot)throw Error('Save at least two positions first.');
     if(view==='director'&&settings.focal)shot={...shot,focal:settings.focal};
     return {t,shot};

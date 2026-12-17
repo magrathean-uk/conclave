@@ -180,7 +180,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     const distance=Math.hypot(state[30]-state[33],state[31]-state[34],state[32]-state[35]);
     let focus=settings.focus||shot.pose?.focus||distance;
     let aperture=settings.aperture;
-    if(guest>=0&&guest<16.09&&(guest<8.779||guest>=13.18)){
+    if(shot.followGuest&&guest<16.09&&(guest<8.779||guest>=13.18)){
       const face=new Float32Array(memory,engine.guestPosition()+24,3);
       let z=0;
       for(let i=0;i<3;i++)z+=(face[i]-state[30+i])*(state[33+i]-state[30+i]);
