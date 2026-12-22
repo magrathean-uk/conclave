@@ -15,6 +15,8 @@ const [vp,ip,,,nv,ni]=new Uint32Array(ram,scene.buffers(1),6);
 const vertices=new Float32Array(ram,vp,nv*10);
 const indices=new Uint32Array(ram,ip,ni);
 const ranges=new Uint32Array(ram,scene.spans(),7);
+// Largest finger gaps over the loop: 123.0, 97.8, 102.3, 125.3 and 114.6 mm.
+const reach={elon:.154,mark:.122,jensen:.128,sam:.157,dario:.143};
 const people=JSON.parse(readFileSync('assets/cast/index.json')).map(({name},i)=>{
   const points=new Set(indices.subarray(ranges[i],ranges[i+1]));
   const fingers=[],sphere=[];
@@ -24,7 +26,7 @@ const people=JSON.parse(readFileSync('assets/cast/index.json')).map(({name},i)=>
     if(m===9)sphere.push(k*10); // CRYSTAL
   }
   assert(fingers.length>100&&sphere.length>100);
-  return {name,fingers,sphere,clearance:Infinity};
+  return {name,fingers,sphere,clearance:Infinity,widest:0};
 });
 // Previous-frame motion vectors require individual vertices to follow
 // the hand. A nearly circular collar can look fine at both endpoints but
@@ -54,10 +56,13 @@ for(let frame=0;frame<samples;frame++){
     assert(far>.04**2&&far<.109**2);
     const gap=Math.sqrt(near)-Math.sqrt(far);
     assert(gap>.001,actor.name+' finger contact at '+t+' seconds');
+    assert(gap<reach[actor.name],actor.name+' spell drifts from the hands at '+t+' seconds');
     actor.clearance=Math.min(actor.clearance,gap);
+    actor.widest=Math.max(actor.widest,gap);
   }
 }
 console.log('Minimum finger gap over',samples,'poses per actor in mm',people.map(p=>[p.name,+(p.clearance*1000).toFixed(1)]));
+console.log('Maximum finger gap in mm',people.map(p=>[p.name,+(p.widest*1000).toFixed(1)]));
 
 // Project every finger and crystal vertex in the five principal shots.
 // Use the measured charge peak so the test also follows changes in timing.

@@ -15,6 +15,17 @@ try{
   page.on('pageerror',e=>errors.push(String(e)));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
   page.on('request',r=>{if(!r.url().startsWith('data:')&&!r.url().startsWith('blob:')&&!r.url().startsWith(new URL('assets/',url).href)&&r.url()!==url)errors.push(r.url())});
+  // Listen to what reaches the speakers. The player builds its own context.
+  if(name==='chrome')await page.addInitScript(()=>{
+    window.AudioContext=class extends AudioContext{
+      constructor(...options){
+        super(...options);
+        this.tap=this.createAnalyser();this.tap.connect(super.destination);
+        window.liveSound=this;
+      }
+      get destination(){return this.tap??super.destination}
+    };
+  });
   await page.goto(url);
   await page.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden,null,{timeout:25000});
   const failure=await page.locator('#failure p').textContent();
@@ -29,11 +40,24 @@ try{
     assert.deepEqual(state,[webgpu?'WebGPU':'WebGL 2',0,[]]);
     assert.deepEqual(errors,[]);
   };
+  // Draw and copy in one task, before the browser discards the back buffer.
+  // The small copy averages out the film grain.
+  const picture=()=>page.evaluate(()=>{
+    const small=document.createElement('canvas');small.width=160;small.height=90;
+    const paint=small.getContext('2d');paint.imageSmoothingQuality='high';
+    renderer.draw(sceneTime,activeView(),1,48);
+    paint.drawImage(canvas,0,0,160,90);
+    const pixels=Array.from(paint.getImageData(0,0,160,90).data).filter((_,i)=>i%4===1);
+    const mean=pixels.reduce((a,b)=>a+b)/pixels.length;
+    return {mean,deviation:Math.sqrt(pixels.reduce((a,b)=>a+(b-mean)**2,0)/pixels.length),pixels};
+  });
   await check();
-  await page.screenshot({path:'build/'+name+'-wide.png'});
+  await page.screenshot({path:'build/'+name+'-'+(webgpu?'webgpu':'webgl')+'-wide.png'});
+  const pictures=[];
   for(let i=0;i<8;i++){
     await page.locator('[data-id="'+i+'"]').click();
     await check();
+    if(i<2)pictures.push(await picture());
     assert.equal(await page.locator('nav [aria-pressed=true]').getAttribute('data-id'),String(i));
     if(i>=2&&i<=6){
       const select=page.locator('[data-id="'+i+'"]');
@@ -46,6 +70,13 @@ try{
       assert.equal(await page.evaluate(()=>activeView().portrait),0);
     }
   }
+  // The reference render of the circle has a mean of 95 and a deviation of 45.
+  const [circle,hearth]=pictures;
+  const changed=circle.pixels.reduce((a,v,i)=>a+Math.abs(v-hearth.pixels[i]),0)/circle.pixels.length;
+  console.log('Circle mean',circle.mean.toFixed(1),'deviation',circle.deviation.toFixed(1),'· difference from Hearth',changed.toFixed(1));
+  assert(circle.mean>4,'Black picture, mean '+circle.mean);
+  assert(circle.deviation>4,'Flat picture, deviation '+circle.deviation);
+  assert(changed>2,'Circle and Hearth show the same picture, difference '+changed);
   await page.waitForFunction(()=>sceneTime>.1);
   await page.locator('#play').click();
   const t=await page.evaluate(()=>sceneTime);
@@ -55,12 +86,33 @@ try{
   assert.equal(await page.evaluate(()=>sceneTime),0);
   await page.keyboard.press('4');
   await page.mouse.move(420,370);await page.mouse.down();await page.mouse.move(670,410,{steps:4});await page.mouse.up();
-  assert(await page.evaluate(()=>Math.abs(shot.yaw)>.24));
+  // Dragging right turns the scene with the pointer, so the camera orbits left.
+  // 250 of 1280 pixels give a yaw of -0.84.
+  const yaw=await page.evaluate(()=>shot.yaw);
+  assert(yaw<-.24,'Drag orbits the wrong way or too little, yaw '+yaw);
   await page.keyboard.press('+');
   assert(await page.evaluate(()=>shot.zoom<1));
+  // The scene is paused here and live sound needs it to play.
+  if(name==='chrome')await page.locator('#play').click();
   await page.locator('#sound').click();
   assert.equal(await page.getAttribute('#sound','aria-pressed'),'true');
+  if(name==='chrome'){
+    const heard=await page.evaluate(async()=>{
+      const wave=new Float32Array(liveSound.tap.fftSize),end=performance.now()+3000;
+      let peak=0;
+      while(peak<1e-4&&performance.now()<end){
+        await new Promise(requestAnimationFrame);
+        liveSound.tap.getFloatTimeDomainData(wave);
+        peak=wave.reduce((a,v)=>Math.max(a,Math.abs(v)),peak);
+      }
+      return {state:liveSound.state,peak};
+    });
+    assert.equal(heard.state,'running','Sound is on but its context is not running');
+    assert(heard.peak>=1e-4,'Sound is on but silent after three seconds, peak '+heard.peak);
+  }
   await page.locator('#sound').click();
+  assert.equal(await page.getAttribute('#sound','aria-pressed'),'false');
+  if(name==='chrome')await page.locator('#play').click();
   await page.keyboard.press('h');
   assert(await page.locator('#show').isVisible());
   await page.locator('#show').click();
@@ -141,9 +193,17 @@ try{
   assert(Math.abs(cut.before-38.975)<1e-7&&Math.abs(cut.before-cut.p)<1e-7);
   assert(Math.abs(cut.cameo-.025)<1e-6&&cut.after===0);
   await page.keyboard.press('0');
-  const initial=await page.evaluate(()=>renderer.state().slice(30,33).join());
-  await page.keyboard.down('w');await page.waitForTimeout(220);await page.keyboard.up('w');
-  assert.notEqual(initial,await page.evaluate(()=>renderer.state().slice(30,33).join()));
+  // Movement of the eye along the view direction, in metres.
+  const fly=async key=>{
+    const read=()=>page.evaluate(()=>Array.from(renderer.state().slice(30,36)));
+    const from=await read();
+    await page.keyboard.down(key);await page.waitForTimeout(220);await page.keyboard.up(key);
+    const to=await read(),view=[0,1,2].map(i=>from[i+3]-from[i]);
+    return view.reduce((sum,v,i)=>sum+v*(to[i]-from[i]),0)/Math.hypot(...view);
+  };
+  const ahead=await fly('w'),back=await fly('s');
+  assert(ahead>0,'W does not fly forwards, metres '+ahead);
+  assert(back<0,'S does not fly backwards, metres '+back);
   await page.keyboard.press('1');
   await page.evaluate(()=>{if(!paused)togglePause()});
   await page.locator('#settings').click();
@@ -233,5 +293,34 @@ try{
     assert.deepEqual(clipped,[],width+' × '+height+' '+clipped);
   }
   await check();
+  await page.close();
+  // Reduced motion turns the glide between views off, so it needs its own page.
+  // The small window keeps frames short enough to see the first step.
+  const moving=await browser.newPage({reducedMotion:'no-preference',viewport:{width:640,height:360}});
+  moving.on('pageerror',e=>errors.push(String(e)));
+  moving.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+  await moving.goto(url);
+  await moving.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden,null,{timeout:25000});
+  assert.equal(await moving.locator('#failure p').textContent(),'');
+  const glide=await moving.evaluate(async()=>{
+    const frame=()=>new Promise(requestAnimationFrame);
+    const eye=()=>Array.from(renderer.state().slice(30,33));
+    if(!paused)togglePause();
+    await frame();await frame();
+    const path=[eye()];
+    choose(2);
+    do{await frame();path.push(eye())}while(performance.now()<moveUntil+200);
+    renderer.draw(sceneTime,activeView(),1,48);
+    return {path,target:eye()};
+  });
+  const gap=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+  const {path:steps,target}=glide,way=gap(steps[0],target);
+  const first=gap(steps.find(p=>gap(p,steps[0])>1e-6)??steps[0],steps[0]);
+  assert(new Set(steps.map(String)).size>=3,'The camera jumps to the new view');
+  // 14% of the way at 60 fps, calculated from the camera and the blend in tick().
+  assert(first<way/2,'The glide starts with a jump of '+first+' of '+way+' m');
+  // The last frame of the glide draws the view with blend 1, so expect 0.
+  assert(gap(steps.at(-1),target)<.02,'The glide stops short of its view by '+gap(steps.at(-1),target)+' m');
+  assert.deepEqual(errors,[]);
   console.log(name,webgpu?'WebGPU with weather':'WebGL 2 fallback','controls, playback, paths and responsive layouts passed');
 }finally{await browser.close()}
