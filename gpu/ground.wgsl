@@ -55,8 +55,10 @@ fn knots(p:vec2f,t:f32)->vec2f{
     puddle=wet*smoothstep(0.54,0.9,broad-0.37*atlas.r+0.19*wet)*smoothstep(0.72,1.31,d);
     let rings=knots(pos.xz*2.42,t)+knots(pos.zx*3.73+29.0,0.73*t).yx;
     let micro=textureSampleGrad(soil,tiles,tex*2.7,dx.xz*0.807,dy.xz*0.807).rg*2.0-1.0;
-    let delta=(normal*1.27+micro*0.32)*(1.0-0.98*puddle)+rings*0.45*f.weather.x*puddle;
-    n=norm(n+vec3f(delta.x,0,-delta.y));
+    let delta=(normal*1.27+micro*0.32)*(1.0-0.98*puddle);
+    // Ripples are already in world x and z, unlike the normal map.
+    let ripple=rings*0.45*f.weather.x*puddle;
+    n=norm(n+vec3f(delta.x+ripple.x,0,-delta.y+ripple.y));
     let largeTint=mix(vec3f(0.56,0.48,0.39),vec3f(0.91,0.97,0.76),sat(broad));
     m.base=albedo*albedo*largeTint*1.32*mix(0.31,1.0,smoothstep(0.43,1.33,d));
     let baked=smoothstep(0.159,0.293,atlas.r);

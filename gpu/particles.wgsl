@@ -113,7 +113,8 @@ fn strand(j:u32,line:f32,q:f32,t:f32)->vec3f{
     }else if(id<242u){
         let age=fract(r.y+t*(0.33+0.36*r.z));
         let heat=sqrt(r.z)*f.power.y;
-        let rise=age*(1.72+2.35*heat)-sq(age)*1.25;
+        // The mean flame strength keeps each path fixed while the fire flickers.
+        let rise=age*(1.72+2.35*sqrt(r.z)*0.94)-sq(age)*1.25;
         let turbulence=0.124*sin(10.4*age+angle);
         position=ring*(0.08+0.29*r.z+age*0.29)+up*(0.148+rise)+wind*(sq(age)*0.97);
         position+=vec3f(turbulence,0,0.08*cos(13.0*age+angle))+gustAt(position,t)*sq(age)*0.38;
