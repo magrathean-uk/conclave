@@ -18,8 +18,12 @@ const prefix=root+'conclave/';
 let report,film;
 const complete=new Promise(resolve=>report=resolve);
 const counts={};
-const index=readFileSync('dist/site/index.html');
-const materials=readdirSync('dist/site/assets').filter(k=>/\.(jpg|webp|bin)$/.test(k));
+const index=readFileSync('dist/site/index.html','utf8');
+const marker='const bundle=';
+const start=index.indexOf(marker);
+assert(start>=0,'Expected the website player');
+const bundle=JSON.parse(index.slice(start+marker.length,index.indexOf(';\n',start)));
+const materials=readdirSync('dist/site/assets/objects').filter(k=>/\.(jpg|webp|bin)$/.test(k));
 const script=String.raw`
 const frame=document.querySelector('iframe');
 const post=(file,body)=>fetch(file,{method:'POST',body});
@@ -76,7 +80,7 @@ async function test(){
   const cached=cache?(await cache.keys()).filter(k=>k.url.startsWith(frame.src+'assets/')):[];
   if(cached.length){
     const texture=cached.find(k=>/\.(jpg|webp)$/.test(k.url));
-    const animation=cached.find(k=>k.url.includes('/performance-'));
+    const animation=cached.find(k=>k.url===frame.src+${JSON.stringify(bundle.binary.performance)});
     if(!texture||!animation)throw Error('Missing cached cast or textures');
     await w.loadImage({external:true,images:{test:texture.url}},'test');
     const rig=await w.unpackAsset({external:true,binary:{test:animation.url}},'test');
@@ -143,9 +147,9 @@ const server=createServer(async(req,res)=>{
   if(path===prefix)return send('text/html;charset=utf-8',index);
   if(path.startsWith(prefix)){
     const file=path.slice(prefix.length);
-    if(/^assets\/[a-z]+-[a-f0-9]{24}\.(jpg|webp|bin)$/.test(file)&&existsSync('dist/site/'+file)){
+    if(/^assets\/objects\/[a-f0-9]{64}\.(jpg|webp|bin)$/.test(file)&&existsSync('dist/site/'+file)){
       counts[file]=(counts[file]||0)+1;
-      if(trace)console.log('Asset',Object.keys(counts).length,file.split('/')[1].split('-')[0]);
+      if(trace)console.log('Asset',Object.keys(counts).length,file.split('/').at(-1));
       return send(file.endsWith('bin')?'application/octet-stream':file.endsWith('jpg')?'image/jpeg':'image/webp',readFileSync('dist/site/'+file));
     }
   }
