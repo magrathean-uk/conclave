@@ -95,17 +95,18 @@ fn gustAt(p:vec3f,t:f32)->vec3f{
 fn displaced(p:vec3f,kind:f32)->vec3f{return displacedAt(p,kind,f.aim.w);}
 fn displacedAt(p:vec3f,kind:f32,t:f32)->vec3f{
     let mat=i32(kind);
-    if(mat!=3&&mat!=4&&mat!=6&&mat!=14&&mat!=15&&mat!=21&&mat!=22&&mat!=23){return p;}
+    if(mat!=BARK&&mat!=LEAF&&mat!=METAL&&mat!=LOG&&mat!=SCORIA&&mat!=PINE&&mat!=BAUBLE&&mat!=LAMP){return p;}
     let treeDistance=min(length(p.xz-vec2f(-4.19,-3.28)),length(p.xz-vec2f(4.48,-3.95)));
     let tree=(1.0-smoothstep(1.18,1.40,treeDistance))*smoothstep(0.12,0.55,p.y)*(1.0-smoothstep(3.65,3.95,p.y));
-    let firPart=mat==3||mat==21||mat==22||mat==23||mat==6;
-    if(mat==4 || (firPart && tree>0.0)){
+    let firPart=mat==BARK||mat==PINE||mat==BAUBLE||mat==LAMP||mat==METAL;
+    if(mat==LEAF || (firPart && tree>0.0)){
         let gust=gustAt(p,t);
-        let weight=smoothstep(0.025,0.65,p.y)*min(4.0,p.y);
+        // Leaves bring their own flexibility, which is zero where they are attached.
+        let weight=select(smoothstep(0.025,0.65,p.y)*min(4.0,p.y),fract(kind)*4.0,mat==LEAF);
         let flutter=sin(dot(p.xz,vec2f(2.8,3.1))+t*3.3)*0.006*weight*(1.0-tree)*f.capture.w;
-        return p+(gust*(0.025*weight)+vec3f(flutter,-dot(gust,gust)*0.004*weight,flutter*0.6))*select(tree,1.0,mat==4);
+        return p+(gust*(0.025*weight)+vec3f(flutter,-dot(gust,gust)*0.004*weight,flutter*0.6))*select(tree,1.0,mat==LEAF);
     }
-    if(i32(kind)==14||i32(kind)==15){
+    if(mat==LOG||mat==SCORIA){
         let j=round(fract(kind)*16.0);
         let k=1.0-logFuel(j,t);
         let drop=0.21*k+0.36*smoothstep(0.47,0.55,k);

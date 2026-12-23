@@ -11,6 +11,10 @@ F sq(F a){return a*a;}
 F root(F a){return __builtin_sqrtf(max(0,a));}
 F absf(F a){return __builtin_fabsf(a);}
 F frac(F a){return a-__builtin_floorf(a);}
+// The clocks run for days. Take off whole cycles in 64 bits first, because a
+// 32-bit clock moves on in visible steps after some hours.
+F looped(double t,double period){return F(t-period*__builtin_floor(t/period));}
+F angleAt(double t,F rate){return looped(t*rate,tau);}
 F sn(F x){
     x=tau*(frac(x/tau+.5f)-.5f);
     x=max(-pi-x,min(pi-x,x));
@@ -46,6 +50,8 @@ Space axis(V p,V d){
 }
 // A moving tube needs the same radial reference in every frame. A ring
 // can look identical after a rotation, but its vertex velocities cannot.
+// A still tube that turns through the z axis needs one too. Without it the
+// reference can flip there, which pinches the tube to a point.
 Space anchored(V p,V d,V guide){
     if(dot(guide,guide)<.0001f)return axis(p,d);
     const V y=unit(d),x=unit(guide-y*dot(guide,y));
@@ -60,6 +66,7 @@ enum Material {MATTE,SOIL,STONE,BARK,LEAF,CLOTH,METAL,DARK,LIGHT,CRYSTAL,COAL,WA
 struct Vertex {V p,n,c; F mat;};
 struct Mesh {
     Vertex* v; U* i; U cap,ic, nv=0,ni=0;
+    bool moving=false;
     void check(U n,U k){if(nv+n>cap||ni+k>ic)__builtin_trap();}
     void tri(U a,U b,U c){i[ni++]=a;i[ni++]=b;i[ni++]=c;}
     void quad(V a,V b,V c,V d,V col,Material m){
@@ -67,6 +74,18 @@ struct Mesh {
         V points[]={a,b,c,d};
         for(V p: points)v[nv++]={p,n,col,F(m)};
         tri(o,o+1,o+2);tri(o,o+2,o+3);
+    }
+    void triangle(V a,V b,V c,V col,Material m){
+        check(3,3); U o=nv; V n=unit(cross(b-a,c-a));
+        V points[]={a,b,c};
+        for(V p: points)v[nv++]={p,n,col,F(m)};
+        tri(o,o+1,o+2);
+    }
+    // Every tube in an animated mesh must bring its reference, or its vertices
+    // jump around the tube when it passes a certain angle.
+    Space tube(V p,V d,V guide){
+        if(moving&&dot(guide,guide)<.0001f)__builtin_trap();
+        return anchored(p,d,guide);
     }
     template<class Pos> void surface(int w,int h,Pos point,V col,Material m,bool wrap=true){
         int stride=w+!wrap; check(stride*(h+1),w*h*6);
@@ -92,7 +111,7 @@ struct Mesh {
         },c,m);
     }
     void rod(V a,V b,F r,F t,V c,Material m,int w=8,V guide={}){
-        Space s=anchored(a,b-a,guide);
+        Space s=tube(a,b-a,guide);
         surface(w,1,[&](F u,F v0){return mix(a,b,v0)+s.dir(ring(u*tau))*(r+(t-r)*v0);},c,m);
     }
     template<class Path> void wire(int n,Path p,F r,V c,Material m,int w=5,V guide={}){
@@ -100,7 +119,7 @@ struct Mesh {
         // path point and tangent, including the more expensive cloth seams.
         Space section;
         surface(w,n,[&](F u,F t){
-            if(u==0)section=anchored(p(t),p(t+.001f)-p(t-.001f),guide);
+            if(u==0)section=tube(p(t),p(t+.001f)-p(t-.001f),guide);
             return section.p+section.dir(ring(u*tau))*r;
         },c,m);
     }
@@ -114,5 +133,5 @@ struct Mesh {
 };
 template<U N,U K> struct Storage {
     Vertex v[N]; U i[K];
-    Mesh mesh(){return {v,i,N,K};}
+    Mesh mesh(bool moving=false){return {v,i,N,K,0,0,moving};}
 };

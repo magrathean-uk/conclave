@@ -84,9 +84,12 @@ function feet(){
     }
   }
 }
+// Measure after the scene has run for forty hours, where a clock that loses
+// precision would turn smooth motion into steps.
+const late=240*600;
 for(let i=0;i<=240*120+5;i++){
   if(i%2&&i%5)continue;
-  scene.frame((i%(240*120))/120);
+  scene.frame(late+i/120);
   for(const rate of rates)if(i%rate.interval===0&&i<=240*120+rate.interval)measure(rate);
   feet();
 }
@@ -118,7 +121,7 @@ for(const start of [39,227,231]){
   const s=newSeries(60);
   for(let i=0;i<=60*17;i++){
     const t=i/60;
-    scene.guestCue(t,1);scene.frame((start+t)%240);
+    scene.guestCue(t,1);scene.frame(late+start+t);
     measure(s);
   }
   console.log('Guest starting at',start);check(s);

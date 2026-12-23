@@ -5,7 +5,7 @@ void feet(Mesh& m,const Pose& a){
     for(int k=0;k<2;k++){
         F side=k?1.f:-1.f;
         V anchor=a.torso(side*.067f,-.105f,.026f*a.ride);
-        Space shoe=tilt(yaw(a.leg[k],a.yawAngle+side*.224f),.741f*a.ride+.341f*a.leap,0);
+        Space shoe=tilt(yaw(a.leg[k],a.turn[k]+side*.224f),.741f*a.ride+.341f*a.leap,0);
         m.rod(anchor,shoe(0,.002f,-.019f),.027f,.023f,toast,BEAK,12,a.torso.x);
         m.oval(local(shoe,{0,.007f,-.025f}),{.042f,.035f,.039f},amber,BEAK,14,8);
         m.oval(shoe,{.051f,.034f,.071f},amber,BEAK,21,11);
@@ -52,21 +52,22 @@ void wings(Mesh& m,const Pose& a,F t){
         m.oval({attach},{.038f,.041f,.042f},black,FEATHER,12,8);
     }
 }
-U vertices=0,indices=0;
+U vertices=0,indices=0,hairs=0;
 void animate(Mesh& m,F sceneTime){
     // The first call reserves immutable topology. Hidden frames skip all
     // guest geometry work and upload just the animated hands and effects.
     if(cue<0&&vertices){m.nv=vertices;m.ni=indices;return;}
-    const F t=max(0,cue);
-    perform(t);
+    const double time=cue>0?cue:0;
+    const F t=F(time);
+    perform(time);
     const Pose& a=pose;
     U first=m.nv;
     feet(m,a);
     pile(m,a.torso,false);
     m.oval(local(a.torso,{0,-.061f,-.151f},0,.41f),{.038f,.027f,.048f},black,FEATHER,14,9);
     pile(m,a.skull,true);
-    face(m,a,t);
-    scarf(m,a,t,sceneTime);
+    face(m,a,time);
+    scarf(m,a,time,sceneTime);
     wings(m,a,t);
     // Scale the one continuous model about its support point. The laptop
     // changes to a fixed world-space anchor once he puts it down.
@@ -75,6 +76,11 @@ void animate(Mesh& m,F sceneTime){
     notebook(m,a.laptop);
     V bookPivot=mix(a.root,a.book,a.lay);
     for(U i=first;i<m.nv;i++)m.v[i].p=mix(bookPivot,m.v[i].p,toyScale);
+    // The single hairs come last, so a small shadow map can leave them out.
+    first=m.nv;hairs=m.ni;
+    strands(m,a.torso,false);
+    strands(m,a.skull,true);
+    for(U i=first;i<m.nv;i++)m.v[i].p=mix(a.root,m.v[i].p,toyScale);
     pose.head=mix(a.root,a.head,toyScale);
     pose.eyes=mix(a.root,a.eyes,toyScale);
     pose.book=mix(bookPivot,a.book,toyScale);

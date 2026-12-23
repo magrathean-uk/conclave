@@ -115,10 +115,9 @@ Rows rows(const Space& m){
     return {{m.x.x,m.y.x,m.z.x,m.p.x},{m.x.y,m.y.y,m.z.y,m.p.y},{m.x.z,m.y.z,m.z.z,m.p.z}};
 }
 #include "acting.hpp"
-V pose(U id,F clock,V feet,F turn){
+V pose(U id,F time,V feet,F turn){
     if(!ready)__builtin_trap();
     const Person& p=motion.people[id];
-    const F time=clock-seconds*__builtin_floorf(clock/seconds);
     const Performance a=direction(id,time);
     const F t=a.clock;
     const V centre=feet+up*p.pivot.y;
@@ -208,6 +207,5 @@ API(rigBuffer) ensemble::Motion* rigBuffer(){return &ensemble::motion;}
 API(rigCapacity) U rigCapacity(){return sizeof(ensemble::Motion);}
 API(bindRig) bool bindRig(U bytes){return ensemble::unpack(bytes);}
 API(jointPalette) ensemble::PoseBuffer* jointPalette(){return &ensemble::palette;}
-API(handAnchors) V* handAnchors(){return ensemble::hands;}
 API(spellFingers) ensemble::Q* spellFingers(){return ensemble::fingertips;}
 API(headCentres) V* headCentres(){return ensemble::heads;}

@@ -47,7 +47,7 @@ void main(){
     pos=vec4(live,1.)*skin;
     n=vec4(normal.xyz,0.)*skin;
     col=vec3(texcoord,vertex.w);
-    kind=17;
+    kind=ACETATE;
 #else
     kind=int(type);
     n=normal;
@@ -55,12 +55,13 @@ void main(){
     pos=position;
     float treeDistance=min(length(position.xz-vec2(-4.19,-3.28)),length(position.xz-vec2(4.48,-3.95)));
     float tree=(1.-smoothstep(1.18,1.40,treeDistance))*smoothstep(.12,.55,position.y)*(1.-smoothstep(3.65,3.95,position.y));
-    bool firPart=kind==3||kind==21||kind==22||kind==23||kind==6;
-    if(kind==4 || (firPart && tree>0.)){
-        float weight=smoothstep(.025,.65,position.y)*min(4.,position.y);
+    bool firPart=kind==BARK||kind==PINE||kind==BAUBLE||kind==LAMP||kind==METAL;
+    if(kind==LEAF || (firPart && tree>0.)){
+        // Leaves bring their own flexibility, which is zero where they are attached.
+        float weight=kind==LEAF?fract(type)*4.:smoothstep(.025,.65,position.y)*min(4.,position.y);
         vec3 gust=sceneGust(position,clockTime);
         float flutter=sin(dot(position.xz,vec2(2.8,3.1))+clockTime*3.3)*.006*weight*(1.-tree);
-        pos+=(gust*(.025*weight)+vec3(flutter,-dot(gust,gust)*.004*weight,flutter*.6))*(kind==4?1.:tree);
+        pos+=(gust*(.025*weight)+vec3(flutter,-dot(gust,gust)*.004*weight,flutter*.6))*(kind==LEAF?1.:tree);
     }
 #endif
 #ifdef CANDLE

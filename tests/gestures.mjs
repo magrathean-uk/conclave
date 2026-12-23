@@ -30,24 +30,48 @@ const people=JSON.parse(readFileSync('assets/cast/index.json')).map(({name},i)=>
 });
 // Previous-frame motion vectors require individual vertices to follow
 // the hand. A nearly circular collar can look fine at both endpoints but
-// still jump a third of its circumference as the wrist rotates.
-for(const [a,b] of [[18.27910,18.27913],[18.17394,18.17399]]){
-  scene.frame(a);const before=vertices.slice(0,scene.baseVertices()*10);
-  scene.frame(b);
-  let worst=0;
-  for(let k=0;k<before.length;k+=10){
-    const m=before[k+9];
-    if(m!==20&&m!==6&&m!==17)continue;
-    const travel=Math.hypot(vertices[k]-before[k],vertices[k+1]-before[k+1],vertices[k+2]-before[k+2]);
-    worst=Math.max(worst,travel);
-  }
-  console.log('Ring, glove and trim travel (mm) at',a,+(1000*worst).toFixed(4));
-  assert(worst<.00025,'Unstable moving section at '+a);
+// still jump a third of its circumference as the wrist rotates. Each performer
+// starts with any glasses, then two equal gloves, then the crystal. Carry the
+// vertices of the last pose along with their wrist or head and measure how far
+// the new ones are from that.
+const palette=new Float32Array(ram,scene.jointPalette(),210*12);
+const worn=people.map((actor,id)=>{
+  const used=[...new Set(indices.subarray(ranges[id],ranges[id+1]))].sort((a,b)=>a-b);
+  const find=material=>used.find(k=>vertices[k*10+9]===material);
+  const gloves=find(20),crystal=find(9),half=(gloves+crystal)/2; // LEATHER and CRYSTAL
+  const first=data.readUInt32LE(8+id*112);
+  const part=(joint,from,to)=>({joint:joint*12,most:0,
+    points:used.filter(k=>k>=from&&k<to&&[6,17,20].includes(vertices[k*10+9])).map(k=>k*10)}); // METAL, ACETATE and LEATHER
+  return {name:actor.name,parts:[part(first+8,gloves,half),part(first+13,half,crystal),part(205+id,used[0],gloves)]};
+});
+for(const [id,{parts}] of worn.entries()){
+  assert(parts[0].points.length>500&&parts[0].points.length===parts[1].points.length);
+  assert.equal(parts[2].points.length>500,id===2||id===4,'Only two of them wear glasses');
 }
-const samples=240*60;
-for(let frame=0;frame<samples;frame++){
-  const t=frame*240/samples;scene.frame(t);
-  for(const [id,actor] of people.entries()){
+const before=vertices.slice(),stance=palette.slice();
+function follow(first){
+  for(const {parts} of worn)for(const part of parts){
+    const m=part.joint;
+    // The rotation from the last pose to this one. Both carry the same scale.
+    let size=0;
+    for(let c=0;c<3;c++)size+=stance[m+c]**2;
+    const turn=[0,1,2].map(r=>[0,1,2].map(s=>
+      (palette[m+4*r]*stance[m+4*s]+palette[m+4*r+1]*stance[m+4*s+1]+palette[m+4*r+2]*stance[m+4*s+2])/size));
+    const shift=turn.map((row,r)=>palette[m+4*r+3]-row[0]*stance[m+3]-row[1]*stance[m+7]-row[2]*stance[m+11]);
+    const [[a,b,c],[d,e,f],[g,h,i]]=turn,[u,v,w]=shift;
+    let most=0;
+    for(const k of part.points){
+      const x=before[k],y=before[k+1],z=before[k+2];
+      const travel=(a*x+b*y+c*z+u-vertices[k])**2+(d*x+e*y+f*z+v-vertices[k+1])**2+(g*x+h*y+i*z+w-vertices[k+2])**2;
+      if(travel>most)most=travel;
+      before[k]=vertices[k];before[k+1]=vertices[k+1];before[k+2]=vertices[k+2];
+    }
+    if(!first)part.most=Math.max(part.most,Math.sqrt(most));
+  }
+  stance.set(palette);
+}
+function clearances(t,list){
+  for(const [id,actor] of list){
     const x=state[id*3],y=state[id*3+1],z=state[id*3+2];
     const d2=k=>(vertices[k]-x)**2+(vertices[k+1]-y)**2+(vertices[k+2]-z)**2;
     let near=Infinity,far=0;
@@ -61,8 +85,31 @@ for(let frame=0;frame<samples;frame++){
     actor.widest=Math.max(actor.widest,gap);
   }
 }
+const samples=240*60;
+for(let frame=0;frame<=samples;frame++){
+  const t=frame*240/samples;scene.frame(t);
+  follow(frame===0);
+  clearances(t,people.entries());
+}
+// Up to 2.2 mm per frame at the gloves, where the cuffs follow the forearm and
+// not the wrist, and 0.06 mm at the glasses.
+for(const {name,parts:[left,right,face]} of worn){
+  assert(Math.max(left.most,right.most)<.0035,name+' has a jumping cuff or ring');
+  assert(face.most<.0002,name+' has glasses that move on the head');
+}
+console.log('Largest step of cuffs, rings and glasses in mm',worn.map(({name,parts})=>[name,...parts.map(p=>+(p.most*1000).toFixed(2))]));
 console.log('Minimum finger gap over',samples,'poses per actor in mm',people.map(p=>[p.name,+(p.clearance*1000).toFixed(1)]));
 console.log('Maximum finger gap in mm',people.map(p=>[p.name,+(p.widest*1000).toFixed(1)]));
+// Sam casts less while the guest climbs to his shoulder. That changes both arms
+// and the curl of his fingers from 9.2 to 17 s of the visit.
+const sam={...people[3],clearance:Infinity,widest:0};
+for(const start of [39,95.3,151.7,228])for(let frame=0;frame<=240;frame++){
+  const t=9.1+frame/30;
+  scene.guestCue(t,1);scene.frame(start+t);
+  clearances('visit '+start+' + '+t,[[3,sam]]);
+}
+scene.guestCue(-1,1);
+console.log('Sam during the visit, finger gap in mm',[sam.clearance,sam.widest].map(d=>+(d*1000).toFixed(1)));
 
 // Project every finger and crystal vertex in the five principal shots.
 // Use the measured charge peak so the test also follows changes in timing.

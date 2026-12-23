@@ -5,43 +5,63 @@ Storage<990000,3600000> worldData;
 Storage<215000,1010000> castData;
 Mesh world,cast;
 API(buffers) Mesh* buffers(int dynamic){return dynamic?&cast:&world;}
-API(init) U init(int plants){Mesh w=worldData.mesh();wood::make(w,plants!=0);world=w;cast=castData.mesh();return world.nv;}
+API(init) U init(int plants){Mesh w=worldData.mesh();wood::make(w,plants!=0);world=w;cast=castData.mesh(true);return world.nv;}
 API(hearthStart) U hearthStart(){return wood::hearthOffset;}
-API(count) U count(int dynamic,int indices){Mesh& m=dynamic?cast:world;return indices?m.ni:m.nv;}
 #include "circle.hpp"
+#include "atmosphere.hpp"
 #include "guest.hpp"
 struct State {
     V orbs[5],colours[5];
     V eye,target;
     F fov,pulse,fire,time;
 } state;
-U actorRanges[7],baseCount=0;
+double clock=0;
+U actorRanges[7],baseCount=0,hairStart=0;
 API(baseVertices) U baseVertices(){return baseCount;}
-API(guestCue) void guestCue(F t,F wind){guest::cue=t;ensemble::visit=t;guest::wind=wind;}
-API(frame) State* frame(F t){
-    cast=castData.mesh();
-    state.time=t;
-    state.pulse=sq(sq(sq(.5f+.5f*cs(t*tau/24-.96f))));
-    state.fire=.94f+.09f*sn(13*t)+.08f*cs(18.1f*t)+.064f*sn(23.9f*t)+.26f*state.pulse;
+API(guestHairStart) U guestHairStart(){return hairStart;}
+// The drive and the settled snow come from conditions() for the same moment.
+// Without them, as in WebGL, the guest keeps the look of the default snow.
+API(guestCue) void guestCue(double t,F breeze,F drive,F snow){
+    guest::cue=t;ensemble::visit=F(t);
+    guest::wind=drive>=0?breeze*drive/air::snowDrive:breeze;
+    guest::flakes=snow>=0?sat(snow):1.f;
+}
+API(guestShot) int guestShot(double t){return t<0?-1:guest::shotAt(F(t));}
+API(frame) State* frame(double t){
+    clock=t;
+    cast=castData.mesh(true);
+    // The WebGL shaders and the scarf count in 32 bits. They start again when the
+    // wind stands almost as it does at the start, as gpu.js does.
+    state.time=looped(t,28186.97);
+    state.pulse=sq(sq(sq(.5f+.5f*cs(looped(t,24)*tau/24-.96f))));
+    state.fire=.94f+.09f*sn(angleAt(t,13))+.08f*cs(angleAt(t,18.1f))+.064f*sn(angleAt(t,23.9f))+.26f*state.pulse;
+    const F loop=looped(t,ensemble::seconds);
     for(int j=0;j<5;j++){
         actorRanges[j]=cast.ni;
-        state.orbs[j]=circle::actor(cast,j,t,state.pulse);
+        state.orbs[j]=circle::actor(cast,j,loop,state.pulse);
         state.colours[j]=rgb(circle::colours[j]);
     }
     actorRanges[5]=cast.ni;
     baseCount=cast.nv;
-    guest::animate(cast,t);
+    guest::animate(cast,state.time);
     actorRanges[6]=cast.ni;
+    hairStart=guest::cue<0?cast.ni:guest::hairs;
     return &state;
 }
+// What the last camera() call aims for, before it blends with the previous view.
+F aimLens=0,aimFit=0,aimPitch=0;
+API(viewLens) F viewLens(){return aimLens;}
+API(viewFit) F viewFit(){return aimFit;}
+API(viewPitch) F viewPitch(){return aimPitch;}
 API(guestCamera) void guestCamera(F aspect){
     guest::camera(state.eye,state.target,state.fov,aspect);
+    aimFit=0;
 }
 struct Shot {V target; F angle,pitch,range,lens;};
 Shot live;
 API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend,F detail){
     const F portrait=detail>0?sat(detail):0.f;
-    const F pair=mode==5?ensemble::fade(guest::cue,12.59f,13.32f):0.f;
+    const F pair=mode==5?ensemble::fade(F(guest::cue),12.59f,13.32f):0.f;
     Shot s={{0,1.07f,-.45f},0,.146f,6.55f,.685f};
     if(mode==1)s={{0,.57f,0},.22f,.419f,2.51f,.773f};
     if(mode>=2&&mode<=6){
@@ -65,18 +85,19 @@ API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend,F det
         }
     }
     if(mode==7){
-        F a=state.time*.14f;
-        s={{0,1.f,-.55f},sn(a)*.64f,.19f+.105f*cs(a*.87f),5.95f+.46f*cs(a),.68f};
+        F a=angleAt(clock,.14f);
+        s={{0,1.f,-.55f},sn(a)*.64f,.19f+.105f*cs(angleAt(clock,.14f*.87f)),5.95f+.46f*cs(a),.68f};
     }
     s.angle+=orbit;
-    s.pitch=max(-.076f,min(1.25f,s.pitch+pitch));
+    const F level=s.pitch,tilted=level+pitch;
+    s.pitch=max(-.076f,min(1.25f,tilted));
     s.range*=max(.45f,min(1.26f,zoom));
     V aim=ring(s.angle);
     // Five across is only a thin band on an upright screen. Start there with
     // the whole circle, just inside the frame. Then drift to each side in turn
     // and move closer on the way. Wider screens keep the still shot.
     const F tall=mode==0?smooth((.85f-aspect)/.3f):0.f;
-    const F swing=sn(state.time*.12f);
+    const F swing=sn(angleAt(clock,.12f));
     s.target=s.target+ring(s.angle+pi*.5f)*(swing*tall);
     if(mode==0||mode==7){
         // Lift the rear orbit gradually so the viewer can see over their shoulders.
@@ -107,6 +128,9 @@ API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend,F det
     F fit=(mode==0||mode==7)?mix(1.51f,mix(1.25f,.9f,swing*swing),tall):mode==1?1.19f:handsFit+(.757f-handsFit)*portrait;
     fit=mix(fit,.771f+.28f*portrait,pair);
     s.lens*=max(1,fit/max(.33f,aspect));
+    aimLens=s.lens;aimFit=fit;
+    // Return the argument itself when no limit applied, without rounding.
+    aimPitch=s.pitch==tilted?pitch:s.pitch-level;
     // Fixed shots must be independent of the previous view. Interpolating a
     // full turn through the nearest angle can retain a few bits of rounding.
     if(blend>=1.f)live=s;
@@ -126,7 +150,6 @@ API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend,F det
     return &state;
 }
 
-#include "atmosphere.hpp"
 #include "spatial.hpp"
 #include "compress.hpp"
 // The block encoder reuses the temporary sort space after prepare().
@@ -144,9 +167,10 @@ API(texels) U* texels(){return bc::pixels;}
 API(compress) U compress(U n){return bc::encode(n);}
 API(blocks) U* blocks(){return bc::output;}
 API(spans) U* spans(){return actorRanges;}
-API(conditions) air::Conditions* conditions(F t,int weather,F since,F wet,F snow,F dawn,F wind){
-    return air::evaluate(t,weather,since,wet,snow,dawn,wind);
+API(conditions) air::Conditions* conditions(double t,int weather,double since,F wet,F snow,F dawn,F wind,F rain0,F flake0,F drive0){
+    return air::evaluate(t,weather,since,wet,snow,dawn,wind,rain0,flake0,drive0);
 }
+API(airDrive) F airDrive(){return air::drive;}
 API(groundLevel) F groundLevel(F x,F z){return wood::height(x,z);}
 
 // Per-instance transforms for the scanned foliage. The glTF source is packed
