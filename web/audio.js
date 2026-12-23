@@ -1,6 +1,7 @@
 // All sources and the stereo impulse response are synthesised locally.
 // The same control curves run against AudioContext or OfflineAudioContext.
-function hearthAudio(ctx=new AudioContext()){
+// The noise and its decays count samples, so live sound uses the rate of the film.
+function hearthAudio(ctx=new AudioContext({sampleRate:48000})){
   let seed=82749;
   const random=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return (seed>>>0)/4294967296};
   const rate=ctx.sampleRate;
@@ -137,9 +138,16 @@ function hearthAudio(ctx=new AudioContext()){
       track.start(live?when:Math.max(0,when+event.at-at));
     }
   }
-  let stopTimer;
-  function arrange(t,state,weather,when,live,guest=-1){
-    footsteps(guest,when,live);
+  let stopTimer,nextLevels=0;
+  // Build the effects between frames, one at a time, before a note needs them.
+  const unbuilt=[...new Map(events.map(event=>[event.kind+event.hz,event])).values()];
+  function prepare(){
+    const next=unbuilt.shift();
+    if(!next)return;
+    const idle=globalThis.requestIdleCallback??(run=>setTimeout(run,60));
+    idle(()=>{sample(next.kind,next.hz);prepare()},{timeout:1000});
+  }
+  function arrange(t,state,weather,when,live){
     const eye=state.slice(30,33);
     const x=state[33]-eye[0],z=state[35]-eye[2];
     const norm=Math.hypot(x,z)||1;
@@ -163,18 +171,30 @@ function hearthAudio(ctx=new AudioContext()){
       main.gain.linearRampToValueAtTime(.88,Math.min(.48,seconds*.17));
       main.gain.setValueAtTime(.88,seconds-Math.min(1.3,seconds*.2));
       main.gain.linearRampToValueAtTime(0,seconds);
-      for(const key of path)arrange(key.t,key.state,key.weather,key.when,false,key.guest);
+      for(const key of path){
+        footsteps(key.guest,key.when,false);
+        arrange(key.t,key.state,key.weather,key.when,false);
+      }
     },
     async set(on){
       clearTimeout(stopTimer);
       if(on){
+        prepare();
         await ctx.resume();main.gain.setTargetAtTime(.85,ctx.currentTime,.12);
       }else{
         main.gain.setTargetAtTime(0,ctx.currentTime,.025);
         stopTimer=setTimeout(()=>ctx.suspend().catch(()=>{}),195);
       }
     },
-    update(t,state,weather,guest){arrange(t,state,weather,ctx.currentTime,true,guest)}
+    // Call this on every frame, so that a step starts with its picture. The
+    // levels glide, and a few changes a second are enough for them.
+    update(t,state,weather,guest=-1){
+      const when=ctx.currentTime;
+      footsteps(guest,when,true);
+      if(when<nextLevels)return;
+      nextLevels=when+.08;
+      arrange(t,state,weather,when,true);
+    }
   };
 }
 async function renderScore(duration,path){
