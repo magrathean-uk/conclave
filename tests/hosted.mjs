@@ -23,7 +23,10 @@ const marker='const bundle=';
 const start=index.indexOf(marker);
 assert(start>=0,'Expected the website player');
 const bundle=JSON.parse(index.slice(start+marker.length,index.indexOf(';\n',start)));
-const materials=readdirSync('dist/site/assets/objects').filter(k=>/\.(jpg|webp|bin)$/.test(k));
+const materials=Object.values({...bundle.images,...bundle.binary}).map(file=>file.split('/').at(-1));
+// The preview picture for links is published too, but the scene never loads it.
+const preview=/og:image" content="[^"]*\/([a-f0-9]{64}\.jpg)"/.exec(index)?.[1];
+assert.deepEqual(readdirSync('dist/site/assets/objects').filter(k=>/\.(jpg|webp|bin)$/.test(k)).sort(),[...materials,preview].sort());
 const script=String.raw`
 const frame=document.querySelector('iframe');
 const post=(file,body)=>fetch(file,{method:'POST',body});
@@ -33,29 +36,38 @@ async function test(){
   const sel=q=>d.querySelector(q);
   const trace=${trace};
   const progress=stage=>{
-    if(trace)post('step',JSON.stringify([stage,d.visibilityState,sel('#loader')?.textContent,d.body?.dataset.backend])).catch(()=>{});
+    if(trace)post('step',JSON.stringify([stage,d.visibilityState,sel('#loader-text')?.textContent,d.body?.dataset.backend])).catch(()=>{});
   };
+  // Collect what a visitor would never see. Safari has no other listener.
+  const problems=[],say=w.console.error;
+  w.addEventListener('error',e=>problems.push(e.message));
+  w.addEventListener('unhandledrejection',e=>problems.push('Unhandled '+e.reason));
+  w.console.error=(...all)=>{problems.push(all.join(' '));say.apply(w.console,all)};
   progress('frame');
   const timer=trace?setInterval(()=>progress('waiting'),3000):null;
   const click=q=>sel(q).click();
   const ready=async()=>{
     const deadline=Date.now()+30000;
     while(!d.body.dataset.ready){
-      if(!sel('#failure').hidden||Date.now()>deadline)throw Error(sel('#failure p').textContent||'Startup timeout');
+      if(!sel('#failure').hidden)throw Error(sel('#failure').innerText);
+      if(Date.now()>deadline)throw Error('Startup timeout');
       await wait(60);
     }
   };
   const started=performance.now();
   try{await ready()}finally{if(timer)clearInterval(timer)}
   progress('ready');
+  // The renderer is no property of the window, so a script inside has to ask.
+  const probe=d.createElement('script');
+  probe.textContent='{const first=renderer;window.graphicsErrors=()=>renderer===first?renderer.errors:["The graphics were rebuilt",...first.errors]}';
+  d.body.append(probe);
   const engine=d.body.dataset.backend;
   const loadTime=Math.round(performance.now()-started);
   if(sel('#play').getAttribute('aria-label')==='Play')click('#play');
   click('#settings');
   click('[data-tab="display-options"]');
-  await wait(1510);
-  const startStats=sel('#stats').textContent;
-  await wait(4890);
+  // Play long enough for several readings of the frame rate.
+  await wait(5000);
   const wide=sel('#stats').textContent;
   click('[data-tab="scene-options"]');
   click('[data-id="4"]');
@@ -106,7 +118,7 @@ async function test(){
   progress('export');
   const record=await w.encodeMovie({width:${width},seconds:1,view:'ending'});
   await post('film',record.blob);
-  const result={ua:navigator.userAgent,tracking,riding,weatherId:${weatherId},exportWidth:${width},engine,camera,portrait,disabled,enabled,weather,startStats,wide,stats,size,loadTime,cache:cache?cached.length:null,stereo:record.stereo,frames:record.frames,bytes:record.blob.size};
+  const result={ua:navigator.userAgent,tracking,riding,weatherId:${weatherId},exportWidth:${width},engine,camera,portrait,disabled,enabled,weather,wide,stats,problems,graphics:w.graphicsErrors(),size,loadTime,cache:cache?cached.length:null,stereo:record.stereo,frames:record.frames,bytes:record.blob.size};
   document.title='The Conclave · Checked';
   await post('report',JSON.stringify(result));
   document.body.innerHTML='<p>Local check complete. You can close this tab.</p>';
@@ -159,6 +171,7 @@ const server=createServer(async(req,res)=>{
 server.listen(0,'127.0.0.1');await once(server,'listening');
 const url='http://127.0.0.1:'+server.address().port+root;
 let browser;
+const problems=[];
 const timeout=setTimeout(()=>report({error:'Timed out waiting for '+kind}),105000);
 try{
   if(kind==='safari'){
@@ -167,12 +180,20 @@ try{
   }else{
     browser=await (kind==='chrome'?chromium:webkit).launch({headless:true,...kind==='chrome'?{channel:'chrome'}:{}});
     const tab=await browser.newPage({viewport:{width:1300,height:768}});
-    tab.on('console',m=>{if(m.type()==='error')console.error(m.text().slice(0,450))});
+    tab.on('console',m=>{if(m.type()==='error')problems.push(m.text().slice(0,450))});
+    tab.on('pageerror',e=>problems.push(e.message));
     await tab.goto(url);
   }
   const result=await complete;
   console.log(result,'Unique material requests',Object.keys(counts).length);
+  if(problems.length)console.error(problems);
   assert(!result.error,result.error);
+  assert.deepEqual([...problems,...result.problems,...result.graphics],[],'Errors in the page');
+  // This catches a few frames per second and leaves the speed to the pacing test.
+  for(const line of [result.wide,result.stats]){
+    const fps=Number(/(\d+) fps/.exec(line)?.[1]);
+    assert(fps>=15,'Frame rate in '+line);
+  }
   assert.equal(result.engine,'WebGPU');
   assert.equal(result.exportWidth,width);
   assert.equal(result.camera,4);assert.equal(result.weather,'true');
@@ -185,7 +206,7 @@ try{
   assert(audio>0&&film.subarray(audio,audio+34).includes(Buffer.from([5,2,0x11,0x90])),
     'AAC-LC 48 kHz stereo AudioSpecificConfig');
   assert(result.size.every(value=>value>0));
-  assert.equal(materials.filter(k=>k.endsWith('.bin')).length,6);
+  assert.equal(materials.filter(k=>k.endsWith('.bin')).length,8);
   assert.deepEqual(Object.keys(counts).map(name=>name.split('/').at(-1)).sort(),materials.sort());
   if(result.cache!==null)assert.equal(result.cache,materials.length);
   assert(Object.values(counts).every(n=>n===1),'A cached asset was fetched again');
