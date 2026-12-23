@@ -130,6 +130,10 @@ fn eye(a:Dressed,n:vec3f,v:vec3f,pixel:f32)->Surface{
     return surfaceData(vec4f(colour*shadow,.34),vec4f(n*.5+.5,.22),
         vec4f(encode(glint),0),vec4f(.02,.04,.85,.25),motionVector(a.old,a.pos));
 }
+// Texels under one pixel. Phones load the larger maps at half size.
+fn texels(map:texture_2d<f32>,uvSize:f32)->f32{
+    return max(1.0,uvSize*f32(textureDimensions(map).x));
+}
 fn poreHeight(coord:vec2f,mip:f32)->f32{
     return dot(textureSampleLevel(portrait,tiles,coord,mip).rgb,vec3f(.2,.62,.18));
 }
@@ -157,14 +161,13 @@ fn poreHeight(coord:vec2f,mip:f32)->f32{
     let lid=head&&a.layer.w<.08;
     let mixPlate=select(sat((a.layer.w-.1)/.9),1.0,lid);
     if(head){
-        let mip=log2(max(1.0,footprint*2350.0));
         let coord=a.layer.xy;
-        let level=log2(max(1.0,footprint*2450.0));
+        let level=log2(texels(portrait,footprint*1.954));
         let plate=textureSampleLevel(portrait,tiles,coord,level).rgb;
-        c=mix(textureSampleLevel(faceMap,tiles,uv,mip).rgb,plate,mixPlate);
-        r=mix(textureSampleLevel(skin,tiles,uv,mip-1).g,.74,mixPlate);
+        c=mix(textureSampleLevel(faceMap,tiles,uv,log2(texels(faceMap,footprint*1.53))).rgb,plate,mixPlate);
+        r=mix(textureSampleLevel(skin,tiles,uv,log2(texels(skin,footprint*1.53))).g,.74,mixPlate);
         if(mixPlate>.01&&pixel<.0015){
-            let px=exp2(level)/1254.0;
+            let px=exp2(level)/f32(textureDimensions(portrait).x);
             let X=vec2f(px,0);let Y=vec2f(0,px);
             let gx=poreHeight(coord-X,level)-poreHeight(coord+X,level);
             let gy=poreHeight(coord+Y,level)-poreHeight(coord-Y,level);
@@ -173,9 +176,8 @@ fn poreHeight(coord:vec2f,mip:f32)->f32{
             n=norm(n+(grad*.64+vec3f(0,grain*.044,grain*.019))*mixPlate);
         }
     }else{
-        let mip=log2(max(1.0,footprint*663.0));
-        c=textureSampleLevel(coat,tiles,uv,mip).rgb;
-        r=textureSampleLevel(cloth,tiles,uv,mip-1).g;
+        c=textureSampleLevel(coat,tiles,uv,log2(texels(coat,footprint*.4316))).rgb;
+        r=textureSampleLevel(cloth,tiles,uv,log2(texels(cloth,footprint*.4316))).g;
         // Derive the dye, creases and highlights in bind space. Keeping the
         // original UV detail preserves the five different cuts and fastenings.
         let intensity=dot(c,vec3f(.285,.598,.117));

@@ -1,13 +1,17 @@
 // Render both editions at the exact same scene times. Slow motion
-// actually evaluates 120 poses per second. Neither player uses lens blur.
+// actually evaluates 120 poses per second. Lens blur is off in both players.
 import {chromium} from 'playwright-core';
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
+import {basename,dirname} from 'node:path';
 import assert from 'node:assert/strict';
+import {requireCurrentBuild} from './inputs.mjs';
 const [, ,before,output='build/motion-study.mp4']=process.argv;
 assert(before&&!existsSync(output),'Pass the previous standalone player and a new output filename');
+assert(existsSync(dirname(output)),'No folder '+dirname(output));
+requireCurrentBuild();
 const root='/'+randomUUID()+'/';
 const files=['before','after'].map((key,i)=>readFileSync(i?'dist/index.html':before));
 const server=createServer((req,res)=>{
@@ -31,12 +35,22 @@ try{
     await frame.evaluate(()=>{
       if(!document.body.dataset.ready||renderer.kind!=='WebGPU')throw Error('WebGPU required');
       recording=true;cancelAnimationFrame(pending);pending=0;
-      Object.assign(settings,{motion:0,weather:3,snow:1,since:-40,noTAA:true,aperture:.16});
+      Object.assign(settings,{motion:0,weather:3,snow:1,since:-40,noTAA:true,aperture:0});
       renderer.resize(1440,1368);
       window.stepPose=(t,id,first)=>{
         if(first)renderer.reset();
         const shot=id===11?cinema.evaluate(t,'director',1/120,renderer.engine,0):
           {id,yaw:0,pitch:0,zoom:1,portrait:0};
+        if(shot.followGuest){
+          // The visit camera sets its own aperture in older players. The same
+          // view as a fixed pose does not.
+          const e=renderer.engine;
+          e.guestCue(shot.guest,settings.breeze);
+          const state=new Float32Array(e.memory.buffer,e.frame(t),40);
+          e.guestCamera(1440/1368);
+          shot.followGuest=false;
+          shot.pose={eye:[...state.subarray(30,33)],aim:[...state.subarray(33,36)],lens:state[36],focus:0};
+        }
         renderer.draw(t,{...shot,still:true},1,60);
         if(renderer.errors.length)throw Error(renderer.errors[0]);
         return canvas;
@@ -44,7 +58,10 @@ try{
       window.drain=()=>renderer.settle();
     });
   }
-  const report=await page.evaluate(async()=>{
+  // Older players carry no version, so fall back to the file name.
+  const labels=await Promise.all(windows.map((frame,i)=>frame.evaluate(name=>
+    document.querySelector('meta[name=version]')?.content||name,basename(i?'dist/index.html':before,'.html'))));
+  const report=await page.evaluate(async labels=>{
     const [old,next]=Array.from(document.querySelectorAll('iframe'),f=>f.contentWindow);
     const cuts=[
       [2,0,162],[3,5.4,105],[4,8.9,78],[5,11.5,120],[6,15.5,165],[11,50,150],
@@ -60,7 +77,7 @@ try{
     const track=next.outputTrack();
     const encoder=new VideoEncoder({output:track.output,error:track.errorHandler});
     encoder.configure({codec:'avc1.64002a',width,height,framerate:fps,bitrate:22000000,
-      avc:{format:'avc'},latencyMode:'realtime'});
+      avc:{format:'avc'},latencyMode:'quality'});
     const white='#f7f1df',ink='#0c1119',gold='#f3cc82',muted='#afbdce';
     const box=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h)};
     const text=(label,x,y,colour=white,font='500 26px Helvetica Neue',align='left')=>{
@@ -81,10 +98,10 @@ try{
         text('Motion blur off',1390,52,muted,'25px Helvetica Neue','right');
         text(slow===1?'Normal speed':'Quarter speed',1643,52,gold,'500 26px Helvetica Neue','right');
         text(t.toFixed(3)+' s',1882,52,white,'25px Menlo','right');
-        text('2.1',38,1048,muted,'600 25px Menlo');
-        text('Before',118,1048,white);
-        text('2.2',998,1048,gold,'600 25px Menlo');
-        text('Revised',1078,1048,white);
+        text('Before',38,1048,white);
+        text(labels[0],140,1048,muted,'600 25px Menlo');
+        text('Revised',998,1048,white);
+        text(labels[1],1110,1048,gold,'600 25px Menlo');
         box(0,1075,width,5,'#232f3e');
         box(0,1075,Math.round(width*(i+1)/count),5,gold);
         const timestamp=Math.round(i*1e6/fps);
@@ -99,7 +116,7 @@ try{
     if(track.samples.length!==count)throw Error('Dropped frames');
     window.study=next.movieFile(track,{samples:[]},width,height,fps,count/fps);
     return {bytes:study.size,frames:count,seconds:count/fps};
-  });
+  },labels);
   const parts=[];
   for(let i=0;i<report.bytes;i+=768*1024){
     const b64=await page.evaluate(async n=>new Uint8Array(await study.slice(n,n+768*1024).arrayBuffer()).toBase64(),i);

@@ -16,13 +16,15 @@
     "cast": "node tools/cast.mjs",
     "stills": "node tools/stills.mjs && node tools/gallery.mjs",
     "gallery": "node tools/gallery.mjs",
-    "test:gallery": "npm run gallery && node tests/gallery.mjs",
+    "test:gallery": "node tools/gallery.mjs --check && node tests/gallery.mjs",
     "test:guest": "node tests/guest.mjs",
     "test:gestures": "node tests/gestures.mjs",
     "test:motion": "node tests/motion.mjs",
     "test:pacing": "node tests/pacing.mjs",
     "test:temporal": "node tests/temporal.mjs chrome && node tests/temporal.mjs webkit",
-    "study": "node tools/motion-study.mjs"
+    "study": "node tools/motion-study.mjs",
+    "release": "sh tools/release.sh",
+    "check:live": "node tools/live.mjs"
   },
   "devDependencies": {
     "meshoptimizer": "1.3.0",

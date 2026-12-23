@@ -1,8 +1,14 @@
 // Browser boundary. C++ owns the scene, animation, cameras and mesh memory.
-async function makeWebGL(canvas, data, settings) {
+async function makeWebGL(canvas, data, settings, progress) {
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,powerPreference:'high-performance'});
   if (!gl) throw Error('Enable WebGL 2 in a browser with hardware acceleration.');
-  const engine=await openEngine(data,0);
+  const surfaces=['earth','soil','stone','rock'];
+  // These pictures, the engine, its motion, and each performer's mesh and maps.
+  const track=countLoads(surfaces.length+2+data.cast.length*(1+actorMaps.length),progress);
+  // This opens two files, the engine and its motion.
+  const opening=openEngine(data,0);
+  track(opening);
+  const engine=await track(opening);
   const mem=engine.memory.buffer;
   const shader=(type,file,defines='')=>{
     const sh=gl.createShader(type);
@@ -33,6 +39,7 @@ async function makeWebGL(canvas, data, settings) {
   const people=program('scene.vert','scene.frag','#define SKIN');
   const silhouettes=program('scene.vert',null,'#define SKIN\n#define CANDLE');
   const air=program('screen.vert','air.frag');
+  const combine=program('screen.vert','air.frag','#define COMBINE');
   const sparks=program('sparks.vert','sparks.frag');
   const bloom=program('screen.vert','bloom.frag');
   const finish=program('screen.vert','finish.frag');
@@ -62,16 +69,52 @@ async function makeWebGL(canvas, data, settings) {
     let uploaded=false;
     if(!dynamic)upload();
     const spans=new Uint32Array(mem,engine.spans(),7);
-    return {upload,draw(start=0){
+    const total=()=>dynamic&&guest<0?spans[5]:desc[5];
+    return {upload,draw(start=0,count=total()-start){
       gl.bindVertexArray(vao);
-      gl.drawElements(gl.TRIANGLES,(dynamic&&guest<0?spans[5]:desc[5])-start,gl.UNSIGNED_INT,start*4);
+      gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,start*4);
     },shadow(face){
       gl.bindVertexArray(vao);
-      for(let i=0;i<6;i++)if(i<5?castsInto(face,i):guest>=0)
-        gl.drawElements(gl.TRIANGLES,spans[i+1]-spans[i],gl.UNSIGNED_INT,spans[i]*4);
+      // Ping's guard hairs come last and are too fine for this map. By 12.67 s he
+      // sits on Sam's shoulder, so only the faces Sam reaches can see him.
+      for(let i=0;i<6;i++)if(i<5?castsInto(face,i):guest>=0&&(guest<12.67||castsInto(face,3)))
+        gl.drawElements(gl.TRIANGLES,(i<5?spans[i+1]:engine.guestHairStart())-spans[i],gl.UNSIGNED_INT,spans[i]*4);
     }};
   }
+  // Sort the forest into sections before its indices are uploaded.
+  const sections=engine.prepare();
+  const bounds=new Float32Array(mem,engine.groups(),sections*12),ranges=new Uint32Array(mem,engine.groups(),sections*12);
   const world=geometry(0),cast=geometry(1);
+  // The same test as cull.wgsl. Neighbouring sections in view share one draw.
+  function forest(){
+    const eye=state.subarray(30,33),aspect=base.w/base.h;
+    const ahead=[0,1,2].map(i=>state[33+i]-eye[i]);
+    const long=Math.hypot(...ahead),flat=Math.hypot(ahead[0],ahead[2])||1;
+    const [fx,fy,fz]=ahead.map(x=>x/long),rx=-ahead[2]/flat,rz=ahead[0]/flat;
+    const right=[rx,0,rz],above=[-rz*fy,rz*fx-rx*fz,rx*fy],front=[fx,fy,fz];
+    let start=0,count=0,reach=0;
+    const middle=(axis,at)=>{
+      let sum=reach=0;
+      for(let k=0;k<3;k++){
+        const lo=bounds[at+k],hi=bounds[at+4+k];
+        sum+=axis[k]*(.5*(lo+hi)-eye[k]);
+        reach+=Math.abs(axis[k])*.5*(hi-lo);
+      }
+      return sum;
+    };
+    for(let i=0;i<sections;i++){
+      const at=i*12;
+      const z=middle(front,at),far=z+reach,limit=far*.505*state[36];
+      if(far<=.045||z-reach>=82)continue;
+      if(Math.abs(middle(right,at))-reach>limit*aspect||Math.abs(middle(above,at))-reach>limit)continue;
+      if(ranges[at+8]!==start+count){
+        if(count)world.draw(start,count);
+        start=ranges[at+8];count=0;
+      }
+      count+=ranges[at+9];
+    }
+    if(count)world.draw(start,count);
+  }
   const tex2=gl.TEXTURE_2D,tex3=gl.TEXTURE_3D;
   function texture(target,filter,repeat=false){
     const t=gl.createTexture();
@@ -83,21 +126,15 @@ async function makeWebGL(canvas, data, settings) {
     return t;
   }
   const textures={};
-  await Promise.all(['earth','soil','stone','rock'].map(async name=>{
-    const image=await loadImage(data,name);
+  await Promise.all(surfaces.map(async name=>{
+    const image=await track(loadImage(data,name));
     textures[name]=texture(tex2,gl.LINEAR_MIPMAP_LINEAR,true);
     gl.texImage2D(tex2,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
     gl.generateMipmap(tex2);
   }));
-  const actors=await glActors(data,gl,engine,texture);
-  const noise=new Uint8Array(48**3);
-  let seed=37;
-  for(let j=0;j<noise.length;j++){
-    seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;
-    noise[j]=seed&255;
-  }
+  const actors=await glActors(data,gl,engine,texture,track);
   textures.cloud=texture(tex3,gl.LINEAR,true);
-  gl.texImage3D(tex3,0,gl.R8,48,48,48,0,gl.RED,gl.UNSIGNED_BYTE,noise);
+  gl.texImage3D(tex3,0,gl.R8,48,48,48,0,gl.RED,gl.UNSIGNED_BYTE,volumeNoise());
   function target(w,h,depth=false,compare=false){
     const f=gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER,f);
@@ -128,14 +165,15 @@ async function makeWebGL(canvas, data, settings) {
   gl.bindFramebuffer(gl.FRAMEBUFFER,fireMap.f);
   gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
   const hearthStart=engine.hearthStart();
-  let base,lit,small,soft,state,lastTime;
+  let base,half,lit,small,soft,state,lastTime;
   function resize(w,h){
     if(soft && base.w===w && base.h===h)return;
-    for(const buf of [base,lit,small,soft])buf?.free();
+    for(const buf of [base,half,lit,small,soft])buf?.free();
     // If a target cannot be made, the next resize must start afresh.
-    base=lit=small=soft=undefined;
+    base=half=lit=small=soft=undefined;
     canvas.width=w;canvas.height=h;
     base=target(w,h,true);lit=target(w,h);
+    half=target(Math.ceil(w/2),Math.ceil(h/2));
     small=target(Math.ceil(w/4),Math.ceil(h/4));soft=target(small.w,small.h);
   }
   function pass({p,u},out,inputs={}){
@@ -162,6 +200,8 @@ async function makeWebGL(canvas, data, settings) {
   }
   function plane(){gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);}
   function draw(t,shot,blend,quality){
+    // The browser reports a lost context later, and starts afresh from there.
+    if(gl.isContextLost())return;
     const moved=lastTime!==t||guest!==(shot.guest??-1);
     if(moved){
       guest=shot.guest??-1;
@@ -192,11 +232,12 @@ async function makeWebGL(canvas, data, settings) {
     lastTime=t;
     pass(scene,base,textures);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    world.draw();cast.draw();
+    forest();cast.draw();
     actors.draw(state,maps=>pass(people,base,{...textures,...maps}));
     gl.disable(gl.DEPTH_TEST);
-    pass(air,lit,{...textures,colourMap:base.c,depthMap:base.z});
+    pass(air,half,{...textures,depthMap:base.z});
     gl.uniform1i(air.u.steps,quality);plane();
+    pass(combine,lit,{cloud:textures.cloud,colourMap:base.c,depthMap:base.z,marched:half.c});plane();
     pass(sparks,lit);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,tex2,base.z,0);
     gl.enable(gl.DEPTH_TEST);gl.depthMask(false);

@@ -1,12 +1,12 @@
 <!doctype html>
-<!-- CC0 ground and stone surfaces from Poly Haven via The Conclave. See CREDITS.md in the source archive. -->
+<!-- CC0 ground and stone surfaces from Poly Haven via The Conclave. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#090e12">
 <meta name="color-scheme" content="dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; media-src blob:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-3 -3 54 54'%3E%3Crect x='-3' y='-3' width='54' height='54' rx='10' fill='%23090e12'/%3E%3Cg fill='none' stroke='%23ebcf96' stroke-width='3.4' stroke-linejoin='round'%3E%3Ccircle cx='24' cy='24' r='17'/%3E%3Cpath d='M24 1 37 33H11ZM24 47 11 15H37Z'/%3E%3C/g%3E%3C/svg%3E">
 <title>The Conclave</title>
 <meta name="description" content="An interactive winter woodland scene. Five performers cast spells around a fire. Explore it, direct it and film it in your browser.">
@@ -22,12 +22,17 @@
 <main aria-label="The Conclave">
   <canvas id="scene" tabindex="0" aria-label="Elon, Mark, Jensen, Sam and Dario cast spells around a woodland fire. Drag to orbit. Scroll or pinch to zoom."></canvas>
   <div class="shade"></div>
+  <div id="welcome" role="group" aria-label="Start" hidden>
+    <p hidden>The scene is paused because your device asks for less motion.</p>
+    <button id="welcome-film"><svg><path d="M7 4v16l13-8Z"/></svg>Play the film</button>
+    <button id="welcome-look">Look around</button>
+  </div>
   <header>
     <h1><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17"/><path d="M24 1 37 33H11ZM24 47 11 15H37ZM2 24H46"/><path fill="currentColor" d="m24 15 3 9-3 9-3-9Z"/></svg>The Conclave</h1>
     <div class="tools rail">
       <button id="watch-guest" title="Invite the penguin (P)" aria-pressed="false" aria-label="Penguin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15C5 7 7 2 12 2s7 5 7 13c0 4-3 6-7 6s-7-2-7-6ZM6 9l-4 7 3-1m13-6 4 7-3-1M8 20l-2 2m10-2 2 2"/><path d="m10 9 2-1 2 1-2 2zm-4 3q6 3 12 0M9 6v.7m6-.7v.7"/></svg><span>Penguin</span></button>
       <button id="sound" aria-label="Enable sound" aria-pressed="false" title="Sound (M)"></button>
-      <button id="director" aria-label="Play director sequence" title="Director (9)" aria-pressed="false"><svg><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4M8 9v6l4-3Z"/></svg></button>
+      <button id="director" aria-label="Director" title="Director (9)" aria-pressed="false"><svg><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4M8 9v6l4-3Z"/></svg><span>Director</span></button>
       <button id="settings" aria-label="Scene and camera controls" title="Scene and camera controls" aria-expanded="false" aria-controls="panel"><svg><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button>
       <button id="expand" aria-label="Enter fullscreen" title="Fullscreen (F)"><svg><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
     </div>
@@ -35,6 +40,7 @@
   <aside id="panel" hidden aria-label="Scene controls">
     <div class="panel-head">
       <span class="kicker">The clearing</span>
+      <button id="show-controls" title="List of controls (?)">Controls</button>
       <button id="close-panel" aria-label="Close controls"><svg><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </div>
     <div class="tabbar" role="group" aria-label="Control sections">
@@ -52,10 +58,10 @@
         <button data-weather="3" aria-pressed="true"><svg><path d="M12 2v20M3.4 7l17.2 10M3.4 17 20.6 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l4-1-1-4m10 12-1-4 4-1M4 13l4 1-1 4M17 6l-1 4 4 1"/></svg>Snow</button>
       </div>
       <div class="setting"><span>Penguin in Director</span><button id="guest-toggle" aria-label="Include penguin visit in Director" aria-pressed="true">On</button></div>
-      <div class="setting"><label for="light">Time of day</label><select id="light"><option value="0">Moonlight</option><option value=".42">Blue hour</option><option value="1">Dawn</option></select></div>
+      <div class="setting"><label for="light">Time of day</label><select id="light" autocomplete="off"><option value="0">Moonlight</option><option value=".42">Blue hour</option><option value="1">Dawn</option></select></div>
       <label class="slider" for="wind">Wind <output id="wind-v">100%</output></label>
-      <input id="wind" type="range" min="0" max="180" value="100" step="5">
-      <div class="setting"><label for="speed">Playback</label><select id="speed"><option value=".125">⅛ speed</option><option value=".25">¼ speed</option><option value=".5">½ speed</option><option value="1" selected>Normal</option></select></div>
+      <input id="wind" type="range" autocomplete="off" min="0" max="180" value="100" step="5">
+      <div class="setting"><label for="speed">Playback</label><select id="speed" autocomplete="off"><option value=".125">⅛ speed</option><option value=".25">¼ speed</option><option value=".5">½ speed</option><option value="1" selected>Normal</option></select></div>
       <div class="row"><button id="step-back" title="Previous frame (,)">−1 frame</button><button id="step-next" title="Next frame (.)">+1 frame</button></div>
       <p id="storm-warning">Storm includes lightning flashes.</p>
     </section>
@@ -64,44 +70,52 @@
       <div class="row"><button id="auto-director">Director</button><button id="free">Free flight</button></div>
       <p id="flight-help" hidden>Drag to look. Use W A S D to fly, Q E to descend or climb. Hold Shift to move faster.</p>
       <label class="slider" for="lens">Focal length <output id="lens-v">35 mm</output></label>
-      <input id="lens" type="range" min="18" max="85" value="35">
+      <input id="lens" type="range" autocomplete="off" min="18" max="85" value="35">
       <label class="slider" for="focus">Focus <output id="focus-v">Auto</output></label>
-      <input id="focus" type="range" min="0" max="160" value="0">
+      <input id="focus" type="range" autocomplete="off" min="0" max="160" value="0">
       <label class="slider" for="aperture">Depth of field <output id="aperture-v">22%</output></label>
-      <input id="aperture" type="range" min="0" max="100" value="22">
+      <input id="aperture" type="range" autocomplete="off" min="0" max="100" value="22">
       <label class="slider" for="motion">Motion blur <output id="motion-v">35%</output></label>
-      <input id="motion" type="range" min="0" max="100" value="35" step="5">
-      <div class="row"><button id="reset-lens">Reset lens</button><button id="snapshot">Save frame</button></div>
+      <input id="motion" type="range" autocomplete="off" min="0" max="100" value="35" step="5">
+      <div class="row"><button id="reset-lens">Reset lens</button><button id="snapshot">Save frame</button><button id="copy-link" title="Copy a link to this view, weather and time of day">Copy link</button></div>
     </section>
     <section id="film-options" hidden>
       <div class="setting"><span>Camera path</span><output id="mark-count">0 points</output></div>
-      <div class="row"><button id="add-mark">Add position</button><button id="remove-mark">Undo</button></div>
+      <div class="row"><button id="add-mark" title="Add camera position (K)">Add position</button><button id="remove-mark">Undo</button></div>
       <label class="slider" for="duration">Path length <output id="duration-v">16 s</output></label>
-      <input id="duration" type="range" min="2" max="120" value="16">
+      <input id="duration" type="range" autocomplete="off" min="2" max="120" value="16">
       <div class="row"><button id="play-path">Play path</button><button id="save-path">Save</button><button id="load-path">Load</button></div>
       <input id="path-file" type="file" accept=".json,application/json" hidden>
       <p>Add at least two camera positions. Play traces the path in both directions.</p>
       <hr>
-      <div class="setting"><label for="movie-camera">Film</label><select id="movie-camera"><option value="director">Director</option><option value="ending">Penguin visit</option><option value="current">Current view</option><option value="path" id="custom-track">Saved path</option></select></div>
-      <div class="setting"><label for="movie-size">Size</label><select id="movie-size"><option value="1920" selected>1080p · 2 MB per second</option><option value="2560">1440p · 3 MB per second</option><option value="3840">4K · 7 MB per second</option></select></div>
-      <div class="setting"><label for="movie-time">Duration</label><select id="movie-time"><option value="6">6 s</option><option value="16">16 s</option><option value="24">24 s</option><option id="full-sequence" value="56" selected>56 s · Full</option></select></div>
-      <button id="record" class="primary">Export MP4</button>
+      <div class="setting"><label for="movie-camera">Film</label><select id="movie-camera" autocomplete="off"><option value="director">Director</option><option value="ending">Penguin visit</option><option value="current">Current view</option><option value="path" id="custom-track">Saved path</option></select></div>
+      <div class="setting"><label for="movie-shape">Shape</label><select id="movie-shape" autocomplete="off"><option value="wide" selected>Wide · 16:9</option><option value="upright">Upright · 9:16</option><option value="square">Square</option></select></div>
+      <div class="setting"><label for="movie-size">Size</label><select id="movie-size" autocomplete="off"><option value="1920" selected>1080p · 2 MB per second</option><option value="2560">1440p · 3 MB per second</option><option value="3840">4K · 7 MB per second</option></select></div>
+      <div class="setting"><label for="movie-time">Duration</label><select id="movie-time" autocomplete="off"><option value="6">6 s</option><option value="16">16 s</option><option value="24">24 s</option><option id="full-sequence" value="56" selected>56 s · Full</option></select></div>
+      <div class="row"><button id="record">Export MP4</button><button id="share-film" hidden>Share</button></div>
       <p id="film-hint">30 fps · Stereo · Full sequence takes 56 s</p>
     </section>
     <section id="display-options" hidden>
-      <div class="setting"><label for="quality">Resolution</label><select id="quality"><option value="auto">Automatic</option><option value="720">Up to 720p</option><option value="1080">Up to 1080p</option><option value="1440">Up to 1440p</option><option value="2160">Up to 4K</option></select></div>
+      <div class="setting"><label for="quality">Resolution</label><select id="quality" autocomplete="off"><option value="auto">Automatic</option><option value="720">Up to 720p</option><option value="1080">Up to 1080p</option><option value="1440">Up to 1440p</option><option value="2160">Up to 4K</option></select></div>
       <label class="slider" for="exposure">Exposure <output id="exposure-v">0 EV</output></label>
-      <input id="exposure" type="range" min="-12" max="12" value="0">
+      <input id="exposure" type="range" autocomplete="off" min="-12" max="12" value="0">
       <output id="stats"></output>
       <button id="diagnostics">Show performance</button>
-      <dl><dt>Orbit</dt><dd>Drag or ← →</dd><dt>Zoom</dt><dd>Pinch, scroll or + −</dd><dt>Camera</dt><dd>1 – 8</dd><dt>Director / Flight</dt><dd>9 / 0</dd><dt>Invite / dismiss penguin</dt><dd>P</dd><dt>Pause</dt><dd>Space</dd><dt>Hide controls</dt><dd>H or double-tap</dd></dl>
-      <button id="hide">Hide controls</button>
+      <div class="row"><button id="hide">Hide controls</button><button id="show-credits">Credits</button></div>
+      <p><a href="https://magrathean.uk/" target="_blank" rel="noopener">Magrathean UK</a></p>
     </section>
     <p id="compatibility" hidden>WebGL mode. Advanced lighting, weather and lens effects need WebGPU.</p>
   </aside>
+  <div id="path-bar" class="rail" role="group" aria-label="Camera path" hidden>
+    <button id="path-add" title="Add camera position (K)">Add position</button>
+    <span id="path-count"></span>
+    <button id="path-undo">Undo</button>
+    <button id="path-done" aria-label="Close the camera path bar"><svg><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </div>
   <output id="performance" hidden></output>
   <div id="rendering" hidden role="status">
     <span id="export-label">Preparing film</span><progress id="progress" max="1" value="0"></progress>
+    <small id="export-left"></small>
     <button id="stop-export">Cancel</button>
   </div>
   <div id="flight" class="rail" hidden>
@@ -124,6 +138,7 @@
       <button data-id="6" aria-label="Dario · Terracotta" title="Dario · Terracotta (7)" style="--tone:#ff9a3d"><svg><path d="M15 3a9.3 9.3 0 1 0 6 13A9.3 9.3 0 0 1 15 3ZM18 4v6m-3-3h6"/></svg></button>
       <span class="divider"></span>
       <button data-id="7" aria-label="Drift" title="Moving camera (8)"><svg><ellipse cx="12" cy="12" rx="11" ry="5" transform="rotate(-35 12 12)"/><circle cx="12" cy="12" r="2.5"/></svg><span>Drift</span></button>
+      <div id="caption" hidden></div>
     </nav>
     <div class="rail orbit">
       <button id="left" aria-label="Orbit left" title="Orbit left (←)"><svg><path d="m15 5-7 7 7 7"/></svg></button>
@@ -131,9 +146,38 @@
     </div>
   </footer>
   <button id="show" aria-label="Show controls" hidden><svg><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></svg></button>
-  <div id="loader" role="status">Entering the clearing</div>
-  <div id="failure" role="alert" hidden><p></p><button id="retry">Reload</button></div>
+  <div id="loader"><progress id="load-progress" max="1" value="0" aria-label="Loading"></progress><span id="loader-text" role="status">Entering the clearing</span></div>
+  <div id="failure" role="alert" hidden><h2></h2><p></p><button id="retry">Reload</button><details><summary>Details</summary><code></code></details></div>
   <div id="notice" role="status"></div>
+  <dialog id="controls" aria-labelledby="controls-title" closedby="any">
+    <div class="dialog-head"><h2 id="controls-title">Controls</h2><button aria-label="Close"><svg><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <dl>
+      <div><dt>Turn the camera</dt><dd>Drag<span class="keys"> or ← → ↑ ↓</span></dd></div>
+      <div><dt>Zoom</dt><dd>Pinch<span class="keys">, scroll or + −</span></dd></div>
+      <div><dt>Follow a performer</dt><dd>Coloured symbol<span class="keys"> or 3 – 7</span></dd></div>
+      <div><dt>Close-up</dt><dd>The same again</dd></div>
+      <div class="keys"><dt>Circle, Hearth, Drift</dt><dd>1, 2, 8</dd></div>
+      <div class="keys"><dt>Director</dt><dd>9</dd></div>
+      <div class="keys"><dt>Free flight</dt><dd>0</dd></div>
+      <div class="keys"><dt>Fly</dt><dd>W A S D</dd></div>
+      <div class="keys"><dt>Descend, climb</dt><dd>Q, E</dd></div>
+      <div class="keys"><dt>Fly faster</dt><dd>Hold Shift</dd></div>
+      <div class="keys"><dt>Invite or dismiss the penguin</dt><dd>P</dd></div>
+      <div class="keys"><dt>Sound</dt><dd>M</dd></div>
+      <div class="keys"><dt>Pause or resume</dt><dd>Space</dd></div>
+      <div class="keys"><dt>One frame back, forward</dt><dd>Comma, full stop</dd></div>
+      <div class="keys"><dt>Restart</dt><dd>R</dd></div>
+      <div class="keys"><dt>Full screen</dt><dd>F</dd></div>
+      <div class="keys"><dt>Add a camera position</dt><dd>K</dd></div>
+      <div><dt>Hide or show the controls</dt><dd>Double-tap the scene<span class="keys"> or H</span></dd></div>
+      <div class="keys"><dt>Close the panel</dt><dd>Escape</dd></div>
+      <div class="keys"><dt>This list</dt><dd>?</dd></div>
+    </dl>
+  </dialog>
+  <dialog id="credits" aria-labelledby="credits-title" closedby="any">
+    <div class="dialog-head"><h2 id="credits-title">Credits</h2><button aria-label="Close"><svg><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <!--CREDITS-->
+  </dialog>
 </main>
 <script>/*APP*/</script>
 </body>

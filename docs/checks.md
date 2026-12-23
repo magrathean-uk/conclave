@@ -15,11 +15,12 @@ EXPORT_WIDTH=3840 npm run test:hosted
 | Command | What to check |
 | --- | --- |
 | `npm test` | Rebuilds the scene and both editions. Checks the cast, engine, visit, motion, gestures and website edition, then Chrome playback, temporal rendering, recovery and film export in the standalone player |
-| `npm run test:site` | Opens the website edition in Chrome from a local subdirectory. Checks that it starts without errors, requests every asset once and contacts no other host |
+| `npm run test:site` | Opens the website edition in Chrome from a local subdirectory. Checks that it starts without errors, requests every asset of the scene once and contacts no other host |
 | `npm run test:engines` | WebKit playback, frame reconstruction and film export, then WebGL 2 in Chrome and WebKit |
 | `npm run test:gestures` | Finger clearance over 14,400 poses per actor. Checks framing for 25 frames around each spell release in four aspect ratios |
-| `npm run test:gallery` | Rebuilds the guide and checks both editions at desktop and phone widths in Chrome and WebKit |
+| `npm run test:gallery` | Compares the guide and its images with the recorded checksums, writes `dist/cast.html` and checks both editions at desktop and phone widths in Chrome and WebKit |
 | `npm run test:hosted` | Serves the website in a local subdirectory, loads the assets and exports a one-second clip in Chrome and WebKit |
+| `npm run check:live` | Compares the published page with this checkout: policy, version, build digest and the content of every asset. It only reads. See [Publishing](publishing.md) |
 
 On a Mac, `EXPORT_WIDTH=3840 npm run test:safari` opens a temporary page on the
 loopback interface in Safari. The page controls its own copy of the scene and returns
@@ -41,8 +42,10 @@ npm run study -- comparison/The-Conclave-2.1.html build/motion-study.mp4
 ```
 
 The first command compares joint transforms at 30 fps. The second shows the two
-players side by side with motion blur off. The last 23 seconds sample 120 poses per
-second and show them at 30 fps so you can inspect a turn or a release.
+players side by side with motion blur and depth of field off. Each side is labelled with
+the version in its page, or with the filename if the page has none. The last 23 seconds
+sample 120 poses per second and show them at 30 fps so you can inspect a turn or a
+release.
 
 ## Measure playback and rendering
 
@@ -58,9 +61,17 @@ A local copy of the player records animation callbacks at native 4K through Dire
 an orbit and a portrait. Results and matching stills go to `build/pacing/`. Set
 `IMAGES_ONLY=1` to skip the timed portion. The Safari command needs macOS.
 
+`SCALE=1620/2160` plays at that internal resolution and `SCALE=auto` lets the player
+choose. `START` and `SECONDS` play one stretch of Director. The report names the longest
+gap and the scene time at which it ended. Each of these runs has its own folder, such as
+`build/pacing/chrome-1620/`.
+
 Use the benchmark for rendering throughput. It draws 15 warm-up frames and waits for
 each group of three GPU submissions. Display refresh, window size and browser
 scheduling also affect live playback.
+
+On a 4K display, automatic quality steps through 2160, 1800, 1620 and 1440 lines. In
+WebGL mode it can go further down, to 1080 and 720.
 
 ```sh
 HEIGHTS=1080,1440,2160 SAMPLES=210 npm run bench -- chrome
@@ -74,6 +85,9 @@ VIEW=portrait WEATHER=3 OUTPUT_HEIGHT=2160 HEIGHTS=2160,1800,1620,1440 SAMPLES=9
 `portrait` or `guest`. Set `OUTPUT_HEIGHT=2160` to compare internal resolutions with
 the same 4K output. The [film settings](build-and-capture.md#capture-from-the-command-line)
 list the weather numbers.
+
+`SCALE=1620/2160` draws each height at that internal resolution. `PROFILE=1` adds the mean
+and the longest GPU time of every pass, where the browser has a GPU clock.
 
 The [recorded results](../CHECKS.md) separate the continuous playback checks from
 the earlier measurements on one Mac. They include frame intervals, joint angles,

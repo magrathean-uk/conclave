@@ -3,18 +3,18 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const {queue}=device;
   const errors=[];
   let released=false,ready=false,early;
-  const lose=reason=>{
+  const lose=(reason,memory=false)=>{
     // The caller handles a failed start itself. Keep the first reason for it.
     if(!ready){early??=reason||'WebGPU error';return}
     if(released)return;
     released=true;
-    onLoss(reason);
+    onLoss(reason,memory);
   };
   device.lost.then(info=>lose(info.message||'WebGPU device lost'));
   device.addEventListener('uncapturederror',event=>{
     errors.push(event.error.message);
     console.error(event.error.message);
-    lose(event.error.message);
+    lose(event.error.message,event.error instanceof GPUOutOfMemoryError);
   });
   const check=()=>{if(early)throw Error(early)};
   const watch=()=>{device.pushErrorScope('validation');device.pushErrorScope('out-of-memory')};
@@ -31,11 +31,16 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const shaders=tools.compile(data,format);
   // A throw before the shared wait below must not leave this rejection unhandled.
   shaders.catch(()=>{});
-  const engine=await openEngine(data);
+  const track=countLoads(Object.keys(data.images).length+data.cast.length+3,(done,total)=>{if(!early)progress(done,total)});
+  // This opens two files, the engine and its motion.
+  const opening=openEngine(data);
+  track(opening);
+  const engine=await track(opening);
   check();
   const groups=engine.prepare();
   const memory=engine.memory.buffer;
-  const mapsPromise=materials(device,engine,tools,data,progress);
+  const mapsPromise=materials(device,engine,tools,data,track,check);
+  mapsPromise.catch(()=>{});
   const {STORAGE,INDIRECT,UNIFORM,VERTEX,INDEX}=GPUBufferUsage;
   // Keep the strike points fixed. Only the local clock reveals the trail.
   const g=new Float32Array(100+26*4+10*4+4);
@@ -83,7 +88,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const field=label=>[0,1].map(i=>texture(label+' '+i,'rgba8unorm',...grid,'field'));
   const gas=field('Fuel, heat, smoke and emission'),flow=field('Velocity and pressure');
   const [pipelines,maps,plants,people]=await Promise.all([
-    shaders,mapsPromise,plantMeshes(data,engine,tools),gpuActors(data,device,tools,engine)
+    shaders,mapsPromise,plantMeshes(data,engine,tools,track),gpuActors(data,device,tools,engine,track)
   ]);
   check();
   await verify();
@@ -99,26 +104,27 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   });
   const rw='rgba8unorm';
   const bundle=device.createRenderBundleEncoder({colorFormats:surfaceFormats,depthStencilFormat:'depth24plus'});
-  bundle.setPipeline(pipelines.ground.pipe);
-  bundle.setBindGroup(0,common);bundle.setBindGroup(1,soil);
-  forest.bindMotion(bundle);bundle.drawIndexedIndirect(draws,0);
+  // The ground costs the most per pixel, so what stands on it comes first.
+  // The plants find their outline in the fragment stage and come last.
   bundle.setPipeline(pipelines.surface.pipe);
   bundle.setBindGroup(0,common);bundle.setBindGroup(1,terrain);
-  forest.bindMotion(bundle);
-  for(let i=1;i<groups;i++)bundle.drawIndexedIndirect(draws,i*20);
   cast.bindMotion(bundle);
   bundle.drawIndexed(spans[5]);
+  forest.bindMotion(bundle);
+  for(let i=1;i<groups;i++)bundle.drawIndexedIndirect(draws,i*20);
+  bundle.setPipeline(pipelines.ground.pipe);bundle.setBindGroup(1,soil);
+  bundle.drawIndexedIndirect(draws,0);
+  plants(bundle,pipelines.botany,common,maps);
+  const surface=bundle.finish({label:'Culled clearing and ensemble'});
   const cameo=device.createRenderBundleEncoder({colorFormats:surfaceFormats,depthStencilFormat:'depth24plus'});
   cameo.setPipeline(pipelines.surface.pipe);
   cameo.setBindGroup(0,common);cameo.setBindGroup(1,terrain);
   cast.bindMotion(cameo);
   cameo.drawIndexed(spans[6]-spans[5],1,spans[5]);
   const penguin=cameo.finish({label:'Penguin'});
-  plants(bundle,pipelines.botany,common,maps);
   const shadowPlants=device.createRenderBundleEncoder({colorFormats:[],depthStencilFormat:'depth24plus'});
   plants(shadowPlants,pipelines.plantShadows,common,maps);
   const foliageShadows=shadowPlants.finish();
-  const surface=bundle.finish({label:'Culled clearing and ensemble'});
   await verify();
   // Claim the visible canvas only after every module and texture is ready.
   check();
@@ -127,19 +133,41 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   context.configure({device,format,alphaMode:'opaque',colorSpace:'srgb'});
   let guest=-1;
   let internalWidth=0,internalHeight=0;
+  let waiting,wanted,box;
   let buffers,bindings,previous,oldTime,oldWeather,oldBreeze,lastShot,lastEdit,moonTime,frame=0,index=0,simFrame=-1,fieldIndex=0;
   const timer=gpuClock(device);
   const result={timings:timer?.metrics,kind:'WebGPU',adapter:adapter.info?.architecture||'hardware',compression:device.features.has('texture-compression-bc')?'BC1':'RGBA',groups,engine,
     errors,draw,resize,device,clearShutter,get internal(){return [internalWidth,internalHeight]},settle:()=>queue.onSubmittedWorkDone(),state:()=>state,
     reset(){previous=null;oldTime=moonTime=undefined;simFrame=-1;frame=0;index=0;fieldIndex=0},
-    dispose(){released=true;context.unconfigure();device.destroy()}
+    dispose(){released=true;clearTimeout(waiting);context.unconfigure();device.destroy()}
   };
+  const boxSize=()=>canvas.clientWidth+' '+canvas.clientHeight;
   function resize(w,h,scale=1){
+    // While the window changes, CSS stretches the picture. Make new targets once
+    // its size has been stable for 100 ms. Films and the first frame cannot wait.
+    if(!recording&&box&&box!==boxSize()&&(canvas.width!==w||canvas.height!==h)){
+      clearTimeout(waiting);
+      wanted=[w,h,scale];
+      waiting=setTimeout(()=>{if(!released){allocate(...wanted);redraw()}},100);
+      return;
+    }
+    allocate(w,h,scale);
+  }
+  function allocate(w,h,scale){
+    clearTimeout(waiting);wanted=null;
+    // A film has its own size. After it the window gets its targets back at once.
+    box=recording?null:boxSize();
     const iw=Math.max(1,Math.round(w*scale)),ih=Math.max(1,Math.round(h*scale));
-    if(buffers&&canvas.width===w&&canvas.height===h&&internalWidth===iw&&internalHeight===ih)return;
+    const same=buffers&&canvas.width===w&&canvas.height===h;
+    if(same&&internalWidth===iw&&internalHeight===ih)return;
+    // The history has the output size. It survives a change of the internal size,
+    // once the last jitter is in the new pixels.
+    if(same&&previous){previous[18]*=iw/internalWidth;previous[19]*=ih/internalHeight}
+    else previous=null;
     internalWidth=iw;internalHeight=ih;
     clearShutter();
-    if(buffers)for(const b of Object.values(buffers))b.free();
+    const kept=same?{ping:buffers.ping,pong:buffers.pong}:{};
+    if(buffers)for(const [name,b] of Object.entries(buffers))if(!kept[name])b.free();
     // An internal tier change must leave the presented surface intact.
     if(canvas.width!==w)canvas.width=w;
     if(canvas.height!==h)canvas.height=h;
@@ -148,7 +176,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     buffers={
       albedo:target('Albedo'),emit:target('Emissive',1,'rgba8uint'),params:target('Material',1,'rgba8uint'),shade:target('Opaque light'),shape:target('Normals and reflection'),
       z:target('View depth',1,'depth24plus'),air:target('Integrated fog',2),flame:target('Fire volume',2),contact:target('Horizon occlusion',2,'r8unorm'),
-      gloss:target('Wet reflections',2),lit:target('Volume and sparks'),velocity:target('Motion',1,'rgba16float'),ping:display('Temporal A'),pong:display('Temporal B'),
+      gloss:target('Wet reflections',2),lit:target('Volume and sparks'),velocity:target('Motion',1,'rgba16float'),ping:kept.ping??display('Temporal A'),pong:kept.pong??display('Temporal B'),
       small:target('Bloom X',4),soft:target('Bloom Y',4)
     };
     const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,velocity,ping,pong,small,soft}=buffers;
@@ -163,9 +191,12 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
       vertical:pipelines.vertical.bind(small),
       finish:history.map(tex=>pipelines.finish.bind(tex,soft,z,velocity,params,lit,lit))
     };
-    previous=null;
   }
   const jitter=[[0,-.1667],[-.25,.1667],[.25,-.3889],[-.375,-.0556],[.125,.2778],[-.125,-.2778],[.375,.0556],[-.4375,.3889]];
+  // Shaders count time in 32 bits, which move on in steps of 4 ms after nine
+  // hours and make slow motion stutter. Start again before that, at a moment when
+  // the logs and the wind stand almost as they do at the start.
+  const cycle=28186.97;
   function clearShutter(){
     if(!buffers?.shutter)return;
     buffers.shutter.free();
@@ -176,15 +207,15 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     const visit=(shot.guest??-1);
     const guestChanged=visit!==guest;
     const newScene=(visit>=0)!==(guest>=0);
+    const weather=climate(engine,settings,t);
     const posed=t!==oldTime||guestChanged||oldBreeze!==settings.breeze||oldWeather!==settings.weather;
     if(posed){
       guest=visit;
-      engine.guestCue(guest,settings.breeze);
+      engine.guestCue(guest,settings.breeze,engine.airDrive(),weather[3]);
       state=new Float32Array(memory,engine.frame(t),40);
       cast.upload();actors.upload();
     }
     updateCamera(engine,state,shot,canvas.width/canvas.height,blend);
-    const weather=climate(engine,settings,t);
     const changed=oldWeather!==settings.weather||oldBreeze!==settings.breeze;
     const cut=!previous||newScene||changed||t<oldTime||t-oldTime>.25||(lastShot!==shot.id&&blend===1)||lastEdit!==shot.edit;
     const jittering=!shot.still&&!settings.noTAA;
@@ -194,12 +225,14 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     const distance=Math.hypot(state[30]-state[33],state[31]-state[34],state[32]-state[35]);
     let focus=settings.focus||shot.pose?.focus||distance;
     let aperture=settings.aperture;
-    if(shot.followGuest&&guest<16.09&&(guest<8.779||guest>=13.18)){
+    // Focus on Ping's face where he is the subject of the shot.
+    const take=shot.followGuest?engine.guestShot(guest):-1;
+    if([0,1,2,5].includes(take)){
       const face=new Float32Array(memory,engine.guestPosition()+24,3);
       let z=0;
       for(let i=0;i<3;i++)z+=(face[i]-state[30+i])*(state[33+i]-state[30+i]);
       if(!settings.focus)focus=Math.max(.2,z/distance-.114);
-      aperture=Math.min(1,(guest<2.431?.38:guest>=13.18?.56:.86)*(settings.aperture/modes.aperture));
+      aperture=Math.min(1,(take===0?.38:take===5?.56:.86)*(settings.aperture/modes.aperture));
     }
     if(!shot.pose&&shot.id>=2&&shot.id<=6){
       // Automatic focus measures depth along the optical axis, not the
@@ -212,8 +245,9 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
       }
       aperture=Math.min(1,aperture*(1.83+1.27*(shot.portrait||0)));
     }
+    shown.focus=focus;
     g.set(state.subarray(30,33));g[3]=state[36];
-    g.set(state.subarray(33,36),4);g[7]=t;
+    g.set(state.subarray(33,36),4);g[7]=t%cycle;
     g.set(cut?g.subarray(0,8):previous.subarray(0,8),8);
     g.set([internalWidth,internalHeight,...delta],16);
     g.set([cut?0:previous[18],cut?0:previous[19],cut||!jittering ? 0 : sample ? .46 : .81,frame%8],20);
@@ -255,7 +289,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     for(let j=0;simFrame<target;j++){
       const step=steps[j];
       simFrame++;
-      queue.writeBuffer(step.tick,0,new Float32Array([Math.max(0,simFrame)/30,1/30,reset&&j===0?1:0,g[25]]));
+      queue.writeBuffer(step.tick,0,new Float32Array([(Math.max(0,simFrame)/30)%cycle,1/30,reset&&j===0?1:0,g[25]]));
       dispatch(encoder,'combustion',step.bind[fieldIndex],...grid.map(n=>n/4));
       fieldIndex=1-fieldIndex;
     }
@@ -278,7 +312,8 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
       pass.drawIndexed(spans[i+1]-spans[i],1,spans[i],0,face);
     }
     // By 12.67 s he sits on Sam's shoulder, so only the faces Sam reaches can see him.
-    if(guest>=0&&face!==0&&(guest<12.67||castsInto(face,3)))pass.drawIndexed(spans[6]-spans[5],1,spans[5],0,face);
+    // Single guard hairs are finer than a texel of these maps.
+    if(guest>=0&&face!==0&&(guest<12.67||castsInto(face,3)))pass.drawIndexed(engine.guestHairStart()-spans[5],1,spans[5],0,face);
     actors.shadow(pass,common,face);
     if(face===0)pass.executeBundles([foliageShadows]);
     pass.end();
@@ -290,6 +325,8 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   }
   function draw(t,shot,blend=1,quality=48,sample=0){
     if(released)return;
+    // A still takes the new size of the window even while that is changing.
+    if(wanted&&quality>48)allocate(...wanted);
     const {cut,changed,posed}=writeFrame(t,shot,blend,quality,sample);
     if(sample&&!buffers.shutter){
       const {soft,z,velocity,params,lit}=buffers;
@@ -305,7 +342,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     if(t!==oldTime||changed||cut)for(let j=0;j<11;j++)shadow(encoder,faces[j],j+1);
     const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,velocity,small,soft}=buffers;
     const pass=encoder.beginRenderPass({label:'PBR surfaces',timestampWrites:timer?.mark('materials'),colorAttachments:[attachment(albedo),attachment(shape),attachment(emit),attachment(params),attachment(velocity)],depthStencilAttachment:depth(z.view)});
-    pass.executeBundles(guest>=0?[surface,penguin]:[surface]);actors.draw(pass,common,state);pass.end();
+    actors.draw(pass,common,state,canvas.width/canvas.height);pass.executeBundles(guest>=0?[penguin,surface]:[surface]);pass.end();
     screen(encoder,'lighting',shade,bindings.lighting);
     screen(encoder,'aerial',[air,flame,contact],bindings.aerial[fieldIndex]);
     if(g[44])screen(encoder,'puddles',buffers.gloss,bindings.puddles);

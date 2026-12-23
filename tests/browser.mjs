@@ -14,7 +14,15 @@ try{
   const page=await browser.newPage({reducedMotion:'reduce',viewport:{width:1280,height:720}});
   page.on('pageerror',e=>errors.push(String(e)));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
-  page.on('request',r=>{if(!r.url().startsWith('data:')&&!r.url().startsWith('blob:')&&!r.url().startsWith(new URL('assets/',url).href)&&r.url()!==url)errors.push(r.url())});
+  page.on('request',r=>{if(!r.url().startsWith('data:')&&!r.url().startsWith('blob:')&&!r.url().startsWith(new URL('assets/',url).href)&&r.url().split('#')[0]!==url)errors.push(r.url())});
+  // Which of these controls cannot be pressed at their centre?
+  await page.addInitScript(()=>{
+    window.unreachable=list=>[...list].filter(el=>{
+      if(el.closest('[hidden]'))return false;
+      const r=el.getBoundingClientRect();
+      return r.x<0||r.y<0||r.right>innerWidth+1||r.bottom>innerHeight+1||!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }).map(el=>el.outerHTML.slice(0,60));
+  });
   // Listen to what reaches the speakers. The player builds its own context.
   if(name==='chrome')await page.addInitScript(()=>{
     window.AudioContext=class extends AudioContext{
@@ -28,8 +36,7 @@ try{
   });
   await page.goto(url);
   await page.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden,null,{timeout:25000});
-  const failure=await page.locator('#failure p').textContent();
-  assert(!failure,failure);
+  assert(await page.locator('#failure').isHidden(),await page.locator('#failure').innerText());
   assert.equal(await page.locator('#play').getAttribute('aria-label'),'Play');
   const check=async()=>{
     await page.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok()))));
@@ -51,6 +58,21 @@ try{
     const mean=pixels.reduce((a,b)=>a+b)/pixels.length;
     return {mean,deviation:Math.sqrt(pixels.reduce((a,b)=>a+(b-mean)**2,0)/pixels.length),pixels};
   });
+  // The choice at the start must leave the other controls free, also on a phone.
+  await page.locator('#welcome-film').waitFor();
+  assert.match(await page.textContent('#welcome'),/less motion/i);
+  assert.equal((await page.textContent('#welcome-look')).trim(),'Play');
+  for(const [width,height] of [[320,568],[844,390],[1280,720]]){
+    await page.setViewportSize({width,height});await check();
+    assert.deepEqual(await page.evaluate(()=>unreachable(document.querySelectorAll('#welcome button,header button,footer button'))),[],
+      'With the welcome at '+width+' × '+height);
+  }
+  await page.click('#welcome-look');
+  await page.waitForFunction(()=>!paused);
+  await page.locator('#welcome').waitFor({state:'hidden'});
+  await page.click('#play');
+  await page.keyboard.press('r');
+  assert.deepEqual(await page.evaluate(()=>[paused,sceneTime,mode]),[true,0,'orbit']);
   await check();
   await page.screenshot({path:'build/'+name+'-'+(webgpu?'webgpu':'webgl')+'-wide.png'});
   const pictures=[];
@@ -85,11 +107,22 @@ try{
   await page.locator('#restart').click();
   assert.equal(await page.evaluate(()=>sceneTime),0);
   await page.keyboard.press('4');
+  await page.click('#settings');
   await page.mouse.move(420,370);await page.mouse.down();await page.mouse.move(670,410,{steps:4});await page.mouse.up();
   // Dragging right turns the scene with the pointer, so the camera orbits left.
   // 250 of 1280 pixels give a yaw of -0.84.
   const yaw=await page.evaluate(()=>shot.yaw);
   assert(yaw<-.24,'Drag orbits the wrong way or too little, yaw '+yaw);
+  assert(await page.locator('#panel').isVisible(),'A drag closes the panel');
+  // A tap closes it only where it covers much of the picture. Wait between the
+  // two, because a double tap hides the controls.
+  await page.mouse.click(420,370);
+  assert(await page.locator('#panel').isVisible(),'A tap in a wide window closes the panel');
+  await page.setViewportSize({width:800,height:720});await check();
+  await page.waitForFunction(()=>performance.now()-lastTap>330);
+  await page.mouse.click(300,370);
+  assert(await page.locator('#panel').isHidden(),'A tap in a narrow window leaves the panel open');
+  await page.setViewportSize({width:1280,height:720});await check();
   await page.keyboard.press('+');
   assert(await page.evaluate(()=>shot.zoom<1));
   // The scene is paused here and live sound needs it to play.
@@ -172,6 +205,10 @@ try{
   assert.equal(await page.getAttribute('#watch-guest','aria-pressed'),'false');
   await page.keyboard.press('9');
   await page.waitForFunction(()=>mode==='director'&&!paused);
+  // Restart keeps Director and begins the film again.
+  await page.evaluate(()=>{sceneTime=cinema.startedAt+20});
+  await page.click('#restart');
+  await page.waitForFunction(()=>mode==='director'&&!paused&&activeView().edit===0,null,{timeout:4000});
   const cut=await page.evaluate(()=>{
     togglePause();
     sceneTime=cinema.startedAt+38.975;
@@ -257,6 +294,14 @@ try{
   await page.evaluate(()=>{shot.yaw+=.42;redraw()});await check();
   await page.locator('#add-mark').click();
   assert.equal(await page.evaluate(()=>cinema.count),2);
+  // With the panel closed, the small bar carries on with the path.
+  await page.click('#close-panel');
+  assert.match(await page.textContent('#path-count'),/2/);
+  await page.click('#path-undo');
+  assert.equal(await page.evaluate(()=>cinema.count),1);
+  await page.click('#path-add');
+  assert.equal(await page.evaluate(()=>cinema.count),2);
+  await page.click('#settings');
   const path=await page.evaluate(()=>cinema.serialise());
   const marks=JSON.parse(path);
   assert.equal(marks.version,2);
@@ -278,33 +323,62 @@ try{
   await page.waitForFunction(()=>mode==='path'&&!paused);
   await check();
   assert(await page.evaluate(()=>activeView().pose!=null&&activeView().guest>=24));
+  // The switch is for Director, so a visit called from the header goes on.
   await page.evaluate(()=>{togglePause();byId('guest-toggle').click()});
-  assert(await page.evaluate(()=>mode==='path'&&activeView().guest==null));
-  await page.evaluate(()=>choose(0));
-  await page.reload();await page.waitForFunction(()=>document.body.dataset.ready);
+  assert(await page.evaluate(()=>mode==='path'&&!settings.penguin&&activeView().guest>=24));
+  // The path survives a reload, and a link opens the view it names.
+  await page.evaluate(()=>{choose(0);location.hash='view=dario&weather=rain&light=dawn'});
+  await page.reload();await page.waitForFunction(()=>document.body.dataset.ready&&shot.id===6);
   assert.equal(await page.evaluate(()=>cinema.count),2);
+  if(webgpu)assert.deepEqual(await page.evaluate(()=>[settings.weather,settings.dawn]),[1,1]);
+  // This device asks for less motion, so a second link must not start any.
+  await page.evaluate(()=>{location.hash='film'});
+  await page.waitForFunction(()=>mode==='director');
+  assert(await page.evaluate(()=>paused),'A link starts motion that the device asked not to see');
+  await page.evaluate(()=>choose(0));
   for(const [width,height] of [[390,844],[844,390],[320,568],[768,1024],[1024,768]]){
     await page.setViewportSize({width,height});await check();
-    const clipped=await page.evaluate(()=>Array.from(document.querySelectorAll('header button,footer button')).filter(b=>{
-      if(b.hidden)return false;
-      const r=b.getBoundingClientRect();
-      return r.x<0||r.y<0||r.right>innerWidth+1||r.bottom>innerHeight+1||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-    }).map(b=>b.outerHTML.slice(0,60)));
-    assert.deepEqual(clipped,[],width+' × '+height+' '+clipped);
-    if(width>620||width>height)continue;
-    // The open sheet on an upright phone keeps the subject and the buttons free.
+    const size=width+' × '+height;
+    assert.deepEqual(await page.evaluate(()=>unreachable(document.querySelectorAll('header button,footer button'))),[],size);
     await page.click('#settings');
-    const covered=await page.evaluate(()=>{
-      const reach=el=>{
-        const r=el.getBoundingClientRect();
-        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-      };
-      const hidden=[...document.querySelectorAll('footer button')].filter(el=>!reach(el)).map(el=>el.outerHTML.slice(0,60));
-      if(document.elementFromPoint(innerWidth/2,innerHeight/2)!==canvas)hidden.push('middle of the picture');
-      return hidden;
-    });
-    assert.deepEqual(covered,[],'Under the open panel at '+width+' × '+height+' '+covered);
+    // The open sheet on an upright phone keeps the subject and the buttons free.
+    if(width<=620&&width<=height)assert.deepEqual(await page.evaluate(()=>{
+      const covered=unreachable(document.querySelectorAll('footer button'));
+      if(document.elementFromPoint(innerWidth/2,innerHeight/2)!==canvas)covered.push('middle of the picture');
+      return covered;
+    }),[],'Under the open panel at '+size);
+    // Every tab, and the last control of its section once it is scrolled into view.
+    assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('[data-tab]')].flatMap(tab=>{
+      tab.click();
+      const covered=unreachable([tab]);
+      const last=[...byId(tab.dataset.tab).querySelectorAll('button,select,input')].filter(el=>!el.closest('[hidden]')).at(-1);
+      last.scrollIntoView({block:'center'});
+      return [...covered,...unreachable([last])];
+    })),[],'In the panel at '+size);
     await page.click('#close-panel');
+    // Free flight with a path in progress, then the box shown during an export.
+    assert.deepEqual(await page.evaluate(()=>{
+      flight();byId('add-mark').click();
+      const covered=unreachable(document.querySelectorAll('#flight button,#path-bar button,footer button'));
+      if(byId('flight').hidden)covered.push('flight buttons');
+      byId('remove-mark').click();choose(0);
+      byId('rendering').hidden=false;
+      covered.push(...unreachable([byId('stop-export')]));
+      byId('rendering').hidden=true;
+      return covered;
+    }),[],'In flight or during an export at '+size);
+    if(width!==390)continue;
+    // An upright phone gets a wider lens. The slider must start from that one.
+    await check();
+    const [lens,touched]=await page.evaluate(()=>{
+      const slider=byId('lens'),lens=renderer.state()[36];
+      slider.dispatchEvent(new Event('input'));
+      renderer.draw(sceneTime,activeView(),1,48);
+      const touched=renderer.state()[36];
+      byId('reset-lens').click();
+      return [lens,touched];
+    });
+    assert(Math.abs(touched/lens-1)<.06,'The first touch of Focal length changes the lens from '+lens+' to '+touched);
   }
   await check();
   await page.close();
@@ -315,7 +389,12 @@ try{
   moving.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
   await moving.goto(url);
   await moving.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden,null,{timeout:25000});
-  assert.equal(await moving.locator('#failure p').textContent(),'');
+  assert(await moving.locator('#failure').isHidden(),await moving.locator('#failure').innerText());
+  await moving.click('#welcome-film');
+  await moving.waitForFunction(()=>mode==='director'&&!paused);
+  assert.equal(await moving.getAttribute('#sound','aria-pressed'),'true');
+  await moving.locator('#welcome').waitFor({state:'hidden'});
+  await moving.evaluate(()=>{togglePause();choose(0)});
   const glide=await moving.evaluate(async()=>{
     const frame=()=>new Promise(requestAnimationFrame);
     const eye=()=>Array.from(renderer.state().slice(30,33));
@@ -336,6 +415,10 @@ try{
   assert(first<way*.6,'The glide starts with a jump of '+first+' of '+way+' m');
   // The last frame of the glide draws the view with blend 1, so expect 0.
   assert(gap(steps.at(-1),target)<.02,'The glide stops short of its view by '+gap(steps.at(-1),target)+' m');
+  // A link can open the film too.
+  await moving.evaluate(()=>{location.hash='film'});
+  await moving.reload();
+  await moving.waitForFunction(()=>document.body.dataset.ready&&mode==='director',null,{timeout:25000});
   assert.deepEqual(errors,[]);
-  console.log(name,webgpu?'WebGPU with weather':'WebGL 2 fallback','controls, playback, paths and responsive layouts passed');
+  console.log(name,webgpu?'WebGPU with weather':'WebGL 2 fallback','controls, welcome, links, playback, paths and responsive layouts passed');
 }finally{await browser.close()}

@@ -39,6 +39,8 @@ void pile(Mesh& m,Space s,bool head){
         // Remove the seam from the normals at the duplicate meridian.
         m.v[i].n=unit(s.dir(d*V{.926f,1,1.02f}));
     }
+}
+void strands(Mesh& m,const Space& s,bool head){
     // Short, curled guard hairs break the silhouette. The same seed and
     // strand count keep the pile anchored to the head as it turns.
     int count=head?9600:6100;
@@ -62,12 +64,13 @@ void pile(Mesh& m,Space s,bool head){
         m.tri(first,first+1,first+2);
     }
 }
-void face(Mesh& m,const Pose& a,F t){
+void face(Mesh& m,const Pose& a,double time){
+    const F t=F(time);
     const auto& h=a.skull;
     F tired=1-smooth((t-5.61f)/1.165f);
     F gaze=.116f*sn(t*2.89f)-.53f*hold(t,13.12f,13.44f,14.4f,14.7f)+.16f*a.walk;
     F pitch=.148f*tired-.231f*a.look+.224f*a.ride-.276f*hold(t,15.79f,16.06f,17,17.5f);
-    gaze=mix(gaze,.055f*sn(1.02f*t),a.resting)-.29f*a.glance;
+    gaze=mix(gaze,.055f*sn(angleAt(time,1.02f)),a.resting)-.29f*a.glance;
     pitch+=.091f*a.glance;
     const F eyeR=.0415f;
     for(int k=-1;k<=1;k+=2){
@@ -91,7 +94,7 @@ void face(Mesh& m,const Pose& a,F t){
         auto point=[&](F u,F v,bool upper,F r){
             F angle=(u-.5f)*3.42f;
             F arch=cs(angle);
-            F slope=.029f*sn(t*1.35f+k);
+            F slope=.029f*sn(angleAt(time,1.35f)+k);
             F roll=-k*sn(angle)*(.084f+.395f*tired-.14f*a.smile);
             F top=.363f+.718f*arch+roll+.132f*a.look+slope;
             F low=-.13f-.94f*arch+.195f*a.smile;
@@ -133,13 +136,14 @@ void face(Mesh& m,const Pose& a,F t){
         },b?amber:rgb(0xda6c16),BEAK);
         for(U i=start;i<m.nv;i++)m.v[i].c=m.v[i].c*(.78f+.23f*F((i-start)/36)/12);
     }
-    // Fresh snow clings to the top of the crown and to its outer edge.
+    // Fresh snow clings to the top of the crown and to its outer edge. There is
+    // only as much of it as on the ground.
     Random r{493112};
     for(int j=0;j<123;j++){
         F angle=tau*r(),v=r(.06f,.604f);
         V d=ring(angle)*sn(v)+up*cs(v);
         V p=h.p+h.dir(shape(d,true)+d*r(.0006f,.0049f));
-        F size=r(.0013f,.0056f)*(1-.72f*ramp(t,6,9));
+        F size=r(.0013f,.0056f)*(1-.72f*ramp(t,6,9))*flakes;
         m.oval({p},{size*1.23f,size*.73f,size},rgb(0xe6f0f7),FEATHER,5,3,.19f);
     }
 }

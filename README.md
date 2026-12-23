@@ -12,6 +12,9 @@
   <a href="https://github.com/magrathean-uk/conclave/releases">Releases</a>
 </p>
 
+This repository is private. The playing guide and the standalone player for offline use
+are for people with access to it. Everyone else can only open the website.
+
 - Runs in **Chrome and Safari** on recent hardware, with WebGPU and a WebGL fallback.
 - The **C++** engine builds the clearing and animates the cast in WebAssembly.
 - The **standalone player** works offline from a single HTML file.
@@ -25,12 +28,13 @@
 
 [Playing The Conclave](docs/play.md) covers the cameras, spell colours and penguin visit.
 [Building, capturing and checking](docs/build-and-capture.md) covers the player, website
-and film exports. The [documentation index](docs/README.md) links the engine notes,
+and film exports. [Publishing](docs/publishing.md) covers uploads, going back and release
+files. The [documentation index](docs/README.md) links the engine notes,
 artwork and performance results.
 
 For offline play, open the standalone HTML file from the
 [latest release](https://github.com/magrathean-uk/conclave/releases/latest).
-Building from source needs Node.js 26 or later and Zig 0.14.1.
+Building from source needs Node.js 26 or later and Zig 0.17.1.
 The [build guide](docs/build-and-capture.md#build-the-player) shows how to install Zig.
 
 ```sh

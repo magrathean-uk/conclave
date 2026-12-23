@@ -1,9 +1,13 @@
 // Publish two versions of the same reference guide. Only the local source
 // edition reads sibling files. The standalone copy includes the original bytes.
-import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+// --check writes only that copy and compares the rest with the tracked files.
+// --accept takes new or changed originals into the checksums.
+import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 const load=name=>readFileSync(name,'utf8');
+const [option]=process.argv.slice(2),check=option==='--check';
+assert(!option||check||option==='--accept','Use --check or --accept');
 const actors=JSON.parse(load('references/photos.json'));
 const markup=load('web/index.html');
 const spells=JSON.parse(load('assets/spells.json'));
@@ -25,6 +29,20 @@ for(const {asset,inputs} of prompts){
   assert(files.includes(asset));
   for(const input of inputs)assert(files.includes(input));
 }
+const sum=file=>createHash('sha256').update(readFileSync('references/'+file)).digest('hex');
+const sumFile='references/SHA256SUMS';
+const recorded=existsSync(sumFile)?load(sumFile):'';
+// No command makes these images, so a new checksum would hide a damaged one.
+if(option!=='--accept'){
+  const known=new Map(recorded.split('\n').map(line=>[line.slice(66),line.slice(0,64)]));
+  const changed=files.filter(file=>!file.startsWith('renders/')&&known.get(file)!==sum(file));
+  assert(!changed.length,'New or changed originals: '+changed.join(', ')+'. Restore them, or pass --accept to record them.');
+}
+// Write a tracked file, or only compare it.
+const publish=(file,text)=>{
+  if(!check)writeFileSync(file,text);
+  else assert(existsSync(file)&&load(file)===text,file+' is out of date. Run npm run gallery');
+};
 const template=load('tools/gallery.html');
 mkdirSync('dist',{recursive:true});
 for(const bundled of [false,true]){
@@ -34,11 +52,9 @@ for(const bundled of [false,true]){
   }));
   const js=JSON.stringify({people,media}).replaceAll('</','<\\/');
   const page=template.replace('/*DATA*/',()=>js);
-  writeFileSync(bundled?'dist/cast.html':'references/index.html',page);
+  if(bundled)writeFileSync('dist/cast.html',page);else publish('references/index.html',page);
 }
-writeFileSync('references/PHOTO-CREDITS.md',load('PHOTO-CREDITS.md'));
-const sums=[...files,'index.html','photos.json','prompts.json','PHOTO-CREDITS.md'].sort().map(file=>
-  createHash('sha256').update(readFileSync('references/'+file)).digest('hex')+'  '+file
-);
-writeFileSync('references/SHA256SUMS',sums.join('\n')+'\n');
-console.log(files.length+' images with credits in references/index.html and dist/cast.html');
+publish('references/PHOTO-CREDITS.md',load('PHOTO-CREDITS.md'));
+const sums=[...files,'index.html','photos.json','prompts.json','PHOTO-CREDITS.md'].sort().map(file=>sum(file)+'  '+file);
+publish(sumFile,sums.join('\n')+'\n');
+console.log(files.length+' images with credits in references/index.html and dist/cast.html'+(check?', checksums match':''));

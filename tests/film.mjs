@@ -5,6 +5,37 @@ import {pathToFileURL} from 'node:url';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const name=process.argv[2]||'chrome';
+// Follow the tables of both tracks to their chunks, as a player does.
+function chunks(bytes){
+  const boxes=(data,type)=>{
+    const found=[];
+    for(let at=0;at<data.length;){
+      const size=data.readUInt32BE(at);
+      assert(size>=8&&at+size<=data.length,'Broken box at '+at);
+      if(data.toString('ascii',at+4,at+8)===type)found.push(data.subarray(at+8,at+size));
+      at+=size;
+    }
+    return found;
+  };
+  const [media]=boxes(bytes,'mdat'),first=media.byteOffset-bytes.byteOffset;
+  const tracks=boxes(boxes(bytes,'moov')[0],'trak').map(trak=>{
+    const table=['mdia','minf','stbl'].reduce((data,type)=>boxes(data,type)[0],trak);
+    const words=type=>{
+      const [data]=boxes(table,type);
+      return Array.from({length:data.length/4},(_,i)=>data.readUInt32BE(i*4));
+    };
+    const sizes=words('stsz').slice(3),runs=words('stsc').slice(2);
+    let run=0,sample=0;
+    const list=words('stco').slice(2).map((start,i)=>{
+      while(runs[run+3]<=i+1)run+=3;
+      const inside=sizes.slice(sample,sample+=runs[run+1]);
+      return {start,end:start+inside.reduce((sum,v)=>sum+v,0)};
+    });
+    assert.equal(sample,sizes.length,'The chunks hold another number of samples');
+    return list;
+  });
+  return {first,last:first+media.length,tracks};
+}
 const browser=await ({chrome:chromium,webkit}[name]).launch({headless:true,...name==='chrome'?{channel:'chrome'}:{}});
 try{
   const page=await browser.newPage({acceptDownloads:true,reducedMotion:'reduce',viewport:{width:1120,height:720}});
@@ -37,6 +68,11 @@ try{
   await page.click('[data-tab="film-options"]');
   await page.selectOption('#movie-size','1920');
   await page.selectOption('#movie-time','6');
+  await page.evaluate(()=>{
+    window.timesLeft=[];
+    new MutationObserver(()=>timesLeft.push(byId('export-left').textContent.trim()))
+      .observe(byId('export-left'),{childList:true,characterData:true,subtree:true});
+  });
   const before=await page.evaluate(()=>JSON.stringify([paused,sceneTime,settings,mode,canvas.width,canvas.height]));
   await page.click('#record');
   await page.waitForFunction(()=>recording&&document.getElementById('progress').value>0);
@@ -45,8 +81,10 @@ try{
   const restored=()=>page.evaluate(()=>JSON.stringify([paused,sceneTime,settings,mode,canvas.width,canvas.height]));
   assert.equal(await restored(),before);
   await page.click('#settings');
+  await page.evaluate(()=>{timesLeft=[]});
   const [download]=await Promise.all([page.waitForEvent('download',{timeout:90000}),page.click('#record')]);
   await page.waitForFunction(()=>!recording);
+  assert(await page.evaluate(()=>timesLeft.some(Boolean)),'The export never says how long it will take');
   await download.saveAs('build/'+name+'-download.mp4');
   const bytes=readFileSync('build/'+name+'-download.mp4');
   assert(bytes.length>500000);
@@ -55,10 +93,18 @@ try{
   assert.equal(bytes.readUInt32BE(bytes.indexOf('stsz')+12),6*30);
   assert(bytes.subarray(bytes.indexOf('esds'),bytes.indexOf('esds')+34).includes(Buffer.from([5,2,0x11,0x90])),
       'AAC-LC 48 kHz stereo AudioSpecificConfig');
+  // Picture and sound alternate, and together they fill the media data.
+  const {first,last,tracks}=chunks(bytes);
+  assert.equal(tracks.length,2);
+  assert(tracks.every(track=>track.length>=6),'Chunks per track '+tracks.map(track=>track.length));
+  const order=tracks.flat().sort((a,b)=>a.start-b.start);
+  assert.equal(order[0].start,first);
+  assert.equal(order.at(-1).end,last);
+  for(const [i,chunk] of order.slice(1).entries())assert.equal(chunk.start,order[i].end,'Gap or overlap before chunk '+(i+2));
   assert.equal(await restored(),before);
   // Play the saved file. Its header alone cannot show a black or frozen
   // picture, or a silent channel.
-  const film=await page.evaluate(async data=>{
+  const watch=(bytes,times)=>page.evaluate(async([data,times])=>{
     const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
     const url=URL.createObjectURL(new Blob([bytes],{type:'video/mp4'}));
     const video=document.createElement('video');
@@ -74,7 +120,7 @@ try{
       const small=document.createElement('canvas');small.width=160;small.height=90;
       const g=small.getContext('2d',{willReadFrequently:true});
       const pictures=[];
-      for(const time of [1,5]){
+      for(const time of times){
         await wait('seeked',()=>{video.currentTime=time});
         g.drawImage(video,0,0,160,90);
         pictures.push(g.getImageData(0,0,160,90).data.filter((v,i)=>i%4<3));
@@ -85,14 +131,16 @@ try{
         const samples=sound.getChannelData(c);
         return Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length);
       });
-      return {width:video.videoWidth,height:video.videoHeight,duration:video.duration,levels,
+      return {width:video.videoWidth,height:video.videoHeight,duration:video.duration,sound:sound.duration,levels,
         peaks:pictures.map(p=>p.reduce((max,v)=>Math.max(max,v),0)),
         change:a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length};
     }finally{video.removeAttribute('src');video.load();URL.revokeObjectURL(url)}
-  },bytes.toString('base64'));
+  },[bytes.toString('base64'),times]);
+  const film=await watch(bytes,[1,5]);
   console.log(name,'saved film',film);
   assert.deepEqual([film.width,film.height],[1920,1080]);
   assert(Math.abs(film.duration-6)<.1,'Film duration');
+  assert(Math.abs(film.sound-6)<.15,'Sound duration '+film.sound);
   assert(film.peaks.every(v=>v>40),'Black frame');
   assert(film.change>.5,'Frozen picture');
   assert.equal(film.levels.length,2);
@@ -285,6 +333,48 @@ try{
   assert.equal(await hint(),normal);
   assert(await page.evaluate(()=>document.activeElement.id==='settings'&&!document.querySelector('[inert]')),
       'Controls still blocked');
+  // A second of upright film. Choose the shape first, because it can bring its
+  // own size and duration. The two small choices exist only here.
+  await page.click('#settings');
+  const small=async shape=>{
+    await page.selectOption('#movie-shape',shape);
+    await page.evaluate(()=>{
+      for(const [id,value] of [['movie-size','1280'],['movie-time','1']])
+        if(![...byId(id).options].some(option=>option.value===value))byId(id).add(new Option(value,value));
+    });
+    await page.selectOption('#movie-size','1280');
+    await page.selectOption('#movie-time','1');
+  };
+  await small('upright');
+  const [clip]=await Promise.all([page.waitForEvent('download',{timeout:90000}),page.click('#record')]);
+  await page.waitForFunction(()=>!recording);
+  assert.equal(await restored(),live);
+  const upright=await watch(readFileSync(await clip.path()),[.2,.8]);
+  console.log(name,'upright film',upright);
+  assert.equal(upright.width*16,upright.height*9,'Upright shape '+upright.width+' × '+upright.height);
+  assert(upright.height<=1280&&Math.abs(upright.duration-1)<.1);
+  assert(upright.peaks.every(v=>v>40),'Black upright frame');
+  // Lose the device between two frames. The player must say so, recover and
+  // export again. The wait lets the player hear of the loss first.
+  await page.click('#settings');
+  await small('wide');
+  await page.evaluate(()=>{
+    const engine=renderer,{device,settle}=engine;
+    let calls=0;
+    engine.settle=async()=>{
+      if(++calls===3){device.destroy();await device.lost;return}
+      return settle();
+    };
+    window.lostDevice=device;
+  });
+  await page.click('#record');
+  await page.waitForFunction(()=>!recording);
+  assert.equal(await hint(),'Rendering interrupted.');
+  await page.waitForFunction(()=>renderer?.device&&renderer.device!==lostDevice&&document.body.dataset.ready,null,{timeout:30000});
+  assert.equal(await restored(),live);
+  // The panel stays open after a failure.
+  await save();
+  assert.equal(await hint(),normal,'Old message after a loss');
   assert.deepEqual(errors,[]);
-  console.log(name,'MP4 saved, 180 frames, stereo track, cancellation and restored view passed');
+  console.log(name,'MP4 saved, 180 frames, stereo track, upright film, cancellation, device loss and restored view passed');
 }finally{await browser.close()}

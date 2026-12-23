@@ -19,6 +19,15 @@ V clearPath(V p,F margin){
     if(p.z<1.43f&&p.x<1.15f)p.x+=2.69f;
     return ground(p);
 }
+// Leaves carry a quarter of their flexibility in the fraction of the material
+// number. It grows with the height above the soil at the root. Leaves without
+// it, such as the ivy on the wall, do not move.
+void supple(Mesh& m,U first,F base){
+    for(U k=first;k<m.nv;k++){
+        F h=m.v[k].p.y-base;
+        m.v[k].mat+=smooth((h-.025f)*1.6f)*min(4,h)/4.0001f;
+    }
+}
 }
 #include "forest-detail.hpp"
 #include "winter.hpp"
@@ -64,20 +73,27 @@ void tree(Mesh& m,Random& r,V p,F h,F radius,bool near,bool plants){
                     canopy::branch(l,tip+d*.31f+up*.19f,e+up*.37f);
                     canopy::branch(l,tip-side*1.56f-up*.29f,e-up*.32f);
                 }
-            }else m.quad(l-e,l+e,tip+e*.25f,tip-e*.2f,colour,LEAF);
+            }else{
+                m.quad(l-e,l+e,tip+e*.25f,tip-e*.2f,colour,LEAF);
+                supple(m,m.nv-2,p.y);
+            }
             if(near){
                 for(int q=0;q<4;q++){
                     V u=mix(l,tip,r()), f=d*r(-.23f,.23f)+side*.2f-up*r(.08f,.32f);
                     V z=ring(tau*r())*.105f;
                     F shade=r(.75f,1.22f);
                     if(plants)canopy::branch(u,u+f*shade,z);
-                    else m.quad(u-z,u+z,u+f+z*.19f,u+f-z*.1f,colour*shade,LEAF);
+                    else{
+                        m.quad(u-z,u+z,u+f+z*.19f,u+f-z*.1f,colour*shade,LEAF);
+                        supple(m,m.nv-2,p.y);
+                    }
                 }
             }
         }
     }
 }
 void fern(Mesh& m,Random& r,V p,F size){
+    U first=m.nv;
     for(int j=0;j<7;j++){
         F a=j*2.4f+r()*.65f;
         V d=ring(a)*size,x=ring(a+1.57f)*size;
@@ -95,6 +111,7 @@ void fern(Mesh& m,Random& r,V p,F size){
             }
         }
     }
+    supple(m,first,p.y);
 }
 void ruin(Mesh& m,Random& r,Space s){
     V rock=rgb(0x978e80);
@@ -146,7 +163,6 @@ void ruin(Mesh& m,Random& r,Space s){
         m.box(yaw(p,r()*tau),{r(.1f,.44f),r(.08f,.4f),r(.1f,.35f)},rock*r(.6f,1.04f),STONE);
     }
 }
-U logIndices[11];
 void hearth(Mesh& m,Random& r,bool detailed){
     for(int j=0;j<18;j++){
         F a=tau*j/18;
@@ -158,7 +174,6 @@ void hearth(Mesh& m,Random& r,bool detailed){
         m.oval({p},{.077f,.047f,.072f},rgb(0xd43907)*r(.32f,1),COAL,7,4,.21f);
     }
     for(int j=0;j<10;j++){
-        logIndices[j]=m.ni;
         U start=m.nv;
         F a=j*2.4f;
         V p=ring(a)*.56f+up*.106f;
@@ -188,10 +203,20 @@ void hearth(Mesh& m,Random& r,bool detailed){
     }
 }
 U hearthOffset;
+constexpr int cells=148;
+// Height of the terrain mesh itself, which is the first thing in the buffer.
+F soil(const Mesh& m,V p){
+    F x=(p.x/70+.5f)*cells,z=(.5f-p.z/70)*cells;
+    int i=int(x),j=int(z);
+    x-=i;z-=j;
+    auto y=[&](int a,int b){return m.v[(j+b)*(cells+1)+i+a].p.y;};
+    return x+z<1?y(0,0)+x*(y(1,0)-y(0,0))+z*(y(0,1)-y(0,0))
+                :y(1,1)+(1-x)*(y(0,1)-y(1,1))+(1-z)*(y(1,0)-y(1,1));
+}
 void make(Mesh& m,bool plants=false){
     canopy::count=0;
     Random r{567982};
-    m.surface(148,148,[](F u,F v){
+    m.surface(cells,cells,[](F u,F v){
         F x=(u-.5f)*70,z=(.5f-v)*70;
         return ground({x,0,z});
     },rgb(0xe2d6c0),SOIL,false);
@@ -209,13 +234,28 @@ void make(Mesh& m,bool plants=false){
         F a=r()*tau,d=r(1,13);
         F s=d<3?r(.012f,.061f):r(.045f,d<7.4f?.35f:.62f);
         V p=clearPath(ground(ring(a)*d),s);
+        U base=m.nv,sunk=0;
         m.oval(yaw(p,a),{s,s*r(.33f,1.1f),s*r(.54f,1.31f)},rgb(0x817871)*r(.54f,1.03f),STONE,8,5,.24f);
+        // Drop the rows of the stone below the highest ring that lies in the soil.
+        for(U row=8;row<=16;row+=8){
+            bool buried=true;
+            for(U k=0;k<16;k++){
+                // Corners and the middle of each edge, where the soil can dip.
+                V q=mix(m.v[base+row+k/2].p,m.v[base+row+(k+1)/2%8].p,.5f);
+                buried&=q.y<soil(m,q);
+            }
+            if(buried)sunk=row;
+        }
+        // The triangles of the remaining rows are numbered in the same way.
+        m.nv-=sunk;m.ni-=sunk*6;
+        for(U k=base;k<m.nv;k++)m.v[k]=m.v[k+sunk];
     }
     for(int i=0;i<2700;i++){
         F a=tau*r(),d=r(2.58f,10.9f);
         V p=clearPath(ground(ring(a)*d),.39f);
         F size=r(.095f,.55f)*smooth((d-2.2f)/1.7f);
         V col=rgb(0x828447)*r(.48f,1.19f);
+        U first=m.nv;
         for(int j=0;j<11;j++){
             V b=p+ring(j*2.4f)*r(0,.16f)-up*.045f;
             V h=up*(size*r(.38f,1.13f)),w=ring(j*2.1f)*r(.008f,.022f),lean=ring(j*2.4f)*(r(.17f,.94f)*size);
@@ -226,12 +266,13 @@ void make(Mesh& m,bool plants=false){
                 tip=tip-h*(.11f+.125f*sn(.51f*i+j));
                 m.quad(b-w,b+w,mid+w*.71f,mid-w*.71f,col*.74f,LEAF);
                 m.quad(mid-w*.71f,mid+w*.71f,bend+w*.37f,bend-w*.37f,col*.88f,LEAF);
-                m.quad(bend-w*.37f,bend+w*.37f,tip+w*.022f,tip,col,LEAF);
+                m.triangle(bend-w*.37f,bend+w*.37f,tip,col,LEAF);
                 continue;
             }
             m.quad(b-w,b+w,mid+w*.67f,mid-w*.67f,col,LEAF);
-            m.quad(mid-w*.67f,mid+w*.67f,tip+w*.04f,tip,col,LEAF);
+            m.triangle(mid-w*.67f,mid+w*.67f,tip,col,LEAF);
         }
+        supple(m,first,p.y);
     }
     if(!plants)for(int i=0;i<74;i++)fern(m,r,clearPath(ground(ring(tau*r())*r(3.15f,7.9f)),.53f),r(.33f,1));
     // Slender trunks behind the main stand break up gaps in the far silhouette.
@@ -254,6 +295,5 @@ void make(Mesh& m,bool plants=false){
     winter::make(m,plants);
     hearthOffset=m.ni;
     hearth(m,r,plants);
-    logIndices[10]=m.ni;
 }
 }

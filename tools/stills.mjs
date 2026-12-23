@@ -1,9 +1,11 @@
 // Record actual player frames for the reference guide. No compositor,
 // facial correction or retouching is applied to the browser captures.
 import {chromium} from 'playwright-core';
-import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {cpSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {requireCurrentBuild} from './inputs.mjs';
+requireCurrentBuild();
 const browser=await chromium.launch({headless:true,channel:'chrome'});
 try{
   const page=await browser.newPage({reducedMotion:'reduce',viewport:{width:1280,height:720}});
@@ -13,7 +15,9 @@ try{
   const error=await page.textContent('#failure p');
   if(error)throw Error(error.slice(0,400));
   await page.evaluate(()=>{recording=true;cancelAnimationFrame(pending);pending=0});
-  const out='references/renders/';
+  // The tracked images change only once the whole set is there.
+  const out='build/stills/';
+  rmSync(out,{recursive:true,force:true});
   mkdirSync(out,{recursive:true});
   const refs=JSON.parse(readFileSync('references/photos.json'));
   const take=async(name,params)=>{
@@ -58,4 +62,5 @@ try{
     const width=name==='landing'?3840:2560;
     await take(name,{id:-3,width,height:width*9/16,t:39+t});
   }
+  cpSync(out,'references/renders',{recursive:true});
 }finally{await browser.close()}

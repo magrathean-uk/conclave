@@ -19,7 +19,7 @@ void spray(Mesh& m,Random& rnd,V p,V tip,V side,bool textured,canopy::Mount supp
     V mid=mix(p,tip,.47f);
     V col=rgb(0x205436)*rnd(.53f,1.15f);
     m.quad(p-width*.19f,p+width*.21f,mid+width,mid-width,col,PINE);
-    m.quad(mid-width,mid+width,tip+width*.05f,tip,col*.87f,PINE);
+    m.triangle(mid-width,mid+width,tip,col*.87f,PINE);
 }
 void star(Mesh& m,Space s,F r){
     auto peak=[&](int i){F a=i*tau*.1f;F w=i%2?r*.424f:r;return s(w*sn(a),w*cs(a),0);};
@@ -98,7 +98,7 @@ void fir(Mesh& m,Random& rnd,V centre,F h,F w,bool full,bool large){
         return centre+ring(a)*(envelope(t)*1.039f+.038f)
             +up*(h*(.134f+.856f*t)+.029f*sn(a*3));
     };
-    m.wire(count,string,.004f,rgb(0x10281d),PINE,3);
+    m.wire(count,string,.004f,rgb(0x10281d),PINE,3,up);
     for(int j=0;j<count;j++){
         auto p=string(F(j)/count);
         bulb(m,p,rnd(.014f,.023f),j%6?candle:ivory);
@@ -123,7 +123,7 @@ void wreath(Mesh& m,Random& rnd,const Space& s,bool full){
 }
 void strand(Mesh& m,V from,V to,F sag,int count,bool fir){
     auto cable=[&](F t){return mix(from,to,t)-up*(4*t*(1-t)*sag);};
-    m.wire(count,cable,fir?.019f:.008f,rgb(0x1c3028),PINE,5);
+    m.wire(count,cable,fir?.019f:.008f,rgb(0x1c3028),PINE,5,up);
     for(int j=0;j<count;j++){
         F t=(j+.5f)/count;
         V p=cable(t);
