@@ -121,9 +121,11 @@ try{
       return create.apply(this,options);
     };
   });
+  const notes=[];
+  early.on('console',m=>{if(['warning','error'].includes(m.type()))notes.push(m.text().slice(0,300))});
   await early.goto(url);
   await early.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden);
-  assert(await early.locator('#failure').isHidden(),await early.locator('#failure').innerText());
+  assert(await early.locator('#failure').isHidden(),'The start failed: '+[await early.textContent('#failure code'),...notes].join(' · '));
   assert(await early.evaluate(()=>!!window.lostDevice&&renderer.device!==lostDevice));
   await visible(early,'after a loss while loading');
   const gone=await browser.newPage({reducedMotion:'reduce'});

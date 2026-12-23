@@ -36,6 +36,8 @@ function chunks(bytes){
   });
   return {first,last:first+media.length,tracks};
 }
+// A report may show only the first line of a failure, so put both values there.
+const same=(found,wanted,when)=>assert(found===wanted,when+': '+found+' · expected '+wanted);
 const browser=await ({chrome:chromium,webkit}[name]).launch({headless:true,...name==='chrome'?{channel:'chrome'}:{}});
 try{
   const page=await browser.newPage({acceptDownloads:true,reducedMotion:'reduce',viewport:{width:1120,height:720}});
@@ -79,7 +81,7 @@ try{
   await page.click('#stop-export');
   await page.waitForFunction(()=>!recording);
   const restored=()=>page.evaluate(()=>JSON.stringify([paused,sceneTime,settings,mode,canvas.width,canvas.height]));
-  assert.equal(await restored(),before);
+  same(await restored(),before,'After Cancel');
   await page.click('#settings');
   await page.evaluate(()=>{timesLeft=[]});
   const [download]=await Promise.all([page.waitForEvent('download',{timeout:90000}),page.click('#record')]);
@@ -88,20 +90,20 @@ try{
   await download.saveAs('build/'+name+'-download.mp4');
   const bytes=readFileSync('build/'+name+'-download.mp4');
   assert(bytes.length>500000);
-  assert.equal(bytes.toString('ascii',4,8),'ftyp');
+  same(bytes.toString('ascii',4,8),'ftyp','bytes.toString("ascii",4,8)');
   for(const type of ['avcC','mp4a','moov','mdat'])assert(bytes.includes(Buffer.from(type)));
-  assert.equal(bytes.readUInt32BE(bytes.indexOf('stsz')+12),6*30);
+  same(bytes.readUInt32BE(bytes.indexOf('stsz')+12),6*30,'bytes.readUInt32BE(bytes.indexOf("stsz")+12)');
   assert(bytes.subarray(bytes.indexOf('esds'),bytes.indexOf('esds')+34).includes(Buffer.from([5,2,0x11,0x90])),
       'AAC-LC 48 kHz stereo AudioSpecificConfig');
   // Picture and sound alternate, and together they fill the media data.
   const {first,last,tracks}=chunks(bytes);
-  assert.equal(tracks.length,2);
+  same(tracks.length,2,'tracks.length');
   assert(tracks.every(track=>track.length>=6),'Chunks per track '+tracks.map(track=>track.length));
   const order=tracks.flat().sort((a,b)=>a.start-b.start);
-  assert.equal(order[0].start,first);
-  assert.equal(order.at(-1).end,last);
+  same(order[0].start,first,'order[0].start');
+  same(order.at(-1).end,last,'order.at(-1).end');
   for(const [i,chunk] of order.slice(1).entries())assert.equal(chunk.start,order[i].end,'Gap or overlap before chunk '+(i+2));
-  assert.equal(await restored(),before);
+  same(await restored(),before,'After the first film');
   // Play the saved file. Its header alone cannot show a black or frozen
   // picture, or a silent channel.
   const watch=(bytes,times)=>page.evaluate(async([data,times])=>{
@@ -143,7 +145,7 @@ try{
   assert(Math.abs(film.sound-6)<.15,'Sound duration '+film.sound);
   assert(film.peaks.every(v=>v>40),'Black frame');
   assert(film.change>.5,'Frozen picture');
-  assert.equal(film.levels.length,2);
+  same(film.levels.length,2,'film.levels.length');
   assert(film.levels.every(v=>v>.0005),'Silent channel');
   // Check all edits, including the two consecutive wide shots, with no
   // reliance on a playback delta. Capture "Current" across a real guest
@@ -173,12 +175,12 @@ try{
     }
   });
   assert.deepEqual(edit.cuts,[0,168,282,399,513,633,750,867,1026,1170,1243,1344,1434,1505,1566,1653]);
-  assert.equal(edit.count,30);assert.equal(edit.calls.length,60);
+  same(edit.count,30,'edit.count');same(edit.calls.length,60,'edit.calls.length');
   for(let i=0;i<30;i++){
     const [a,b]=edit.calls.slice(i*2,i*2+2);
     assert(a[2]===1&&b[2]===2);
-    assert.equal(a[1],i<4?9:10);
-    assert.equal(a[1],b[1]);
+    same(a[1],i<4?9:10,'a[1]');
+    same(a[1],b[1],'a[1]');
     if(i===3)assert.equal(a[0],b[0],'Shutter straddled the cut');
     else assert(Math.abs(b[0]-a[0]-.5/(30*Math.sqrt(3)))<1e-9,
                 'Incorrect shutter at frame '+i+' '+JSON.stringify([a,b]));
@@ -202,9 +204,9 @@ try{
       return frames;
     }finally{renderer.draw=draw;recording=false}
   });
-  assert.equal(visits.length,60);
+  same(visits.length,60,'visits.length');
   for(const [i,[id,t]] of visits.entries()){
-    assert.equal(id,i<30?11:5);
+    same(id,i<30?11:5,'id');
     assert(Math.abs(t-(i<30?16.8:72)-i%30/30)<1e-7);
   }
   // A lens chosen for the orbit camera stays out of a Director film.
@@ -221,7 +223,7 @@ try{
       return {mode,shots};
     }finally{renderer.draw=draw;settings.focal=0;recording=false}
   });
-  assert.equal(lens.mode,'orbit');
+  same(lens.mode,'orbit','lens.mode');
   assert(lens.shots.length>=60&&!lens.shots.includes(true),'Orbit lens in a Director film');
   // A saved path keeps a visit that is already under way.
   const guests=await page.evaluate(async()=>{
@@ -248,14 +250,14 @@ try{
       recording=false;
     }
   });
-  assert.equal(guests.length,60);
+  same(guests.length,60,'guests.length');
   for(const [i,[id,t]] of guests.splice(30).entries()){
-    assert.equal(id,5);
+    same(id,5,'id');
     if(i===15)continue; // Rounding decides this frame.
     assert(i<15?t===undefined:Math.abs(t+.5-i/30)<1e-7,'Late visit at frame '+i);
   }
   for(const [i,[id,t]] of guests.entries()){
-    assert.equal(id,10);
+    same(id,10,'id');
     assert(Math.abs(t-4.5-i/30)<1e-7,'Visit clock at frame '+i);
   }
   // The direct exports above leave the canvas at the film size.
@@ -279,32 +281,32 @@ try{
   const save=async()=>{
     await Promise.all([page.waitForEvent('download',{timeout:90000}),page.click('#record')]);
     await page.waitForFunction(()=>!recording);
-    assert.equal(await restored(),live);
+    same(await restored(),live,'After a saved film');
   };
   await page.click('#settings');
   await unsupported('VideoEncoder',async()=>{
     await page.click('#record');
     await page.waitForFunction(()=>!recording);
-    assert.equal(await hint(),'H.264 unavailable at this size. Try a smaller resolution.');
-    assert.equal(await restored(),live);
+    same(await hint(),'H.264 unavailable at this size. Try a smaller resolution.','Hint');
+    same(await restored(),live,'Without video support');
   });
   // The panel stays open after a failure.
   await save();
-  assert.equal(await hint(),normal,'Old message after a good export');
+  same(await hint(),normal,'Old message after a good export');
   await page.click('#settings');
   await unsupported('AudioEncoder',async()=>{
     await save();
-    assert.equal(await hint(),'Film saved without sound. This browser cannot encode AAC audio.');
-    assert.equal(await page.textContent('#export-label'),'Film ready · no sound in this browser');
+    same(await hint(),'Film saved without sound. This browser cannot encode AAC audio.','Hint');
+    same(await page.textContent('#export-label'),'Film ready · no sound in this browser','page.textContent("#export-label")');
     const stereo=await page.evaluate(async()=>{
       recording=true;cancelAnimationFrame(pending);pending=0;
       try{return (await encodeMovie({width:1280,seconds:1,view:'director'})).stereo}
       finally{recording=false;resize();redraw()}
     });
-    assert.equal(stereo,false);
+    same(stereo,false,'stereo');
     // Switching the penguin rewrites the line, which must not promise sound.
     await page.evaluate(()=>{byId('guest-toggle').click();byId('guest-toggle').click()});
-    assert.equal(await hint(),'30 fps · No sound in this browser · Full sequence takes 56 s');
+    same(await hint(),'30 fps · No sound in this browser · Full sequence takes 56 s','Hint');
   });
   // A cancel while the browser still checks its encoders draws no frame.
   await page.click('#settings');
@@ -329,8 +331,8 @@ try{
   await page.keyboard.press('Escape');
   await page.waitForFunction(()=>!recording);
   assert(await page.evaluate(()=>document.getElementById('progress').value<1),'Escape did not cancel');
-  assert.equal(await restored(),live);
-  assert.equal(await hint(),normal);
+  same(await restored(),live,'After the failing exports');
+  same(await hint(),normal,'Hint');
   assert(await page.evaluate(()=>document.activeElement.id==='settings'&&!document.querySelector('[inert]')),
       'Controls still blocked');
   // A second of upright film. Choose the shape first, because it can bring its
@@ -348,7 +350,7 @@ try{
   await small('upright');
   const [clip]=await Promise.all([page.waitForEvent('download',{timeout:90000}),page.click('#record')]);
   await page.waitForFunction(()=>!recording);
-  assert.equal(await restored(),live);
+  same(await restored(),live,'After the upright film');
   const upright=await watch(readFileSync(await clip.path()),[.2,.8]);
   console.log(name,'upright film',upright);
   assert.equal(upright.width*16,upright.height*9,'Upright shape '+upright.width+' × '+upright.height);
@@ -369,12 +371,13 @@ try{
   });
   await page.click('#record');
   await page.waitForFunction(()=>!recording);
-  assert.equal(await hint(),'Rendering interrupted.');
-  await page.waitForFunction(()=>renderer?.device&&renderer.device!==lostDevice&&document.body.dataset.ready,null,{timeout:30000});
-  assert.equal(await restored(),live);
+  same(await hint(),'Rendering interrupted.','Hint');
+  await page.waitForFunction(()=>renderer?.device&&renderer.device!==lostDevice&&document.body.dataset.ready||!byId('failure').hidden,null,{timeout:30000});
+  assert(await page.locator('#failure').isHidden(),'No recovery: '+await page.textContent('#failure code'));
+  same(await restored(),live,'After a device loss');
   // The panel stays open after a failure.
   await save();
-  assert.equal(await hint(),normal,'Old message after a loss');
-  assert.deepEqual(errors,[]);
+  same(await hint(),normal,'Old message after a loss');
+  assert.equal(errors.join(' · '),'','Errors in the page: '+errors.join(' · '));
   console.log(name,'MP4 saved, 180 frames, stereo track, upright film, cancellation, device loss and restored view passed');
 }finally{await browser.close()}

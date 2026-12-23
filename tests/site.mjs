@@ -50,7 +50,7 @@ try{
   // WebGL loads only some of the maps, so a silent fallback would fail the count.
   await page.goto(origin+prefix+'?renderer=gpu');
   await page.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden,null,{timeout:25000});
-  assert(await page.locator('#failure').isHidden(),await page.locator('#failure').innerText());
+  assert(await page.locator('#failure').isHidden(),'The start failed: '+await page.textContent('#failure code'));
   assert.deepEqual(counts,Object.fromEntries(objects.map(file=>[file,1])),'Each asset should be requested once');
   assert.deepEqual(errors,[]);
   console.log('Website edition started with',objects.length,'assets, each requested once');
@@ -72,7 +72,7 @@ try{
   Object.assign(faults,{[damaged[1]]:'refuse',[damaged[2]]:'cut'});
   await page.reload();
   await page.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden,null,{timeout:25000});
-  assert(await page.locator('#failure').isHidden(),await page.locator('#failure').innerText());
+  assert(await page.locator('#failure').isHidden(),'The start failed: '+await page.textContent('#failure code'));
   assert.deepEqual(Object.entries(counts).filter(([,n])=>n).sort(),
     [[damaged[0],1],[damaged[1],2],[damaged[2],2]].sort(),'Only the damaged files should load again');
   const cached=await page.evaluate(async count=>{
