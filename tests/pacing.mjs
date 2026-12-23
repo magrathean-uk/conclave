@@ -1,6 +1,9 @@
 // Run a native UHD playback check on a loopback-only copy of the player.
 // The added diagnostic script observes the production requestAnimationFrame
 // loop. Frame times include missed callbacks, and no video encoder runs here.
+// The full edit must reach 30 fps, a p95 below 33.4 ms and at most 12 gaps over
+// 50 ms. CHECKS.md records 55.9 fps, 20.7 ms and 3 gaps in Chrome, and 56.6 fps,
+// 26 ms and 7 gaps in Safari. PACING_LIMITS=0 skips these on slower machines.
 import {chromium,webkit} from 'playwright-core';
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
@@ -147,7 +150,7 @@ try{
   const result=await report;
   if(result.error)throw Error(JSON.stringify(result));
   // Analyse each independent sequence outside the page. Keep raw timestamps
-  // for replay and reject inconsistent interval or duration measurements.
+  // for replay and reject a clock that runs backwards or a run cut short.
   for(const [label,measurement] of Object.entries(result.pacing)){
     const {timeline}=measurement;
     assert(timeline.length>2&&timeline.every(Number.isFinite));
@@ -156,7 +159,7 @@ try{
     const span=timeline.at(-1)-timeline[0];
     const delta=[];
     for(let i=1;i<timeline.length;i++)delta.push(timeline[i]-timeline[i-1]);
-    assert(delta.every(ms=>ms>=0)&&Math.abs(delta.reduce((a,b)=>a+b,0)-span)<.001);
+    assert(delta.every(ms=>ms>=0));
     assert(span>=(label==='director'?55900:5900));
     delta.sort((a,b)=>a-b);
     const pct=p=>+delta[Math.floor((delta.length-1)*p)].toFixed(2);
@@ -169,6 +172,16 @@ try{
   assert.deepEqual(result.output,[3840,2160]);assert.deepEqual(result.internal,[3840,2160]);
   assert.equal(Object.keys(result.shots).length,11);
   for(const p of Object.values(result.pacing))assert.deepEqual(p.internal,[3840,2160]);
+  if(!imagesOnly){
+    assert.equal(result.reduced,false,'Timed with reduced motion, which leaves out the motion blur');
+    if(process.env.PACING_LIMITS==='0')console.log('Skipped the frame rate, p95 and gap limits (PACING_LIMITS=0)');
+    else{
+      const {fps,p95,over50}=result.pacing.director;
+      assert(fps>=30,'Full edit too slow, fps '+fps);
+      assert(p95<33.4,'Full edit misses the 30 fps budget too often, p95 in ms '+p95);
+      assert(over50<=12,'Full edit stutters, gaps over 50 ms '+over50);
+    }
+  }
 }finally{
   clearTimeout(timer);await browser?.close();server.close();server.closeIdleConnections();
 }

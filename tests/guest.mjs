@@ -50,7 +50,17 @@ const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
 const normal=a=>a.map(x=>x/Math.hypot(...a));
 const distance=(a,b)=>Math.hypot(...sub(a,b));
 const vec=(f,k)=>Array.from(f.subarray(k,k+3));
-let top=0,rest,previous,peak=0;
+let top=0,rest,previous,peak=0,pose;
+// The head and the eyes move with the body. Largest change relative to the
+// root in one frame: 17.9 mm for the head and 25.3 mm for the eyes.
+function steady(t,root,head,eyes){
+  const now=[sub(head,root),sub(eyes,root)];
+  if(pose){
+    assert(distance(now[0],pose[0])<.025,'Head jumps on the body at '+t);
+    assert(distance(now[1],pose[1])<.036,'Eyes jump on the body at '+t);
+  }
+  pose=now;
+}
 const max={x:0,y:0};
 for(let i=0;i<510;i++){
   const t=i/30;
@@ -66,8 +76,12 @@ for(let i=0;i<510;i++){
     assert.deepEqual(elements,original,'Index order changed at frame '+i);
     assert(vertices.every(Number.isFinite),'Invalid geometry at frame '+i);
   }
-  if(previous)assert(distance(root,previous)<.28,'A discontinuity in the hop at '+t);
+  // Largest step per frame: 32.1 mm on foot, 183 mm in the hop and 10.9 mm
+  // on the shoulder, just after he lands.
+  const [phase,reach]=t<11.83?['walk',.045]:t<12.67?['hop',.28]:['ride',.016];
+  if(previous)assert(distance(root,previous)<reach,'A discontinuity in the '+phase+' at '+t);
   previous=root;
+  steady(t,root,head,eyes);
   if(t<11.83)assert(Math.abs(root[1]-e.groundLevel(root[0],root[2]))<.001);
   if(t>=5.52){
     rest??=book;
@@ -111,8 +125,10 @@ for(const t of [...Array.from({length:420},(_,i)=>17+i/30),56,200.98,201,201.02,
   assert(distance(root,vec(fields,3))<1e-4,'Seat drifted at '+t);
   assert(distance(vec(fields,9),rest)<1e-5,'Laptop moved at '+t);
   if(t<31){
-    assert(distance(root,previous)<.04,'Snap on the shoulder at '+t);
+    // He sways with Sam by up to 4.8 mm per frame.
+    assert(distance(root,previous)<.007,'Snap on the shoulder at '+t);
     previous=root;
+    steady(t,root,head,vec(fields,12));
     firstHead??=sub(head,root);firstLook??=look;firstFire??=state[38];
     breathing=Math.max(breathing,distance(firstHead,sub(head,root)));
     turn=Math.max(turn,distance(firstLook,look));
@@ -167,6 +183,8 @@ assert(pairEdge<.97,'Head cropped in the paired close-up '+pairEdge);
 console.log('48 additional visit starts through the full cast loop passed, paired framing',pairEdge);
 e.guestCue(-1,1);
 e.frame(52.8);
+// The engine writes the track only when asked, so ask again.
+e.guestPrints();
 assert.deepEqual(marks,saved,'Track must not depend on a previous playback');
 assert.deepEqual(palette,plain,'Switching off must restore the original cast pose');
 console.log('510 frames · four aspect ratios · laptop grounded · Sam tracks the jump · seat locked · peak',top.toFixed(3),'m at',peak.toFixed(2),'s · max projected offset',max);

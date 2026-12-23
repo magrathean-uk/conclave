@@ -29,8 +29,14 @@ for(const name of ['chrome','webkit']){
       if(name==='chrome'&&file==='dist/cast.html')
         await page.screenshot({path:'build/portraits.jpg',type:'jpeg',quality:97});
       await fits();
+      const count=await page.evaluate(()=>Object.keys(media).length);
+      assert.equal(count,36,'The guide lost or gained an image');
       for(let m=0;m<5;m++){
-        await page.locator('#modes button').nth(m).click();
+        const button=page.locator('#modes button').nth(m);
+        await button.click();
+        assert.equal(await button.getAttribute('aria-pressed'),'true');
+        assert(await page.evaluate(m=>[...document.querySelectorAll('.frame img')].every((img,k)=>
+          img.getAttribute('src')===media[people[k].paths[m]]),m),'Wrong images in view '+m);
         assert.equal((await ready('.frame img')).length,5);
         await page.locator('.card').nth(m).click();
         assert.equal(await page.locator('#title').textContent(),people[m].name);
@@ -90,7 +96,7 @@ for(const name of ['chrome','webkit']){
       await fits();await page.keyboard.press('Escape');
       await page.setViewportSize(screen);
       assert.deepEqual(errors,[]);
-      console.log(name,file,'· 36 local images, five portraits, four penguin views, credits, keyboard and narrow screen passed');
+      console.log(name,file,'· '+count+' local images, five portraits, four penguin views, credits, keyboard and narrow screen passed');
     }
   }finally{await browser.close()}
 }
