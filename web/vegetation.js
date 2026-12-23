@@ -1,7 +1,5 @@
-async function plantMeshes(data,engine,tools){
-  const packed=decode64(data.foliage);
-  const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const raw=await new Response(stream).arrayBuffer();
+async function plantMeshes(data,engine,tools,track){
+  const raw=(await track(unpackAsset(data,'foliage'))).buffer;
   let offset=0;
   const meshes=data.plants.map(({texture,variant,vertices,indices})=>{
     // Bake each scan's root-to-tip flexibility once. Its instances then

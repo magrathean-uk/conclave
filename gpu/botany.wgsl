@@ -9,7 +9,7 @@ struct Sprig{
 }
 fn swaying(p:vec3f,t:f32,a:PlantVertex)->vec3f{
     let flex=a.p.w;
-    if(flex<-.5){return displacedAt(p,21.0,t);}
+    if(flex<-.5){return displacedAt(p,PINE,t);}
     if(flex<=.0){return p;}
     let grass=a.rotation.w>.5;
     let phase=a.n.w*4.2+dot(a.centre.xz,vec2f(1.32,3.56));
