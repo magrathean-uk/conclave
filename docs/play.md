@@ -13,7 +13,7 @@ Press **6** twice for a close-up of the pair.
 
 Press **P** or select **Penguin** to invite Ping straight away. Press it again to
 dismiss him. To loop the five spells on their own, press the sliders button and turn off
-**Scene → Penguin visit**. You can still call Ping with **P**.
+**Scene → Penguin in Director**. You can still call Ping with **P**.
 
 If your device requests reduced motion, the scene opens paused. Press **Space** to
 start. The **Storm** setting includes lightning flashes.
