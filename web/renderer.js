@@ -65,6 +65,10 @@ async function makeWebGL(canvas, data, settings) {
     return {upload,draw(start=0){
       gl.bindVertexArray(vao);
       gl.drawElements(gl.TRIANGLES,(dynamic&&guest<0?spans[5]:desc[5])-start,gl.UNSIGNED_INT,start*4);
+    },shadow(face){
+      gl.bindVertexArray(vao);
+      for(let i=0;i<6;i++)if(i<5?castsInto(face,i):guest>=0)
+        gl.drawElements(gl.TRIANGLES,spans[i+1]-spans[i],gl.UNSIGNED_INT,spans[i]*4);
     }};
   }
   const world=geometry(0),cast=geometry(1);
@@ -126,8 +130,10 @@ async function makeWebGL(canvas, data, settings) {
   const hearthStart=engine.hearthStart();
   let base,lit,small,soft,state,lastTime;
   function resize(w,h){
-    if(base?.w===w && base.h===h)return;
+    if(soft && base.w===w && base.h===h)return;
     for(const buf of [base,lit,small,soft])buf?.free();
+    // If a target cannot be made, the next resize must start afresh.
+    base=lit=small=soft=undefined;
     canvas.width=w;canvas.height=h;
     base=target(w,h,true);lit=target(w,h);
     small=target(Math.ceil(w/4),Math.ceil(h/4));soft=target(small.w,small.h);
@@ -177,7 +183,7 @@ async function makeWebGL(canvas, data, settings) {
           throw Error('Incomplete fire shadow map');
         gl.uniform1i(u.face,side);
         gl.clear(gl.DEPTH_BUFFER_BIT);
-        world.draw(hearthStart);cast.draw();
+        world.draw(hearthStart);cast.shadow(side+1);
         const shadowUniforms=pass(silhouettes,fireMap);
         gl.uniform1i(shadowUniforms.face,side);
         actors.shadow(side+1);
