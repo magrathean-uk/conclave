@@ -26,11 +26,20 @@ The player has no account, telemetry or upload endpoint.
   shoulders round. Elbows and wrists guide the palms. Each finger curls and releases
   separately. Both renderers apply the joint transforms to shared vertices on the GPU.
 - [Ping’s motion](../src/guest-motion.hpp) follows the same clock as the cast. His
-  landing follows Sam’s upper spine. The geometry keeps a fixed index list. Hiding
-  Ping skips the per-frame geometry work after the initial allocation.
+  landing follows Sam’s upper spine. Each foot keeps its place and angle from the
+  strike until toe-off, so a turn on the spot becomes a few small steps. The cut
+  times of his cameras stand in this file only, and `guestShot()` gives the number
+  of the shot. The geometry keeps a fixed index list. His single guard hairs come
+  last, from `guestHairStart()`, so that small shadow maps can leave them out.
+  Hiding Ping skips the per-frame geometry work after the initial allocation.
+- `frame()` takes a 64-bit time and removes whole cycles from it before it changes
+  to 32 bits. Motion stays smooth after the scene has run for days.
 - The camera controller measures the Director cuts in tenths of a second. With the
   visit enabled, the last wide shot continues while Ping rides on Sam’s shoulder.
   The [player](../web/player.js) keeps the visit clock when you change cameras.
+- A narrow window opens the lens so that the subject still fits. `viewLens()` and
+  `viewFit()` give the lens and the fit that the last `camera()` call aims for, and
+  `viewPitch()` gives the tilt that its limits allow.
 
 ## Rendering
 
@@ -59,8 +68,15 @@ field, so stepping backwards can produce different flames.
 
 ### Wind and frame timing
 
-Pine tips have individual flexibility and timing. A travelling gust moves the
-vegetation, loose snow, scarf and embers. The renderer keeps the previous wind and
+Pine tips have individual flexibility and timing. A blade of grass bends with its
+height above the soil, and ivy stays on the wall. [The builder](../src/woodland.hpp)
+stores this weight in the fraction of a leaf's material number, so shaders take the
+integer part as the material. A travelling gust moves the vegetation, loose snow,
+scarf and embers. When the weather changes, `conditions()` blends the rain, the
+snowfall and the strength of the wind from their last values in 1.6 seconds of scene
+time, because the wind decides where a plant stands. `guestCue()` takes that strength
+and the settled snow for Ping’s scarf and the snow on his head. Without them he
+keeps the look of the default snow. The renderer keeps the previous wind and
 joint positions so it can track moving leaves and hands across frames.
 
 The [temporal pass](../gpu/temporal.wgsl) uses motion and depth to combine recent

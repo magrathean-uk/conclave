@@ -28,7 +28,7 @@ void litter(Mesh& m,Random& r){
             return ground(v)+up*(.065f*sn(4.6f*f)+.031f);
         };
         V c=rgb(0x5f4834)*r(.65f,1.24f);
-        m.wire(9,root,.039f,c,BARK);
+        m.wire(9,root,.039f,c,BARK,5,up);
         for(int k=0;k<8;k++){
             V v=root(r());
             m.oval({v+up*.028f},{.068f,.032f,.055f},rgb(0x57602a)*r(.6f,1.21f),MOSS,6,4,.29f);

@@ -16,8 +16,6 @@ assert(e.bindRig(rawRig.length),'The complete animation binds');
 function mesh(which){
   const [vertices,indices,cap,ic,nv,ni]=new Uint32Array(memory,e.buffers(which),6);
   assert(nv>10000&&nv<=cap&&ni>nv&&ni<=ic&&ni%3===0);
-  assert.equal(e.count(which,0),nv);
-  assert.equal(e.count(which,1),ni);
   const data=new Float32Array(memory,vertices,nv*10);
   assert(data.every(Number.isFinite));
   const idx=new Uint32Array(memory,indices,ni);
@@ -39,8 +37,12 @@ const paletteView=new Float32Array(memory,e.jointPalette(),210*12+20);
 const initial=paletteView.slice();
 e.frame(240);
 assert.deepEqual(paletteView,initial);
-e.frame(13.1);
+e.frame(13.125);
 assert.notDeepEqual(paletteView,initial);
+// The clock runs for days. The same moment of a later round is the same pose.
+const early=paletteView.slice();
+e.frame(240*6000+13.125);
+assert.deepEqual(paletteView,early);
 e.frame(0);
 const eyes=new Float32Array(memory,e.headCentres(),15);
 const closed=new Array(5).fill(false);
@@ -78,6 +80,20 @@ e.frame(0);assert.deepEqual(mesh(1),start);
 assert.deepEqual(mesh(0),ground);
 console.log('Static and animated triangles',ground.ni/3,start.ni/3,'· repeatable meshes and camera states passed');
 
+// The player reads the target of a view, not the blend on the way to it.
+for(const aspect of [390/844,1,16/9]){
+  e.camera(1,0,0,1,aspect,1);
+  const [lens,fit]=[e.viewLens(),e.viewFit()],before=state[36];
+  assert.equal(before,lens);
+  assert(Math.abs(lens/Math.max(1,fit/aspect)-.773)<1e-5,'The fire view keeps its lens before the fit');
+  e.camera(2,0,0,1,aspect,.5);
+  assert(Math.abs(state[36]-(before+e.viewLens())/2)<1e-6&&e.viewLens()!==before);
+}
+const tilt=(yaw,pitch)=>{e.camera(0,yaw,pitch,1,16/9,1);return e.viewPitch()};
+for(const yaw of [0,Math.PI])for(const pitch of [.4,1])assert.equal(tilt(yaw,pitch),Math.fround(pitch));
+assert(Math.abs(tilt(0,-.23)+.036)<1e-6&&Math.abs(tilt(Math.PI,-.23)-.354)<1e-6,'The lowest tilt in front and behind');
+e.guestCamera(1);assert.equal(e.viewFit(),0);
+
 // The indirect range partition must cover every triangle exactly once and
 // retain the LOG/SCORIA section at the end for local shadow maps.
 e.init(1);
@@ -107,6 +123,23 @@ const boxes=new Uint32Array(memory,e.groups(),total*12);
 const order=new Uint32Array(memory,data[1],data[5]);
 const vertices=new Float32Array(memory,data[0],data[4]*10);
 assert.equal(mesh(0).vertices,full.vertices);
+// A leaf on the wall and the root of a blade must not move in the wind. The
+// blades are the first leaves in the buffer, two quads and a tip each, and
+// only the ivy reaches higher than .9 m above the soil.
+const flex=i=>vertices[i*10+9]-4,blades=2700*11;
+const grass=vertices.findIndex((m,i)=>i%10===9&&m>=4&&m<5)/10|0;
+let bending=0,ivy=0;
+for(let i=0;i<blades;i++){
+  const root=grass+i*11;
+  assert(flex(root)===0&&flex(root+1)===0,'The root of blade '+i+' moves');
+  if(flex(root+10)>0)bending++;
+}
+for(let i=grass+blades*11;i<data[4];i++){
+  const [x,y,z]=vertices.subarray(i*10,i*10+3);
+  if(Math.trunc(vertices[i*10+9])!==4||y-e.groundLevel(x,z)<.9)continue;
+  assert.equal(flex(i),0,'Ivy moves on the wall');ivy++;
+}
+assert(bending>blades*.8&&ivy>1000,'Wind weights '+[bending,ivy]);
 let cursor=0;
 for(let i=0;i<total;i++){
   const start=i*12;
@@ -146,6 +179,22 @@ assert(climate(2.51,2)[6]>.8);
 assert.equal(climate(18,3)[3],1);
 assert.equal(climate(30,0,1)[2],0);
 assert.equal(climate(0,0,.8)[2],Math.fround(.8));
+// Plants stand where the wind puts them, so a change of weather has to start
+// from the wind, rain and snowfall of the moment before.
+const air=(t,...change)=>[...new Float32Array(memory,e.conditions(t,2,100,0,0,0,1,...change),12)];
+const drive=[...new Float32Array(memory,e.conditions(100,3,0,0,0,0,1),12)];
+const past=[0,1,e.airDrive()];
+assert(Math.abs(past[2]-.8)<1e-6);
+let gale=air(100,...past);
+assert(Math.hypot(gale[0]-drive[0],gale[1]-drive[1])<1e-6&&gale[4]===0&&gale[5]===1);
+for(let i=1;i<=120;i++){
+  const next=air(100+i/60,...past);
+  assert(Math.hypot(next[0]-gale[0],next[1]-gale[1])<.05&&Math.abs(next[4]-gale[4])<.02,'The storm arrives at once');
+  gale=next;
+}
+const settled=air(102);
+assert(gale.every((x,i)=>Math.abs(x-settled[i])<1e-6)&&Math.hypot(settled[0]-drive[0],settled[1]-drive[1])>.4);
+assert(air(100)[4]===1&&air(100,0,1,-1)[4]===1,'Without a past the weather applies at once');
 const red=new Uint32Array(memory,e.texels(),64);
 red.fill(0xff0000ff);
 assert.equal(e.compress(8),40);

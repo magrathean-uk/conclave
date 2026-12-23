@@ -2,7 +2,9 @@
 #include "circle.hpp"
 
 namespace guest {
-F cue=-1,wind=1;
+double cue=-1;
+// Wind against the default snow, and the snow lying on the ground, 0 to 1.
+F wind=1,flakes=1;
 F ramp(F t,F a,F b){return smooth((t-a)/(b-a));}
 F tween(F t,F a,F b){return sat((t-a)/(b-a));}
 F hold(F t,F a,F b,F c,F d){return ramp(t,a,b)*(1-ramp(t,c,d));}
@@ -27,6 +29,7 @@ struct Pose {
     V root,seat,head,book,eyes,beak,breath;
     Space torso,skull,laptop;
     V leg[2];
+    F turn[2];
     F yawAngle,walk,bounce,warm,leap,ride,look,relax,flap,reach,lay,shiver,smile,blink;
     F resting,glance;
 } pose;
@@ -49,27 +52,26 @@ constexpr F stride=.526f;
 F walkingAt(F t){
     return hold(t,-.13f,.32f,4.12f,4.66f)+hold(t,9.24f,9.63f,11.18f,11.54f);
 }
-V paw(F t,int i,F walk,F dir){
-    // Alternate support phases. Each planted foot stays on one world-space
-    // point until toe-off, even while the torso tips across to the other side.
-    F cycle=t/stride+i*.5f;
-    F s=frac(cycle);
-    F start=t-s*stride;
-    auto contact=[&](F j){
-        F stamp=j+stride*.26f;
-        V now=track(t);
-        V point=now+(track(stamp)-now)*(1/toyScale);
-        return point+ring(heading(stamp)+pi*.5f)*((i?1.f:-1.f)*.059f);
-    };
-    F swing=tween(s,.51f,1);
-    V p=mix(contact(start),contact(start+stride),smooth(swing));
-    V idle=track(t)+ring(dir+pi*.5f)*((i?1.f:-1.f)*.065f);
-    // Swing out past the round belly while keeping the ankle below it.
-    V arc=up*.037f+ring(dir+pi*.5f)*((i?1.f:-1.f)*.034f);
-    return mix(idle,p+arc*sn(pi*swing),walk);
+// A foot stands on one point of the ground and keeps its angle from the strike
+// until toe-off. The body passes over it in the middle of that time.
+struct Foothold {V p; F yaw;};
+Foothold planted(F strike,int i,V now){
+    const F middle=strike+stride*.26f,turn=heading(middle);
+    const F width=mix(.065f,.059f,walkingAt(middle))*(i?1.f:-1.f);
+    const V point=now+(track(middle)-now)*(1/toyScale);
+    return {point+ring(turn+pi*.5f)*width+ring(turn)*.027f+up*.038f,turn};
 }
-V ankle(F t,int i,F walk,F dir){
-    return paw(t,i,walk,dir)+ring(dir)*.027f+up*.038f;
+Foothold ankle(F t,int i){
+    // Alternate support phases, also while he stands. A turn on the spot then
+    // becomes a few small steps, and a foot that has nowhere to go stays down.
+    const F s=frac(t/stride+i*.5f),start=t-s*stride;
+    const V now=track(t);
+    const Foothold a=planted(start,i,now),b=planted(start+stride,i,now);
+    const F swing=tween(s,.51f,1),k=smooth(swing),turn=mix(a.yaw,b.yaw,k);
+    const F lift=smooth(12*len(b.p-a.p)+3*absf(b.yaw-a.yaw))*sn(pi*swing);
+    // Swing out past the round belly while keeping the ankle below it.
+    const V arc=up*.037f+ring(turn+pi*.5f)*((i?1.f:-1.f)*.034f);
+    return {mix(a.p,b.p,k)+arc*lift,turn};
 }
 // One footprint per stance. The track is deterministic, so backing up or
 // seeking straight to the last shot leaves the same impressions in the snow.
@@ -79,14 +81,17 @@ Stamp* trackMarks(){
     for(int j=0;j<26;j++){
         int k=j+(j<18?0:18),i=k%2;
         F t=k*stride*.5f;
-        F dir=heading(t);
-        V p=mix(track(t),ankle(t,i,walkingAt(t),dir),toyScale);
-        V toe=ring(dir+(i?1.f:-1.f)*.224f);
+        const Foothold foot=planted(t,i,track(t));
+        V p=mix(track(t),foot.p,toyScale);
+        V toe=ring(foot.yaw+(i?1.f:-1.f)*.224f);
         prints[j]={p.x,p.z,toe.x,toe.z};
     }
     return prints;
 }
-void perform(F t){
+void perform(double time){
+    const F t=F(time);
+    // What goes on after the visit keeps its rhythm for days.
+    auto wave=[&](F rate){return sn(angleAt(time,rate));};
     Pose& a=pose;
     const Space s=ortho(ensemble::global[ensemble::motion.people[3].first+3]);
     a.seat=s(.184f,.256f,-.069f);
@@ -110,9 +115,9 @@ void perform(F t){
     // After the wave the ride continues. Stagger his glances and blinks
     // independently of the cast loop, even when the viewer seeks or pauses.
     a.resting=ensemble::fade(t,17,18.32f);
-    F glanceTime=ensemble::centred(t-23.1f+.9f*sn(.221f*t),13.7f);
+    F glanceTime=ensemble::centred(looped(time,13.7f)-23.1f+.9f*wave(.221f),13.7f);
     a.glance=a.resting*ensemble::phrase(glanceTime,-1.2f,-.49f,.52f,1.35f);
-    F blinkTime=ensemble::centred(t-18.86f+.44f*sn(.67f*t)+.22f*sn(1.03f*t),4.12f);
+    F blinkTime=ensemble::centred(looped(time,4.12f)-18.86f+.44f*wave(.67f)+.22f*wave(1.03f),4.12f);
     a.blink=max(a.blink,a.resting*blink(blinkTime,0));
     F beat=t*tau/.526f;
     F rock=sn(beat)*a.walk;
@@ -122,7 +127,7 @@ void perform(F t){
     root.y=(1-jump)*track(t).y+jump*a.seat.y+3.46f*jump*(1-jump);
     a.root=root;
     a.yawAngle=direction;
-    F inhale=sn(2.04f*t+.26f*sn(.71f*t));
+    F inhale=sn(angleAt(time,2.04f)+.26f*wave(.71f));
     a.bounce=walkBob-.048f*crouch-.029f*land-.013f*settle+.003f*mix(sn(3.4f*t),inhale,a.resting);
     Space b=yaw(root,direction);
     b.p=b(-rock*.028f,.205f+a.bounce-.037f*a.reach-.031f*a.ride+.0016f*a.shiver*sn(53*t),.022f*a.warm);
@@ -131,10 +136,10 @@ void perform(F t){
     F lookAtSam=hold(t,13.08f,13.68f,14.285f,14.91f);
     F turn=.086f*sn(4.7f*t)-.186f*a.walk-.177f*a.reach-.723f*lookAtSam-.672f*hold(t,8.23f,8.79f,9.14f,9.83f);
     F angle=-.078f+.188f*sn(2.21f*t)*a.warm+.336f*a.reach-.417f*a.look-.36f*crouch+.23f*lookAtSam-.129f*a.relax;
-    turn=mix(turn,.073f*sn(.87f*t)+.042f*sn(.41f*t),a.resting)-.38f*a.glance;
-    angle+=a.resting*(.073f+.033f*sn(1.18f*t))+.115f*a.glance;
+    turn=mix(turn,.073f*wave(.87f)+.042f*wave(.41f),a.resting)-.38f*a.glance;
+    angle+=a.resting*(.073f+.033f*wave(1.18f))+.115f*a.glance;
     F lift=mix(sn(t*3.6f),.66f*inhale,a.resting);
-    F tiltHead=mix(.069f*cs(t*2.37f),.028f*cs(1.41f*t),a.resting)+.064f*a.glance;
+    F tiltHead=mix(.069f*cs(t*2.37f),.028f*cs(angleAt(time,1.41f)),a.resting)+.064f*a.glance;
     a.skull=local(a.torso,{.006f*sn(beat)*a.walk,.222f+.0035f*lift-.01f*crouch,.011f},turn,angle,
         -.042f*rock+tiltHead+.16f*lookAtSam-.085f*a.look+.084f*settle);
     a.head=a.skull.p;a.eyes=a.skull(0,.017f,.153f);
@@ -142,10 +147,12 @@ void perform(F t){
     a.breath=a.skull.z*.29f-(track(t+.012f)-track(t-.012f))*14.f;
     for(int i=0;i<2;i++){
         F side=i?1.f:-1.f;
-        V walking=ankle(t,i,a.walk,direction);
+        const Foothold step=ankle(t,i);
+        const F aloft=ramp(t,11.81f,11.976f);
         V airborne=a.torso(side*.065f,-.146f,.077f+.043f*sn(10*t+side));
-        V sitting=s(.174f+side*.056f,.277f+.006f*sn(7*t+side)*(1-.79f*a.resting),.148f);
-        a.leg[i]=mix(mix(walking,airborne,ramp(t,11.81f,11.976f)),sitting,ramp(t,12.33f,12.685f));
+        V sitting=s(.174f+side*.056f,.277f+.006f*sn(angleAt(time,7)+side)*(1-.79f*a.resting),.148f);
+        a.leg[i]=mix(mix(step.p,airborne,aloft),sitting,ramp(t,12.33f,12.685f));
+        a.turn[i]=mix(step.yaw,direction,aloft);
     }
     V floorBook=hearthSpot+V{-.132f,0,-.272f};
     floorBook=wood::ground(floorBook)+up*.0098f;
@@ -155,40 +162,46 @@ void perform(F t){
     a.laptop=tilt(yaw(a.book,(direction-.33f)*(1-a.lay)-2.12f*a.lay),
         -.168f-1.403f*a.lay,-.16f*(1-a.lay));
 }
+// The cuts between his seven shots. The players ask for the number of the shot,
+// so these times stand only here.
+constexpr F cuts[]={2.431f,5.78f,8.779f,11.14f,13.18f,16.09f};
+int shotAt(F t){
+    int n=0;
+    for(F cut:cuts)n+=t>=cut;
+    return n;
+}
 void camera(V& eye,V& aim,F& lens,F aspect){
-    const F t=max(0,cue);
+    const F t=max(0,F(cue));
+    const int shot=shotAt(t);
+    const F from=shot?cuts[shot-1]:0,to=cuts[shot<6?shot:5];
+    const F u=smooth((t-from)/max(.001f,to-from));
     Pose& a=pose;
     V target=a.root+up*(.314f*toyScale);
     F fit=1;
-    if(t<2.431f){
+    if(shot==0){
         // Rear tracking view. Leave space for the fire and the five men.
-        F u=smooth(t/2.431f);
         aim=target+V{-.14f,.067f,-.46f};
         eye=target+V{.255f-.407f*u,.504f-.154f*u,1.184f+.098f*u};
         lens=.81f-.112f*u;
-    }else if(t<5.78f){
-        F u=smooth((t-2.431f)/3.349f);
+    }else if(shot==1){
         aim=target+V{-.023f,-.006f,-.022f};
         eye=V{.297f+.272f*u,.349f+.096f*u,.974f+.116f*u};
         lens=.548f+.038f*u;
-    }else if(t<8.779f){
-        F u=smooth((t-5.78f)/2.999f);
+    }else if(shot==2){
         aim=target+V{-.017f,.025f,.001f};
         eye=target+V{-.836f,.058f+.024f*u,.91f-.201f*u};
         lens=.437f-.042f*u;
-    }else if(t<11.14f){
-        F u=smooth((t-8.779f)/2.361f);
+    }else if(shot==3){
         aim=mix(target,V{1.46f,.686f,-1.314f},u*.75f);
         eye=mix(V{.331f,.608f,1.449f},V{.288f,.424f,.469f},u);
         lens=.87f+.241f*u;
-    }else if(t<13.18f){
+    }else if(shot==4){
         F upshot=ramp(t,11.72f,12.9f);
         aim=V{1.558f,.967f+upshot*.402f,-1.352f};
         eye=V{.61f,1.04f,.91f}+V{.32f,.089f,-.434f}*upshot;
         lens=.921f-.189f*upshot;
         fit=1.04f;
-    }else if(t<16.09f){
-        F u=smooth((t-13.18f)/2.91f);
+    }else if(shot==5){
         aim=mix(ensemble::heads[3],a.head,.432f)-up*.058f;
         eye=aim+V{-.34f-.31f*u,.052f,1.328f-.127f*u};
         lens=.519f-.051f*u;fit=1.154f;
