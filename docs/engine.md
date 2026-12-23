@@ -70,7 +70,8 @@ mist and light shafts. Screen-space reflections lose objects outside the frame.
 
 At 4K, automatic quality targets 30 fps. It measures frame cadence and GPU time
 where available. Sustained load can reduce the internal height from 2160 to 1800,
-1620 or 1440 pixels. The output stays at 2160. See the
+1620 or 1440 pixels. With WebGPU the output stays at 2160. WebGL 2 scales its
+canvas itself, so its output size drops with the internal size. See the
 [measurement method](checks.md#measure-playback-and-rendering) before comparing runs.
 
 ## Sound and film

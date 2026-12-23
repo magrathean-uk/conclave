@@ -151,13 +151,17 @@ try{
   const tiers=await page.evaluate(()=>{
     recording=false;quality.value='auto';scale=1;resetMeter();resize();
     const trace=[];
+    let clock=performance.now();
     const tickMeter=(n,speed,ms)=>{
-      for(let i=0;i<n;i++){fps=speed;smoothGPU=ms;adapt()}
+      for(let i=0;i<n;i++){fps=speed;smoothGPU=ms;adapt(clock+=1000)}
       trace.push(renderer.internal[1]);
     };
     tickMeter(1,12,55);tickMeter(1,12,55);tickMeter(2,12,55);status();
     const label=byId('stats').textContent;
-    tickMeter(2,12,55);tickMeter(3,60,6);tickMeter(1,60,6);
+    tickMeter(2,12,55);
+    // A tier that was too slow stays closed for 30 seconds.
+    clock+=30000;
+    tickMeter(3,60,6);tickMeter(1,60,6);
     tickMeter(4,60,6);tickMeter(4,60,6);
     const output=[canvas.width,canvas.height];redraw();
     return {trace,output,label,issues:renderer.errors};
@@ -167,5 +171,28 @@ try{
   assert.match(tiers.label,/1280 × 720 from 960 × 540/);
   assert.deepEqual(tiers.issues,[]);
   console.log(name,'all automatic resolution tiers and recovery passed');
+  // One made-up reading per second. Leave out the real targets, so that a
+  // 4K output costs nothing here.
+  const paced=await page.evaluate(()=>{
+    renderer.resize=()=>{};
+    const run=(seconds,density,ms,speed)=>{
+      Object.defineProperty(window,'devicePixelRatio',{value:density,configurable:true});
+      calibration=true;resetMeter();resize();
+      const steps=[];
+      for(let i=0;i<seconds;i++){
+        const before=scale;
+        fps=speed(scale);smoothGPU=ms;adapt(i*1000);
+        if(scale!==before)steps.push([i,Math.round(scale*2160)]);
+      }
+      return steps;
+    };
+    return {heavy:run(1500,1,0,size=>size===1?45:60),capped:run(120,1,0,()=>30),large:run(120,3,20,()=>30)};
+  });
+  // Each failure at native size doubles the wait, from 30 seconds to 8 minutes.
+  assert.deepEqual(paced.heavy.filter(([,lines])=>lines===2160).map(([at])=>at),[31,93,215,457,939,1421]);
+  assert.equal(paced.heavy.at(-1)[1],1800);
+  assert.deepEqual(paced.capped,[[1,1800],[2,2160]],'A frame cap must not lower the resolution');
+  assert.deepEqual(paced.large,[],'30 fps is the target at 2160 lines');
+  console.log(name,'automatic resolution settles under load and frame caps');
   console.log(name+' reduced-resolution animated temporal pass passed');
 }finally{await browser.close()}
