@@ -11,7 +11,7 @@ try{
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
   await page.goto(pathToFileURL(resolve('dist/index.html')).href+'?renderer=gpu');
   await page.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden,null,{timeout:25000});
-  assert.equal(await page.locator('#failure p').textContent(),'');
+  assert(await page.locator('#failure').isHidden(),await page.locator('#failure').innerText());
   const result=await page.evaluate(async()=>{
     recording=true;cancelAnimationFrame(pending);pending=0;
     renderer.resize(1280,720);renderer.reset();
@@ -79,9 +79,10 @@ try{
   console.log(name,'blur change',blur);
   assert(blur>.04,'Camera and hand velocities produced no blur');
   // Ask the actual vertex functions how the same tip, ornament, roots
-  // and wreath move. The previous wind sample must reproject the old tip.
+  // and wreath move, with the uniform block that the player itself sends. The
+  // previous wind sample must reproject the old tip.
   const wind=await page.evaluate(async()=>{
-    const {device,engine}=renderer;
+    const {device}=renderer;
     const code=[bundle.shaders['common.wgsl'],bundle.shaders['botany.wgsl'],`
       @group(0) @binding(5) var<storage,read_write> probe:array<vec4f>;
       @compute @workgroup_size(1) fn comparePlants(){
@@ -108,25 +109,36 @@ try{
     const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
       {binding:0,resource:{buffer:uniform}},{binding:5,resource:{buffer:out}}
     ]});
-    async function sample(time,prev,breeze){
-      const frame=new Float32Array(248);
-      frame[7]=time;frame[15]=prev;frame[247]=breeze;
-      const weather={...settings,breeze};
-      frame.set(climate(engine,weather,time),28);
-      frame.set(climate(engine,weather,prev).subarray(0,2),245);
-      device.queue.writeBuffer(uniform,0,frame);
+    const {queue}=device,send=queue.writeBuffer;
+    // Draw these times and keep the block of the last one.
+    const sent=(breeze,...times)=>{
+      let block;
+      queue.writeBuffer=(target,offset,data,...rest)=>{
+        if(data.length===248)block=data.slice();
+        send.call(queue,target,offset,data,...rest);
+      };
+      settings.breeze=breeze;
+      try{for(const t of times)renderer.draw(t,{id:2,edit:2,yaw:0,pitch:0,zoom:1})}
+      finally{delete queue.writeBuffer;settings.breeze=1}
+      return block;
+    };
+    async function sample(frame){
+      queue.writeBuffer(uniform,0,frame);
       const commands=device.createCommandEncoder();
       const pass=commands.beginComputePass();
       pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.dispatchWorkgroups(1);pass.end();
-      commands.copyBufferToBuffer(out,0,read,0,96);device.queue.submit([commands.finish()]);
+      commands.copyBufferToBuffer(out,0,read,0,96);queue.submit([commands.finish()]);
       await read.mapAsync(GPUMapMode.READ);
       const v=Array.from(new Float32Array(read.getMappedRange()));
       read.unmap();
       return Array.from({length:6},(_,i)=>v.slice(i*4,i*4+3));
     }
-    const calm=await sample(8,3,0),first=await sample(3,0,1),last=await sample(8,3,1);
+    const calm=await sample(sent(0,7.8,8));
+    const before=sent(1,2.8,3),after=sent(1,3.2);
+    const first=await sample(before),next=await sample(after),last=await sample(sent(1,7.8,8));
     for(const b of [uniform,out,read])b.destroy();
-    return {calm,first,last};
+    return {calm,first,next,last,shown:[...before.slice(28,30)],
+      previous:[...after.slice(245,247)],current:[...after.slice(28,30)]};
   });
   assert(wind.calm.flat().every(x=>x===0),'Residual wind at zero');
   // Float32 paths differ by a few ulps across GPUs. Compare to one micron.
@@ -142,7 +154,9 @@ try{
     assert(motion>.001&&motion<.20,'Check the wind excursion at tip '+tip);
   }
   assert.equal(Math.hypot(...wind.last[2]),0,'Vegetation anchor drift');
-  const error=distance(wind.last[4],wind.first[3]);
+  assert.deepEqual(wind.previous,wind.shown,'The player sends another previous wind than it showed');
+  assert(distance(wind.current,wind.shown)>1e-3,'The wind stands still between two frames');
+  const error=distance(wind.next[4],wind.first[3]);
   assert(error<1e-6,'Incorrect previous wind for motion, error in metres '+error);
   console.log(name,'fir, decoration, grass, free tips, anchored roots and previous wind passed');
   assert.deepEqual(errors,[]);
@@ -173,9 +187,10 @@ try{
   console.log(name,'all automatic resolution tiers and recovery passed');
   // One made-up reading per second. Leave out the real targets, so that a
   // 4K output costs nothing here.
-  const paced=await page.evaluate(()=>{
-    renderer.resize=()=>{};
-    const run=(seconds,density,ms,speed)=>{
+  const meter=()=>{
+    window.sizes=[];
+    renderer.resize=(...size)=>{sizes.push(size)};
+    window.run=(seconds,density,ms,speed)=>{
       Object.defineProperty(window,'devicePixelRatio',{value:density,configurable:true});
       calibration=true;resetMeter();resize();
       const steps=[];
@@ -186,6 +201,9 @@ try{
       }
       return steps;
     };
+  };
+  await page.evaluate(meter);
+  const paced=await page.evaluate(()=>{
     // Without a GPU clock first, then with one whose reading is still due.
     const {timings}=renderer;
     renderer.timings=undefined;
@@ -201,6 +219,28 @@ try{
   assert.deepEqual(paced.capped,[[1,1800],[2,2160]],'A frame cap must not lower the resolution');
   assert.deepEqual(paced.large,[],'30 fps is the target at 2160 lines');
   assert.deepEqual(paced.due,[[1,1800],[3,1620],[5,1440]],'A late GPU reading must not keep the resolution up');
+  // WebGL 2 has no GPU clock and scales its canvas, which must not change the
+  // target. Large outputs start one step down.
+  const simple=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
+  simple.on('pageerror',e=>errors.push(String(e)));
+  await simple.goto(pathToFileURL(resolve('dist/index.html')).href+'?renderer=gl');
+  await simple.waitForFunction(()=>document.body.dataset.ready);
+  await simple.evaluate(meter);
+  const plain=await simple.evaluate(()=>{
+    const result={};
+    for(const [label,...options] of [
+      ['heavy',60,1,0,size=>size===1?45:60],['capped',120,1,0,()=>30],
+      ['large',60,3,0,()=>30],['slow',60,3,0,size=>size>.8?20:26]
+    ])result[label]={steps:run(...options),size:sizes.at(-1)};
+    return result;
+  });
+  assert.deepEqual(plain,{
+    heavy:{steps:[[1,1800],[31,2160],[33,1800]],size:[1067,600]},
+    capped:{steps:[[1,1800],[2,2160]],size:[1280,720]},
+    large:{steps:[[3,2160]],size:[3840,2160]},
+    slow:{steps:[[1,1620]],size:[2880,1620]}
+  },'Automatic resolution in WebGL 2');
+  assert.deepEqual(errors,[]);
   console.log(name,'automatic resolution settles under load and frame caps');
   console.log(name+' reduced-resolution animated temporal pass passed');
 }finally{await browser.close()}

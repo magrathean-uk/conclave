@@ -6,9 +6,12 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 const prefix='/conclave/';
 const types={jpg:'image/jpeg',webp:'image/webp',bin:'application/octet-stream'};
-const index=readFileSync('dist/site/index.html');
-const objects=readdirSync('dist/site/assets/objects').filter(file=>file!=='.DS_Store').map(file=>'assets/objects/'+file);
-assert(objects.length>0,'No files in dist/site/assets/objects');
+const index=readFileSync('dist/site/index.html','utf8');
+const published=readdirSync('dist/site/assets/objects').filter(file=>file!=='.DS_Store').map(file=>'assets/objects/'+file);
+// The scene loads every file but the preview, which is for links to the page.
+const preview=/<meta property="og:image" content="https:\/\/[^"]*?(assets\/objects\/[a-f0-9]{64}\.jpg)"/.exec(index)?.[1];
+assert(published.includes(preview),'No preview picture for links');
+const objects=published.filter(file=>file!==preview);
 const counts=Object.fromEntries(objects.map(file=>[file,0]));
 // What to do with the next request for a file: 'refuse' it or 'cut' it short.
 const faults={};
@@ -47,15 +50,16 @@ try{
   // WebGL loads only some of the maps, so a silent fallback would fail the count.
   await page.goto(origin+prefix+'?renderer=gpu');
   await page.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden,null,{timeout:25000});
-  const failure=await page.locator('#failure p').textContent();
-  assert(!failure,failure);
+  assert(await page.locator('#failure').isHidden(),await page.locator('#failure').innerText());
   assert.deepEqual(counts,Object.fromEntries(objects.map(file=>[file,1])),'Each asset should be requested once');
   assert.deepEqual(errors,[]);
   console.log('Website edition started with',objects.length,'assets, each requested once');
-  // Damage three cached files. Two of them also fail on the first new request.
+  // Leave a file of an earlier edition in the cache and damage three others.
+  // Two of them also fail on the first new request.
   const damaged=await page.evaluate(async count=>{
     const store=await caches.open('conclave-materials-v2');
     while((await store.keys()).length<count)await new Promise(done=>setTimeout(done,50));
+    await store.put(new URL('assets/objects/'+'0'.repeat(64)+'.jpg',document.baseURI).href,new Response('old'));
     const files=[bundle.images.sky,bundle.images.elonface,bundle.binary.performance];
     for(const file of files){
       const path=new URL(file,document.baseURI).href;
@@ -68,10 +72,20 @@ try{
   Object.assign(faults,{[damaged[1]]:'refuse',[damaged[2]]:'cut'});
   await page.reload();
   await page.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden,null,{timeout:25000});
-  assert.equal(await page.locator('#failure p').textContent(),'');
+  assert(await page.locator('#failure').isHidden(),await page.locator('#failure').innerText());
   assert.deepEqual(Object.entries(counts).filter(([,n])=>n).sort(),
     [[damaged[0],1],[damaged[1],2],[damaged[2],2]].sort(),'Only the damaged files should load again');
-  console.log('Damaged cached files replaced, after a refused and a broken download');
+  const cached=await page.evaluate(async count=>{
+    const store=await caches.open('conclave-materials-v2'),end=performance.now()+10000;
+    let names;
+    do{
+      await new Promise(done=>setTimeout(done,50));
+      names=(await store.keys()).map(request=>request.url.split('/conclave/')[1]);
+    }while(performance.now()<end&&(names.length!==count||names.some(name=>name.includes('0'.repeat(64)))));
+    return names;
+  },objects.length);
+  assert.deepEqual(cached.sort(),objects.sort(),'The cache should hold this edition and nothing else');
+  console.log('Damaged cached files replaced, after a refused and a broken download, and an old file removed');
 }finally{
   await browser?.close();
   server.close();
