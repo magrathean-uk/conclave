@@ -303,11 +303,13 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     pass.setPipeline(pipelines[stage].pipe);pass.setBindGroup(0,common);pass.setBindGroup(1,bind);
     pass.dispatchWorkgroups(x,y,z);pass.end();
   }
-  function simulate(encoder,t){
+  function simulate(encoder,t,changed){
     const target=Math.floor(t*30+0.00001);
     const reset=simFrame<0||simFrame>target||target-simFrame>steps.length;
     // Warm the gas on a seek. Keep simulation independent of camera cuts.
     if(reset)simFrame=target-steps.length;
+    // While the clock stands, a new wind or weather still has to reach the smoke.
+    else if(changed&&t===oldTime)simFrame=target-steps.length;
     if(simFrame===target)return;
     for(let j=0;simFrame<target;j++){
       const step=steps[j];
@@ -393,7 +395,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     const encoder=device.createCommandEncoder({label:'Clearing '+frame});
     timer?.begin(frame%24===0||frame===8||settings.profile);
     dispatch(encoder,'cull',cull,Math.ceil(sections/64));
-    simulate(encoder,t);
+    simulate(encoder,t,changed);
     moonlight(encoder,t,cut,sample);
     if(t!==oldTime||changed||cut)for(let j=0;j<11;j++)shadow(encoder,faces[j],j+1);
     const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,velocity,small,soft}=buffers;
