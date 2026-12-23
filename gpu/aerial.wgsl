@@ -2,7 +2,6 @@
 @group(1) @binding(2) var depth:texture_depth_2d;
 @group(1) @binding(3) var normals:texture_2d<f32>;
 @group(1) @binding(4) var gas:texture_3d<f32>;
-@group(1) @binding(5) var bricks:texture_3d<f32>;
 struct Medium {
     @location(0) fog:vec4f,
     @location(1) fire:vec4f,
@@ -61,29 +60,13 @@ fn volume(ray:vec3f,dist:f32,seed:f32)->vec4f{
     let t=f.aim.w;
     let wind=vec3f(f.wind.x,0,f.wind.y);
     let magic=(f.tint[0].xyz+f.tint[2].xyz+f.tint[3].xyz)*f.power.x*0.094;
-    let cells=vec3f(textureDimensions(bricks));
-    var leave=-1.0;
-    var j=0;
-    loop{
-        if(j>=steps||trans<0.015){break;}
-        let along=start+(f32(j)+seed)*dt;
-        let p=f.eye.xyz+ray*along;
+    for(var j=0;j<steps;j++){
+        if(trans<0.015){break;}
+        let p=f.eye.xyz+ray*(start+(f32(j)+seed)*dt);
         let h=p.y;
         let coord=(p+vec3f(1.2,0,1.2))/vec3f(2.4,3.6,2.4);
-        if(along>=leave){
-            // Look at each brick once. In an empty one go on to the first sample
-            // behind it. The samples that remain keep their places.
-            let brick=clamp(floor(coord*cells),vec3f(0),cells-1.0);
-            let edge=((brick+step(vec3f(0),ray))/cells*vec3f(2.4,3.6,2.4)-vec3f(1.2,0,1.2)-f.eye.xyz)*inv;
-            leave=min(edge.x,min(edge.y,edge.z));
-            if(textureLoad(bricks,vec3i(brick),0).x<0.5){
-                // A brick exit that does not lie ahead must not stall the march.
-                j=max(j+1,i32(ceil((leave-start)/dt-seed)));
-                continue;
-            }
-        }
         let chan=textureSampleLevel(gas,linearClamp,coord,0);
-        if(chan.g+chan.b<0.015){j=j+1;continue;}
+        if(chan.g+chan.b<0.015){continue;}
         // Wind bends the whole plume. Small, faster eddies break it apart
         // along the reaction fronts, below the resolution of the fluid grid.
         let q=p*vec3f(7.3,3.8,7.3)-vec3f(0.39*t,4.98*t,0.17*t)-wind*h*0.72;
@@ -114,7 +97,6 @@ fn volume(ray:vec3f,dist:f32,seed:f32)->vec4f{
         let smoke=vec3f(0.069,0.080,0.107)+flameLight*0.46*exp(-h*1.97)+magic;
         sum+=trans*alpha*mix(smoke,fire,smoothstep(0.002,0.69,sheet));
         trans*=1.0-alpha;
-        j=j+1;
     }
     return vec4f(encode(sum),trans);
 }

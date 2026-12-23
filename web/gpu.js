@@ -100,7 +100,6 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const grid=coarse?[32,48,32]:[48,72,48];
   const field=label=>[0,1].map(i=>texture(label+' '+i,'rgba8unorm',...grid,'field'));
   const gas=field('Fuel, heat, smoke and emission'),flow=field('Velocity and pressure');
-  const bricks=texture('Bricks with heat or smoke','rgba8unorm',...grid.map(n=>n/4),'field');
   const [pipelines,maps,plants,people]=await Promise.all([
     shaders,mapsPromise,plantMeshes(data,engine,tools,track),gpuActors(data,device,tools,engine,track)
   ]);
@@ -121,7 +120,6 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     const tick=buffer('Substep '+j,UNIFORM,16);
     return {tick,bind:[0,1].map(i=>pipelines.combustion.bind(gas[i],flow[i],gas[1-i],flow[1-i],tick))};
   });
-  const search=gas.map(field=>pipelines.bricks.bind(field,bricks));
   const rw='rgba8unorm';
   const bundle=device.createRenderBundleEncoder({colorFormats:surfaceFormats,depthStencilFormat:'depth24plus'});
   // The ground costs the most per pixel, so what stands on it comes first.
@@ -205,7 +203,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     const history=[ping,pong];
     bindings={
       lighting:sun.map(map=>pipelines.lighting.bind(map,compare,near,probe,albedo,shape,emit,params,z)),
-      aerial:sun.map(map=>gas.map(field=>pipelines.aerial.bind(map,compare,z,shape,field,bricks))),
+      aerial:sun.map(map=>gas.map(field=>pipelines.aerial.bind(map,compare,z,shape,field))),
       puddles:pipelines.puddles.bind(shade,z,shape,air,flame,maps.sky),
       atmosphere:pipelines.atmosphere.bind(shade,z,shape,air,flame,maps.sky,contact,buffers.gloss),
       history,temporal:history.map((_,i)=>pipelines.temporal.bind(lit,history[1-i],z,velocity)),
@@ -310,7 +308,6 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     if(reset)simFrame=target-steps.length;
     // While the clock stands, a new wind or weather still has to reach the smoke.
     else if(changed&&t===oldTime)simFrame=target-steps.length;
-    if(simFrame===target)return;
     for(let j=0;simFrame<target;j++){
       const step=steps[j];
       simFrame++;
@@ -318,7 +315,6 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
       dispatch(encoder,'combustion',step.bind[fieldIndex],...grid.map(n=>n/4));
       fieldIndex=1-fieldIndex;
     }
-    dispatch(encoder,'bricks',search[fieldIndex],...grid.map(n=>Math.ceil(n/16)));
   }
   const depth=(view,load='clear')=>({view,depthClearValue:1,depthLoadOp:load,depthStoreOp:'store'});
   const attachment=(target,load='clear')=>({view:target.view,loadOp:load,storeOp:'store',clearValue:[0,0,0,0]});

@@ -77,12 +77,8 @@ uses a small volume, the performer’s hand position and the strength of the cha
 The blue arcs and violet tendrils start at the index fingertips.
 
 [Combustion](../gpu/combustion.wgsl) moves fuel, heat, smoke and velocity through a
-3D grid at 30 Hz. Then a [small pass](../gpu/bricks.wgsl) marks the parts of the grid
-that hold heat or smoke. The march through the fire skips the samples in the other
-parts and leaves the rest where they are, so the picture stays the same. Each skip
-still moves the sample on, even when the brick ends less than one step ahead. Ten logs
-settle independently. Seeking rebuilds the nearby fire field, so stepping backwards
-can produce different flames.
+3D grid at 30 Hz. Ten logs settle independently. Seeking rebuilds the nearby fire
+field, so stepping backwards can produce different flames.
 
 ### Wind and frame timing
 

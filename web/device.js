@@ -93,7 +93,6 @@ function gpuTools(device) {
     const jobs=[
       stage('cull',['read-only-storage','storage'],{compute:true}),
       stage('combustion',['volume','volume','field','field','uniform'],{compute:true}),
-      stage('bricks',['volume','field'],{compute:true}),
       stage('shadows',[],{vertex:'shadow',depth:true,mesh:true,targets:[]}),
       stage('people',['uniform','map','map','map','map','map','uniform'],{vertex:'person',frag:'dress',depth:true,mesh:'skin',targets:surfaceFormats}),
       stage('peopleShadows',['uniform'],{shaderName:'people',vertex:'silhouette',depth:true,mesh:'skin',targets:[]}),
@@ -102,7 +101,7 @@ function gpuTools(device) {
       stage('ground',Array(11).fill('map'),{vertex:'scene',frag:'shade',depth:true,mesh:'model',targets:surfaceFormats}),
       stage('surface',Array(11).fill('map'),{vertex:'scene',frag:'shade',depth:true,mesh:'model',targets:surfaceFormats}),
       stage('lighting',['depth','comparison','arrayDepth','volume','map','map','uint','uint','depth']),
-      stage('aerial',['depth','comparison','depth','map','volume','volume'],{targets:[rgba,rgba,'r8unorm']}),
+      stage('aerial',['depth','comparison','depth','map','volume'],{targets:[rgba,rgba,'r8unorm']}),
       stage('puddles',['map','depth','map','map','map','map'],{shaderName:'atmosphere'}),
       stage('atmosphere',['map','depth','map','map','map','map','map','map']),
       stage('particles',[],{vertex:'particle',frag:'dust',depth:true,additive:true}),
