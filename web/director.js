@@ -41,12 +41,12 @@ function cinemaCamera(){
     try{localStorage.setItem(storageKey,serialise());return true}catch{return false}
   }
   try{const raw=localStorage.getItem(storageKey);if(raw)decode(raw)}catch{}
-  // The camera on the screen, with its lens as it would be in a wide frame. The
-  // aim of a free camera is no subject, so its own focus distance counts.
+  // The camera on the screen, with its lens as it would be in a wide frame. WebGPU
+  // says what it focused on, such as a face, which can be nearer than the aim.
   function pose(state,focus=0){
     const eye=Array.from(state.slice(30,33)),aim=Array.from(state.slice(33,36));
     return {eye,aim,lens:state[36]/widening(shown.fit,shown.aspect),
-      focus:focus||shown.pose?.focus||Math.hypot(...aim.map((v,i)=>v-eye[i])),fit:shown.fit};
+      focus:Math.max(.1,focus||shown.focus||shown.pose?.focus||Math.hypot(...aim.map((v,i)=>v-eye[i]))),fit:shown.fit};
   }
   function direction({eye,aim}){
     const [x,y,z]=aim.map((v,i)=>v-eye[i]);

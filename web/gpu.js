@@ -245,6 +245,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
       }
       aperture=Math.min(1,aperture*(1.83+1.27*(shot.portrait||0)));
     }
+    shown.focus=focus;
     g.set(state.subarray(30,33));g[3]=state[36];
     g.set(state.subarray(33,36),4);g[7]=t%cycle;
     g.set(cut?g.subarray(0,8):previous.subarray(0,8),8);

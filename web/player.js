@@ -510,6 +510,8 @@ const links={
 };
 let opened=false;
 function openLink(first=false){
+  // Nothing in a link may start motion for somebody whose device asks for less.
+  const still=reduced.matches&&paused;
   const link=new URLSearchParams(location.hash.slice(1)),film=link.has('film');
   const [view,weather,light]=Object.entries(links).map(([key,names])=>names.indexOf(link.get(key)));
   // WebGL has no weather and no light to choose.
@@ -521,11 +523,15 @@ function openLink(first=false){
   else if(!film&&view>=0&&(mode!=='orbit'||shot.id!==view))choose(view);
   if(!film&&view<0)return;
   leaveWelcome();
+  if(still&&!paused)togglePause();
   if(!first)return;
-  if(reduced.matches&&!paused)togglePause();
   afterStart||=paused?'Paused because your device asks for less motion':film?'Director. Turn on the sound to hear the score':'';
 }
-window.addEventListener('hashchange',()=>{if(renderer&&!recording)openLink()});
+window.addEventListener('hashchange',()=>{
+  if(renderer&&!recording)openLink();
+  // While the graphics are being rebuilt, keep the link for the new start.
+  else if(!renderer)opened=false;
+});
 async function copyLink(){
   const view=mode==='director'?'film&':mode==='orbit'?'view='+links.view[shot.id]+'&':'';
   // The address of the standalone file means nothing to anybody else.

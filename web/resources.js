@@ -32,7 +32,10 @@ async function receive(path,options){
       parts.push(value);
     }
     return {response,bytes:await new Blob(parts).arrayBuffer()};
-  }finally{clearInterval(watch)}
+  }finally{
+    // An unread answer, such as an error page, would keep its connection.
+    clearInterval(watch);control.abort();
+  }
 }
 const assetStore='conclave-materials-v2';
 async function loadAsset(source,fresh=false){
@@ -71,8 +74,9 @@ async function forgetOldAssets(data){
     for(const name of await caches.keys())
       if(name.startsWith('conclave-materials-')&&name!==assetStore)await caches.delete(name);
     const used=new Set([...Object.values(data.images),...Object.values(data.binary)].map(file=>new URL(file,document.baseURI).href));
-    const store=await caches.open(assetStore);
-    for(const {url} of await store.keys())if(!used.has(url))await store.delete(url);
+    // Another copy of the site on this host has its own files in the same cache.
+    const store=await caches.open(assetStore),own=new URL('assets/',document.baseURI).href;
+    for(const {url} of await store.keys())if(url.startsWith(own)&&!used.has(url))await store.delete(url);
   }catch(problem){console.warn('Old scene files stay in the cache',problem)}
 }
 // What cannot be decoded may still be a bad copy. Fetch it once more, past every
@@ -137,7 +141,7 @@ function climate(engine,settings,t){
 // is 0 for a view that keeps its lens in every frame.
 const widening=(fit,aspect)=>Math.max(1,fit/Math.max(.33,aspect));
 // What the last frame showed, for a camera that starts or is saved from it.
-const shown={fit:0,aspect:1,pose:null};
+const shown={fit:0,aspect:1,pose:null,focus:0};
 function updateCamera(engine,state,shot,aspect,blend){
   const {pose}=shot;
   if(shot.followGuest)engine.guestCamera(aspect);
@@ -149,7 +153,7 @@ function updateCamera(engine,state,shot,aspect,blend){
   if(shot.focal)state[36]=24/shot.focal;
   state[36]*=shot.lens??1;
   // A focal length chosen by hand is the same in every frame.
-  Object.assign(shown,{aspect,pose,fit:shot.focal?0:pose?pose.fit||0:engine.viewFit()});
+  Object.assign(shown,{aspect,pose,focus:0,fit:shot.focal?0:pose?pose.fit||0:engine.viewFit()});
 }
 const modes={rain:0,fall:0,drive:-1,penguin:true,weather:3,since:0,wet:0,snow:.95,dawn:0,breeze:1,aperture:0.22,focus:0,motion:.35,exposure:0.88,detail:1};
 function makeInitialSettings(){return {...modes}}

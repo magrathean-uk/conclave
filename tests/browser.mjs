@@ -331,6 +331,11 @@ try{
   await page.reload();await page.waitForFunction(()=>document.body.dataset.ready&&shot.id===6);
   assert.equal(await page.evaluate(()=>cinema.count),2);
   if(webgpu)assert.deepEqual(await page.evaluate(()=>[settings.weather,settings.dawn]),[1,1]);
+  // This device asks for less motion, so a second link must not start any.
+  await page.evaluate(()=>{location.hash='film'});
+  await page.waitForFunction(()=>mode==='director');
+  assert(await page.evaluate(()=>paused),'A link starts motion that the device asked not to see');
+  await page.evaluate(()=>choose(0));
   for(const [width,height] of [[390,844],[844,390],[320,568],[768,1024],[1024,768]]){
     await page.setViewportSize({width,height});await check();
     const size=width+' × '+height;

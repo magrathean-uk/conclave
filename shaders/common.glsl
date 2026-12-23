@@ -34,7 +34,7 @@ vec3 sceneGust(vec3 p,float t){
     return vec3(.35,0.,.12)*(.38+.82*envelope*variation)+vec3(.13,0.,.08)*sin(phase*1.7+variation);
 }
 mat3 basis(vec3 forward){
-    vec3 x=normalize(cross(forward,vec3(0,1,0)));
+    vec3 x=normalize(cross(forward,abs(forward.y)>.99999?vec3(0,0,1):vec3(0,1,0)));
     return mat3(x,cross(x,forward),forward);
 }
 vec4 project(vec3 p){

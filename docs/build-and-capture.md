@@ -93,7 +93,8 @@ player does not use.
 
 1. Choose a view and press the sliders button. In **Film**, press **Add position**.
 2. Move the camera and add another position. You can keep up to 48. **Undo** removes
-   the most recent one.
+   the most recent one. A position keeps the place, lens and focus of the camera. The
+   stronger background blur of close-ups and of Ping's shots stays with those cameras.
 3. Set **Path length** between 2 and 120 seconds. **Play path** travels there and
    back. **Save** downloads a JSON copy. Use **Load** to restore it in another
    browser or after clearing local storage.
