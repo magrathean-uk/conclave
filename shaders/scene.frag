@@ -95,7 +95,7 @@ void main(){
         ember=vec3(.78,.86,1.)*(pow(sat(dot(N,normalize(V+normalize(vec3(-.34,.62,.78))))),310.)+.75*exp(-dot(window,window)));
     }
 #else
-    if(kind==1){
+    if(kind==SOIL){
         vec2 uv=pos.xz*.297;
         vec3 surf=texture(earth,uv).rgb;
         vec3 normalMap=texture(soil,uv).xyz*2.-1.;
@@ -115,7 +115,7 @@ void main(){
         float band=min(abs(d-1.61),abs(d-1.48));
         float marks=max(1.-smoothstep(.002,.009,band),step(k,.046)*step(abs(d-1.545),.053));
         ember=fireColour*marks*(.24+pulse)*smoothstep(.21,.72,noise3(pos*9.));
-    }else if(kind==2||kind==12||kind==13){
+    }else if(kind==STONE||kind==MOSS||kind==CLIFF){
         vec3 an=abs(N);
         vec2 uv=an.y>max(an.x,an.z)?pos.xz:an.x>an.z?pos.zy:pos.xy;
         vec3 surf=texture(stone,uv*.7).rgb;
@@ -125,61 +125,59 @@ void main(){
         N=normalize(N+.57*(bump.x*T+bump.y*cross(T,N)));
         rough=.54;
         ao=mix(.47,1.,smoothstep(-.02,.19,pos.y));
-    }else if(kind==3||kind==14||kind==15){
+    }else if(kind==BARK||kind==LOG){
         vec3 q=pos*vec3(23.,2.,23.);
         float flake=noise3(q)*.62+noise3(q*3.6)*.38;
         base*=.34+1.47*flake;
         if(d<.78)ember=vec3(1.5,.11,.01)*smoothstep(.69,.85,flake)*blaze;
-    }else if(kind==4){
+    }else if(kind==LEAF){
         base*=.8+.52*noise3(pos*2.);
         N=normalize(N+vec3(0,.33,0));
-    }else if(kind==5){
+    }else if(kind==CLOTH){
         base*=.51+.60*noise3(pos*73.);
         rough=.91;
-    }else if(kind==6){
+    }else if(kind==METAL){
         metal=.91;rough=.38;
         base*=.68+.57*noise3(pos*67.);
-    }else if(kind==7){
-        base*=.1;
-    }else if(kind==8){
+    }else if(kind==LIGHT){
         frag=vec4(encode(col*col*1.83),1);return;
-    }else if(kind==9){
+    }else if(kind==CRYSTAL){
         float flick=noise3(pos*20.+clockTime*.8)+noise3(pos*42.-clockTime*1.4)*.52;
         vec3 c=base*(.73+4.*flick*flick+3.*pow(1.-sat(dot(N,V)),2.));
         frag=vec4(encode(c+vec3(1.28)*smoothstep(.76,1.15,flick)),1);return;
-    }else if(kind==23){
+    }else if(kind==LAMP){
         frag=vec4(encode(base*base*(7.43+.5*sin(clockTime*1.87+dot(pos,vec3(9,17,31))))),1);return;
-    }else if(kind==22||kind==24){
-        metal=kind==22?.69:.03;rough=kind==22?.16:.51;
+    }else if(kind==BAUBLE||kind==RIBBON){
+        metal=kind==BAUBLE?.69:.03;rough=kind==BAUBLE?.16:.51;
         ember=base*(.48+.32*sat(N.y));
-    }else if(kind==21){
+    }else if(kind==PINE){
         base*=.69+.52*noise3(pos*73.);
-    }else if(kind==17){
+    }else if(kind==ACETATE){
         metal=.21;rough=.235;
-    }else if(kind==18||kind==19){
-        base*=.75;rough=kind==18?.64:.39;
-    }else if(kind==25||kind==26||kind==32){
-        if(kind==25){
+    }else if(kind==DERMIS||kind==NAIL){
+        base*=.75;rough=kind==DERMIS?.64:.39;
+    }else if(kind==PLUSH||kind==WOOL||kind==FEATHER){
+        if(kind==PLUSH){
             vec3 wool=mix(vec3(.077,.086,.122),vec3(.904,.806,.711),col.b);
             base=wool*wool;
         }
         base*=.61+.69*noise3(pos*271.);
         rough=.88;
         ember=vec3(.086,.097,.123)*pow(1.-sat(dot(N,V)),3.);
-    }else if(kind==27||kind==28){
+    }else if(kind==EYEBALL||kind==IRIS){
         rough=.235;
-    }else if(kind==30||kind==31){
-        metal=kind==30?.58:0.;rough=.41;
+    }else if(kind==ALLOY||kind==BADGE){
+        metal=kind==ALLOY?.58:0.;rough=.41;
         ember=base*.172;
-    }else if(kind==20){
+    }else if(kind==LEATHER){
         rough=.49;
         base*=.72+.52*noise3(pos*251.);
-    }else if(kind==10){
+    }else if(kind==COAL){
         ember=base*blaze*(.26+4.*smoothstep(.45,.91,noise3(pos*12.+vec3(clockTime*.27))));
     }
 #endif
-    float direct=(kind==18||kind==19||kind>=25)?.47:1.;
-    if(kind>=25)ember+=base*.3;
+    float direct=(kind==DERMIS||kind==NAIL||kind>=PLUSH)?.47:1.;
+    if(kind>=PLUSH)ember+=base*.3;
 #ifdef SKIN
     direct=mix(.59,.47,head);
 #endif
@@ -189,8 +187,8 @@ void main(){
     float sun=visibility(pos+N*.014);
     result+=light(N,V,L,base,rough,metal)*vec3(.65,1.04,1.44)*sun;
     float rim=pow(1.-sat(dot(V,N)),3.);
-    if(kind==4)result+=vec3(.24,.46,.25)*(.1+sun*.48)*pow(sat(dot(L,-V)),4.);
-    if(kind==5||kind==6||kind==20)result+=vec3(.13,.27,.45)*rim*(.24+.96*sat(dot(N,L)+.38));
+    if(kind==LEAF)result+=vec3(.24,.46,.25)*(.1+sun*.48)*pow(sat(dot(L,-V)),4.);
+    if(kind==CLOTH||kind==METAL||kind==LEATHER)result+=vec3(.13,.27,.45)*rim*(.24+.96*sat(dot(N,L)+.38));
 #ifdef SKIN
     result+=base*(.12+.42*sat(dot(N,normalize(vec3(-.46,.54,1.)))))*vec3(.89,.91,1.);
     result+=vec3(.075,.114,.17)*rim*(.18+.95*sat(dot(N,L)+.47));

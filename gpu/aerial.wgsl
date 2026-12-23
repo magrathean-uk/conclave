@@ -17,7 +17,8 @@ fn integral(h:f32,n:f32)->f32{
 fn horizon(uv:vec2f,p:vec3f,v:vec3f,n:vec3f,seed:f32,viewZ:f32)->f32{
     if(viewZ>17.0||dot(n,n)<0.5){return 1.0;}
     let axes=basis(f.aim.xyz-f.eye.xyz);
-    let size=clamp(0.344*f.screen.y/(f.eye.w*viewZ),4.0,80.0);
+    // The limit is a share of the height, or the shade shrinks at more lines.
+    let size=clamp(0.344*f.screen.y/(f.eye.w*viewZ),4.0,80.0*f.screen.y/1080.0);
     var sum=0.0;
     for(var i=0;i<2;i++){
         let a=(seed+f32(i)*0.5)*pi;
