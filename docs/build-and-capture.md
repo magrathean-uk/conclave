@@ -14,7 +14,8 @@ npm run build
 ```
 
 If you need Zig, run the following after `npm ci`. [The build script](../tools/compile.sh)
-uses `zig` on `PATH` first, then looks in the local Python environment.
+uses the `ziglang` package in `.venv` first, then `zig` on `PATH`. It stops if the
+version is not 0.14.1. Set `ALLOW_ZIG=1` to try another version.
 
 ```sh
 python3 -m venv .venv
@@ -42,14 +43,31 @@ local preview, start a server from the checkout and visit `http://127.0.0.1:8000
 python3 -m http.server 8000 --bind 127.0.0.1 --directory dist/site
 ```
 
-- Revalidate the HTML on each visit. The 41 images and six binary streams have
-  content hashes in their filenames, so unchanged files can stay cached.
+- Revalidate the HTML on each visit. The 41 images and six binary streams are in
+  `assets/objects/`. Each filename is the full SHA-256 of the file, 64 hex digits,
+  then `.jpg`, `.webp` or `.bin`. Unchanged files can stay cached.
+- On the live site, the website Worker caches only files that match
+  `/conclave/assets/objects/<64 hex digits>.<ext>` at the edge for one year. Keep
+  this layout.
 - Serve `.bin` files as `application/octet-stream` with no `Content-Encoding` header.
   The player decompresses the gzip bytes itself.
 - Upload new assets before switching the HTML. Leave previous assets available for
   people who still have an older page open.
 - Keep the checkout, source ZIP, reference guide and comparison players private.
   The player needs no application server or upload endpoint.
+
+Before an upload, build the site and run both checks. The first needs Chrome. The
+second also needs [Playwright WebKit](checks.md).
+
+```sh
+npm run build
+npm run test:site
+npm run test:hosted
+```
+
+The build recreates `dist/site/` each time. It stops if an image is missing from
+`assets/` or `assets/cast/`, or if either folder holds a `.jpg` or `.webp` that the
+player does not use.
 
 ## Film a camera path
 
@@ -64,7 +82,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory dist/site
 
 | Film | What the export contains |
 | --- | --- |
-| Director | The full 56-second sequence, or 39 seconds with **Penguin visit** off. Shorter clips are available |
+| Director | The full 56-second sequence, or 39 seconds with the penguin switched off for Director. Shorter clips are available |
 | Penguin visit | The final 17 seconds, starting at the same cast pose as in Director |
 | Current view | The selected camera from the current scene time. Use it to keep filming after Ping lands |
 | Saved path | One pass through the saved positions over the chosen path length |

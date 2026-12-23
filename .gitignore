@@ -13,6 +13,7 @@ dist/
 !/assets/cast/index.json
 !/assets/cast/LICENSE
 !/assets/cast/NOTICE.md
+!/assets/cast/WORLD-ASSETS.md
 /references/*
 !/references/photos/
 !/references/photos.json

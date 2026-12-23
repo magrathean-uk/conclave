@@ -8,14 +8,14 @@ browser build. The Safari checks below use the installed Mac app.
 npx playwright-core install webkit
 npm test
 npm run test:engines
-npm run test:gestures
 npm run test:gallery
 EXPORT_WIDTH=3840 npm run test:hosted
 ```
 
 | Command | What to check |
 | --- | --- |
-| `npm test` | Rebuilds the scene. Checks the cast, engine, visit, motion, Chrome playback, temporal rendering, recovery and film export |
+| `npm test` | Rebuilds the scene and both editions. Checks the cast, engine, visit, motion, gestures and website edition, then Chrome playback, temporal rendering, recovery and film export in the standalone player |
+| `npm run test:site` | Opens the website edition in Chrome from a local subdirectory. Checks that it starts without errors, requests every asset once and contacts no other host |
 | `npm run test:engines` | WebKit playback, frame reconstruction and film export, then WebGL 2 in Chrome and WebKit |
 | `npm run test:gestures` | Finger clearance over 14,400 poses per actor. Checks framing for 25 frames around each spell release in four aspect ratios |
 | `npm run test:gallery` | Rebuilds the guide and checks both editions at desktop and phone widths in Chrome and WebKit |
@@ -29,7 +29,8 @@ the results and a one-second film to the local test server.
 
 `npm run test:motion` measures head and wrist rotation across the four-minute loop at
 24, 30 and 60 fps. `npm run test:guest` checks footfalls, framing, shoulder contact
-and continued playback after the 17-second visit. Both run as part of `npm test`.
+and continued playback after the 17-second visit. Both run as part of `npm test`,
+along with `npm run test:gestures` and `npm run test:site`.
 
 To compare against the earlier player, first [extract the comparison files](artwork.md#recover-the-original-models).
 Use a fresh output filename for the film.
