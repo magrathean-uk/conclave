@@ -61,6 +61,11 @@ A local copy of the player records animation callbacks at native 4K through Dire
 an orbit and a portrait. Results and matching stills go to `build/pacing/`. Set
 `IMAGES_ONLY=1` to skip the timed portion. The Safari command needs macOS.
 
+`SCALE=1620/2160` plays at that internal resolution and `SCALE=auto` lets the player
+choose. `START` and `SECONDS` play one stretch of Director. The report names the longest
+gap and the scene time at which it ended. Each of these runs has its own folder, such as
+`build/pacing/chrome-1620/`.
+
 Use the benchmark for rendering throughput. It draws 15 warm-up frames and waits for
 each group of three GPU submissions. Display refresh, window size and browser
 scheduling also affect live playback.
@@ -80,6 +85,9 @@ VIEW=portrait WEATHER=3 OUTPUT_HEIGHT=2160 HEIGHTS=2160,1800,1620,1440 SAMPLES=9
 `portrait` or `guest`. Set `OUTPUT_HEIGHT=2160` to compare internal resolutions with
 the same 4K output. The [film settings](build-and-capture.md#capture-from-the-command-line)
 list the weather numbers.
+
+`SCALE=1620/2160` draws each height at that internal resolution. `PROFILE=1` adds the mean
+and the longest GPU time of every pass, where the browser has a GPU clock.
 
 The [recorded results](../CHECKS.md) separate the continuous playback checks from
 the earlier measurements on one Mac. They include frame intervals, joint angles,

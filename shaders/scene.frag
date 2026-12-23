@@ -117,12 +117,14 @@ void main(){
         ember=fireColour*marks*(.24+pulse)*smoothstep(.21,.72,noise3(pos*9.));
     }else if(kind==STONE||kind==MOSS||kind==CLIFF){
         vec3 an=abs(N);
-        vec2 uv=an.y>max(an.x,an.z)?pos.xz:an.x>an.z?pos.zy:pos.xy;
+        bool level=an.y>max(an.x,an.z),side=!level&&an.x>an.z;
+        vec2 uv=level?pos.xz:side?pos.zy:pos.xy;
         vec3 surf=texture(stone,uv*.7).rgb;
         base*=surf*surf*2.1;
         vec3 bump=texture(rock,uv*.7).xyz*2.-1.;
-        vec3 T=normalize(cross(N,abs(N.y)>.91?vec3(0,0,1):vec3(0,1,0)));
-        N=normalize(N+.57*(bump.x*T+bump.y*cross(T,N)));
+        // Red tilts along u and green against v, which runs down the picture.
+        vec3 relief=bump.x*(side?vec3(0,0,1):vec3(1,0,0))-bump.y*(level?vec3(0,0,1):vec3(0,1,0));
+        N=normalize(N+.57*(relief-N*dot(relief,N)));
         rough=.54;
         ao=mix(.47,1.,smoothstep(-.02,.19,pos.y));
     }else if(kind==BARK||kind==LOG){

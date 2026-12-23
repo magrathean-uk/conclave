@@ -250,7 +250,7 @@ let silent=false;
 const canFilm=()=>typeof VideoEncoder!=='undefined'&&typeof VideoFrame!=='undefined';
 function showFilmHint(message){
   byId('film-hint').textContent=message??(!canFilm()?'Video encoding is unavailable in this browser.':
-    '30 fps · '+(silent?'No sound in this browser':'Stereo')+' · Full sequence takes '+cinema.length+' s');
+    '30 fps · '+(silent?'No sound in this browser':'Stereo')+(byId('movie-camera').value==='director'?' · Full sequence takes '+cinema.length+' s':''));
 }
 const timeLeft=s=>s>90?'About '+Math.round(s/60)+' min left':'About '+Math.max(5,Math.ceil(s/5)*5)+' s left';
 // The film stays in memory for as long as the button can share it.

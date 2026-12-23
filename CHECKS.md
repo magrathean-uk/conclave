@@ -6,7 +6,7 @@
 
 The standalone player runs through the former 17-second pause and the 56-second Director restart. The browser checks exercise pause, resume, single-frame stepping, dismissal, restart, switching to Sam, free flight and a saved camera path. The optional 39-second Director loop and the fixed 17-second and 56-second film choices remain available.
 
-The engine check sampled 420 consecutive frames starting at 17 seconds, both sides of the cast loop and individual times up to four hours. The camera stayed wide while the penguin moved, the fire varied and the laptop stayed fixed. The gap between the rider and the shoulder stayed below 0.1 mm. At 48 start times both heads fit Sam’s standard view and close-up at phone, square and landscape aspect ratios.
+The engine check sampled 420 consecutive frames starting at 17 seconds, both sides of the cast loop and individual times up to four hours. The camera stayed wide while the penguin moved, the fire varied and the laptop stayed fixed. The rider stayed within 0.1 mm of his place on Sam’s upper spine joint. The guest test now measures against the skinned jacket instead. Over the 48 start times his body sat 69 to 78 mm inside it. At 48 start times both heads fit Sam’s standard view and close-up at phone, square and landscape aspect ratios.
 
 Hosted playback ran past the old stop in Chrome, Playwright WebKit and installed Safari. Each browser loaded all 47 assets and exported a one-second 4K clip with stereo sound.
 
@@ -44,7 +44,7 @@ The five pairs of body and head meshes contain 997,693 skinned vertices. Their c
 
 ### Guest and clearing
 
-The full edit has 16 shots. The 17-second ending begins after 39 seconds. The guest test checks all 510 frames in four aspect ratios and a further 48 starting times across the cast loop. Each of the 26 footprints was checked against actual toe positions. The laptop stays grounded after 5.52 seconds. The penguin reaches 1.629 metres at 12.40 seconds and keeps contact with Sam’s moving shoulder from 12.67 seconds. Cancelling the preview restores the underlying cast pose.
+The full edit has 16 shots. The 17-second ending begins after 39 seconds. The guest test checks all 510 frames in four aspect ratios and a further 48 starting times across the cast loop. Each of the 26 footprints was checked against actual toe positions. The laptop stays grounded after 5.52 seconds. The penguin reaches 1.629 metres at 12.40 seconds and is locked to Sam’s upper spine from 12.67 seconds. Cancelling the preview restores the underlying cast pose.
 
 Overhead captures at the same camera and clock show that the straight shadow edge below the fire has gone. The clearing was checked in snow, rain and clear weather. The foliage check counts 71,640 anchored forest sprays, 12,804 attached to the two firs and 435 fixed to the wreath. In both Chrome and Playwright WebKit a GPU test used the production vertex functions to compare two gusts. The sampled fir moved 34.19 mm, a free tip moved 24.78 mm and the grass moved 2.30 mm. The fixed points stayed still. Decoration alignment and previous wind positions agreed within one micrometre. Turning off the wind removed all movement in the probe.
 
@@ -57,7 +57,7 @@ The timing page uses the production animation loop on a local copy of the player
 | Chrome 159 headless | 55.91 fps | 53.15 fps | 60.00 fps | 20.7 ms | 22.4 ms | 3 |
 | Safari 27.2 installed | 56.63 fps | 53.11 fps | 60.01 fps | 26 ms | 33 ms | 7 |
 
-4 of 3,132 Chrome intervals and 27 of 3,176 Safari intervals exceeded the 33.33 ms budget for 30 fps. The longest gap in each full run immediately followed the switch to 4K. Three extra native Safari passes over the overhead shot averaged 53.81 to 54.78 fps without a gap over 50 ms. One separate 1620p reconstruction trial had a 1.203-second pause. Four more 1620p runs through that section averaged 58.89 to 60.06 fps and two native runs averaged 55.06 to 55.38 fps. All six repeat runs had zero gaps over 50 ms. The cause of the single long pause remains unresolved.
+4 of 3,132 Chrome intervals and 27 of 3,176 Safari intervals exceeded the 33.33 ms budget for 30 fps. The longest gap in each full run immediately followed the switch to 4K. Three extra native Safari passes over the overhead shot averaged 53.81 to 54.78 fps without a gap over 50 ms. One separate 1620p reconstruction trial had a 1.203-second pause. Four more 1620p runs through that section averaged 58.89 to 60.06 fps and two native runs averaged 55.06 to 55.38 fps. All six repeat runs had zero gaps over 50 ms. The cause of the single long pause remains unresolved. The 1620p figures come from one-off manual runs, because the test could only play at full resolution. `SCALE=1620/2160` now repeats them.
 
 #### Internal resolution
 

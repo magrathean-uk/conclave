@@ -200,6 +200,8 @@ async function makeWebGL(canvas, data, settings, progress) {
   }
   function plane(){gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);}
   function draw(t,shot,blend,quality){
+    // The browser reports a lost context later, and starts afresh from there.
+    if(gl.isContextLost())return;
     const moved=lastTime!==t||guest!==(shot.guest??-1);
     if(moved){
       guest=shot.guest??-1;

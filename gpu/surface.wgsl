@@ -20,7 +20,7 @@
         let an=n*n;
         let weights=an*an/max(0.001,dot(an,an));
         let tex=pos*0.84;
-        let level=log2(max(1.0,pixel*748.0));
+        let level=log2(max(1.0,pixel*0.73*f32(textureDimensions(stone).x)));
         let albedo=textureSampleLevel(stone,tiles,tex.zy,level).rgb*weights.x+
                    textureSampleLevel(stone,tiles,tex.xz,level).rgb*weights.y+
                    textureSampleLevel(stone,tiles,tex.xy,level).rgb*weights.z;
@@ -48,7 +48,7 @@
         let wood=vec2f(axial*1.48,angle+0.007*sin(axial*54.0+k))+vec2f(k*0.37,k*0.28);
         let tree=vec2f(select(pos.z,pos.x,abs(n.x)<abs(n.z)),pos.y)*vec2f(0.81,0.44);
         let uv=select(select(tree,wood,log),pos.xz*2.0+pos.y*vec2f(0.55,0.8),coal);
-        let lod=log2(max(pixel*select(740.0,1500.0,log||coal),1.0));
+        let lod=log2(max(pixel*select(0.723,1.465,log||coal)*f32(textureDimensions(bark).x),1.0));
         let sb=textureSampleLevel(bark,tiles,uv,lod).rgb;
         let map=textureSampleLevel(coals,tiles,uv,lod).rgb;
         let a0=textureSampleLevel(ash,tiles,uv,lod).rgb;

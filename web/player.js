@@ -35,6 +35,9 @@ function resetMeter(){
 function adapt(now=performance.now()){
   if(settled)return;
   const tiers=[1, 1800/2160, 1620/2160, 1440/2160];
+  // WebGL has no pass that restores detail, but a slow picture is worse. A phone
+  // starts at 1080 lines and stops at half of them.
+  if(renderer.kind!=='WebGPU')tiers.push(1080/2160,...mobile?[]:[720/2160]);
   if(trial){
     const {before,from}=trial;trial=null;
     // Fewer pixels brought no gain, so a display or browser cap sets the pace.
@@ -654,7 +657,7 @@ byId('remove-mark').onclick=byId('path-undo').onclick=()=>{
   cinema.remove();marking&&=cinema.count>0;pathControls();update();
 };
 byId('path-done').onclick=()=>{marking=false;update()};
-byId('movie-camera').onchange=pathControls;
+byId('movie-camera').onchange=()=>{pathControls();showFilmHint()};
 byId('movie-shape').onchange=e=>{
   // Upright films are for a phone, where a short one in 1080p is enough.
   if(e.target.value!=='upright')return;
@@ -702,6 +705,8 @@ function changeWeather(weather,settled=false){
   if(!renderer)return;
   const now=climate(renderer.engine,settings,sceneTime);
   Object.assign(settings,{weather,since:sceneTime,wet:now[2],snow:now[3],rain:now[4],fall:now[5],drive:renderer.engine.airDrive()});
+  // Scene time stands still while paused, so a slow change would never show.
+  if(paused)settings.drive=-1;
   // A link opens on ground that has been wet or white for a while.
   if(settled)Object.assign(settings,{wet:[0,.82,1,0][weather],snow:weather===3?.95:0,drive:-1});
   for(const el of weatherButtons)el.setAttribute('aria-pressed',weather===Number(el.dataset.weather));

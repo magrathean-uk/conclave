@@ -54,7 +54,7 @@ fn knots(p:vec2f,t:f32)->vec2f{
     var ao=1.0;
     let wet=f.wind.z;
     let snow=f.wind.w;
-    let tex=parallax(pos.xz*0.299,v,max(0.0,log2(max(1.0,span.size*281.0))));
+    let tex=parallax(pos.xz*0.299,v,max(0.0,log2(max(1.0,span.size*0.137*f32(textureDimensions(soil).x)))));
     let albedo=textureSampleGrad(earth,tiles,tex,dx.xz*0.299,dy.xz*0.299).rgb;
     let normal=textureSampleGrad(soil,tiles,tex,dx.xz*0.299,dy.xz*0.299).rg*2.0-1.0;
     let atlas=textureSampleGrad(terrain,tiles,tex,dx.xz*0.299,dy.xz*0.299).rgb;
