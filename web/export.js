@@ -1,5 +1,6 @@
-// ISO BMFF writer for two finite WebCodecs tracks. One chunk per track, fast
-// start metadata, fixed simulation timestamps and no dependency on real time.
+// ISO BMFF writer for two finite WebCodecs tracks. Picture and sound alternate
+// in chunks of about half a second, so one read from the start can play the film.
+// Fast start metadata, fixed simulation timestamps and no dependency on real time.
 function movieFile(video,audio,width,height,fps,seconds){
   const u8=(...v)=>Uint8Array.from(v),u16=v=>u8(v>>>8,v),u32=v=>u8(v>>>24,v>>>16,v>>>8,v);
   const zeros=n=>new Uint8Array(n);
@@ -35,9 +36,20 @@ function movieFile(video,audio,width,height,fps,seconds){
     return box('mp4a',zeros(6),u16(1),zeros(8),u16(2),u16(16),zeros(4),u32(48000*65536),esds);
   }
   const dinf=box('dinf',full('dref',0,0,u32(1),full('url ',0,1)));
-  function track(info,offset,picture){
+  // Every chunk of a track holds the same number of samples, except the last.
+  function chunks(info,run,step){
+    const media=new Blob(info.parts??[]),list=[];
+    let from=0;
+    for(let i=0;i<info.samples.length;i+=run){
+      const bytes=info.samples.slice(i,i+run).reduce((sum,s)=>sum+s.size,0);
+      list.push({time:i*step,bytes,data:media.slice(from,from+bytes)});
+      from+=bytes;
+    }
+    return list;
+  }
+  function track(info,run,list,picture){
     const samples=info.samples;
-    const n=samples.length,scale=picture?fps*1000:48000,step=picture?1000:1024;
+    const n=samples.length,rest=n%run,scale=picture?fps*1000:48000,step=picture?1000:1024;
     const header=full('tkhd',0,7,zeros(8),u32(picture?1:2),u32(0),u32(duration),zeros(12),
       u16(picture?0:256),u16(0),matrix,u32(picture?width*65536:0),u32(picture?height*65536:0));
     const priming=picture?0:Math.max(0,Math.round(-samples[0].time*48000/1e6));
@@ -45,12 +57,13 @@ function movieFile(video,audio,width,height,fps,seconds){
     const mdhd=full('mdhd',0,0,zeros(8),u32(scale),u32(step*n),u16(0x55c4),u16(0));
     const hdlr=full('hdlr',0,0,u32(0),text(picture?'vide':'soun'),zeros(12),text(picture?'Video\0':'Stereo\0'));
     const mh=picture?full('vmhd',0,1,zeros(8)):full('smhd',0,0,zeros(4));
+    const runs=[...n>=run?[u32(1),u32(run),u32(1)]:[],...rest?[u32(list.length),u32(rest),u32(1)]:[]];
     const table=[
       full('stsd',0,0,u32(1),picture?avc():aac()),
       full('stts',0,0,u32(1),u32(n),u32(step)),
-      full('stsc',0,0,u32(1),u32(1),u32(n),u32(1)),
-      full('stsz',0,0,u32(0),u32(n),...samples.map(s=>u32(s.bytes.length))),
-      full('stco',0,0,u32(1),u32(offset))
+      full('stsc',0,0,u32(runs.length/3),...runs),
+      full('stsz',0,0,u32(0),u32(n),...samples.map(s=>u32(s.size))),
+      full('stco',0,0,u32(list.length),...list.map(chunk=>u32(chunk.offset)))
     ];
     if(picture){
       const sync=samples.flatMap((s,i)=>s.key?[u32(i+1)]:[]);
@@ -60,22 +73,29 @@ function movieFile(video,audio,width,height,fps,seconds){
     }
     return box('trak',header,edits,box('mdia',mdhd,hdlr,box('minf',mh,dinf,box('stbl',...table))));
   }
-  const raw=video.samples.map(s=>s.bytes),sound=audio.samples.map(s=>s.bytes);
-  const pictureSize=size(raw),mediaSize=8+pictureSize+size(sound);
+  const half=Math.round(fps/2),packets=24;
+  const picture=chunks(video,half,1/fps),sound=chunks(audio,packets,1024/48000);
+  const order=[...picture,...sound].sort((a,b)=>a.time-b.time);
+  const mediaSize=order.reduce((sum,chunk)=>sum+chunk.bytes,8);
   if(mediaSize>=4290000000)throw Error('Shorten this film to keep it under 4 GB.');
   function moov(offset){
-    return box('moov',mvhd,track(video,offset,true),...(sound.length?[track(audio,offset+pictureSize,false)]:[]));
+    for(const chunk of order){chunk.offset=offset;offset+=chunk.bytes}
+    return box('moov',mvhd,track(video,half,picture,true),...(sound.length?[track(audio,packets,sound,false)]:[]));
   }
   const offset=ftyp.length+moov(0).length+8;
-  return new Blob([ftyp,moov(offset),u32(mediaSize),text('mdat'),...raw,...sound],{type:'video/mp4'});
+  return new Blob([ftyp,moov(offset),u32(mediaSize),text('mdat'),...order.map(chunk=>chunk.data)],{type:'video/mp4'});
 }
 function outputTrack(){
-  const result={samples:[],description:null,error:null};
+  const result={samples:[],parts:[],description:null,error:null};
   result.output=(chunk,metadata)=>{
     const bytes=new Uint8Array(chunk.byteLength);
     chunk.copyTo(bytes);
     if(metadata?.decoderConfig?.description)result.description=new Uint8Array(metadata.decoderConfig.description).slice();
-    result.samples.push({key:chunk.type==='key',time:chunk.timestamp,bytes});
+    result.samples.push({key:chunk.type==='key',time:chunk.timestamp,size:bytes.length});
+    result.parts.push(bytes);
+    // The browser can keep a Blob outside the memory of the page. Hand over the
+    // data every few seconds, because a long 4K film does not fit there twice.
+    if(result.samples.length%120===0)result.parts.push(new Blob(result.parts.splice(-120)));
   };
   result.errorHandler=e=>{result.error=e};
   return result;
@@ -116,13 +136,16 @@ async function audioTrack(seconds,path,cancelled){
   }finally{if(encoder.state!=='closed')encoder.close()}
   return track;
 }
+// The width names the size of the wide film. An upright film has the same
+// pixels turned, and a square one keeps the shorter side.
 async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
-  const {width,seconds,view,start=view==='ending'?cinema.endingStart:0,speed=1}=options;
-  const height=width*9/16,fps=30;
-  if(![1280,1920,2560,3840].includes(width)||!(seconds>0&&seconds<=120)||!Number.isInteger(seconds*fps))throw Error('Invalid video dimensions or duration.');
+  const {seconds,view,shape='wide',start=view==='ending'?cinema.endingStart:0,speed=1}=options;
+  const long=options.width,short=long*9/16,fps=30;
+  const width=shape==='wide'?long:short,height=shape==='upright'?long:short;
+  if(![1280,1920,2560,3840].includes(long)||!(seconds>0&&seconds<=120)||!Number.isInteger(seconds*fps))throw Error('Invalid video dimensions or duration.');
   if(!globalThis.VideoEncoder)throw Error('Video encoding is unavailable.');
-  const config={codec:width>1920?'avc1.640033':'avc1.64002a',width,height,framerate:fps,
-    bitrate:Math.round(width*height*6.8),avc:{format:'avc'},latencyMode:'realtime'};
+  const config={codec:long>1920?'avc1.640033':'avc1.64002a',width,height,framerate:fps,
+    bitrate:Math.round(width*height*6.8),avc:{format:'avc'},latencyMode:'quality'};
   const {supported}=await VideoEncoder.isConfigSupported(config);
   cancelled();
   if(!supported)throw Error('H.264 unavailable at this size. Try a smaller resolution.');
@@ -152,7 +175,7 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
     let shot=view==='current'?fixed:cinema.evaluate(t,view,dt,engine.engine,start);
     if(view==='current'&&fixed.guest!=null){
       const at=fixed.guest+elapsed*speed;
-      shot=fixed.followGuest?{...fixed,...cinema.follow(at)}:{...fixed,guest:at};
+      shot=fixed.followGuest?{...fixed,...cinema.follow(at,engine.engine)}:{...fixed,guest:at};
     }
     if(!shot)throw Error('Save at least two positions first.');
     if(visit!=null&&visit+elapsed*speed>=0)shot={...shot,guest:visit+elapsed*speed};
@@ -179,9 +202,11 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
     if(view!=='current'){
       settings.since=start;settings.wet=previous.weather===1?.82:previous.weather===2?1:0;
       settings.snow=previous.weather===3?1:0;
+      settings.drive=-1;
     }
     for(let k=0;k<5;k++)sample(0);
     await engine.settle();
+    const begun=performance.now();
     for(let i=0;i<count;i++){
       check();
       const t=sample(i/fps,true);
@@ -191,7 +216,8 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
       const frame=new VideoFrame(canvas,{timestamp,duration:Math.round((i+1)*1e6/fps)-timestamp});
       try{encoder.encode(frame,{keyFrame:i%(fps*2)===0})}finally{frame.close()}
       if(i%3===2){
-        progress(.92*(i+1)/count,'Rendering '+(i+1)+' / '+count);
+        const spent=(performance.now()-begun)/1000;
+        progress(.92*(i+1)/count,'Rendering '+(i+1)+' / '+count,spent>1?spent*(count-i-1)/(i+1):undefined);
         await engine.settle();
         await new Promise(resolve=>setTimeout(resolve,0));
       }
@@ -226,9 +252,19 @@ function showFilmHint(message){
   byId('film-hint').textContent=message??(!canFilm()?'Video encoding is unavailable in this browser.':
     '30 fps · '+(silent?'No sound in this browser':'Stereo')+' · Full sequence takes '+cinema.length+' s');
 }
+const timeLeft=s=>s>90?'About '+Math.round(s/60)+' min left':'About '+Math.max(5,Math.ceil(s/5)*5)+' s left';
+// The film stays in memory for as long as the button can share it.
+function offerFilm(file){
+  const button=byId('share-film'),data={files:[file]};
+  button.hidden=!file||!navigator.canShare?.(data);
+  button.onclick=button.hidden?null:()=>navigator.share(data).catch(e=>{
+    if(e.name!=='AbortError')notify('The film could not be shared');
+  });
+  return !button.hidden;
+}
 async function startExport(){
   if(!renderer||recording)return;
-  const width=+byId('movie-size').value,view=byId('movie-camera').value;
+  const width=+byId('movie-size').value,view=byId('movie-camera').value,shape=byId('movie-shape').value;
   const seconds=view==='path'?cinema.duration:view==='ending'?17:+byId('movie-time').value;
   const wasClean=clean,prior=paused;
   recording=true;abortExport=false;paused=true;
@@ -239,9 +275,11 @@ async function startExport(){
   const blocked=[...overlay.parentElement.children].filter(el=>el!==overlay&&!el.inert);
   for(const el of blocked)el.inert=true;
   byId('stop-export').focus();
-  let error;
-  const progress=(amount,message)=>{
+  let error,shared=false;
+  offerFilm();
+  const progress=(amount,message,left)=>{
     byId('progress').value=amount;
+    byId('export-left').textContent=left===undefined?'':timeLeft(left);
     byId('export-label').textContent=message+(silent?' · no sound in this browser':'');
   };
   progress(0,'Preparing film');
@@ -249,10 +287,12 @@ async function startExport(){
     silent=!await soundConfig();
     showFilmHint();
     progress(0,'Preparing film');
-    const result=await encodeMovie({width,view,seconds,start:view==='current'?sceneTime:undefined,speed:view==='path'||view==='ending'||(view==='director'&&seconds===cinema.length)?1:rate},progress,()=>{
+    const result=await encodeMovie({width,shape,view,seconds,start:view==='current'?sceneTime:undefined,speed:view==='path'||view==='ending'||(view==='director'&&seconds===cinema.length)?1:rate},progress,()=>{
       if(abortExport)throw new DOMException('Cancelled','AbortError');
     });
-    download(result.blob,'The-Conclave-'+width+'.mp4');
+    const name='The-Conclave-'+width+(shape==='wide'?'':'-'+shape)+'.mp4';
+    download(result.blob,name);
+    shared=offerFilm(new File([result.blob],name,{type:'video/mp4'}));
     notify(result.stereo?'Film saved':'Film saved without audio');
     if(!result.stereo)showFilmHint('Film saved without sound. '+(silent?'This browser cannot encode AAC audio.':'The sound could not be mixed.'));
   }catch(e){
@@ -261,7 +301,9 @@ async function startExport(){
   }finally{
     overlay.hidden=true;recording=false;clean=wasClean;paused=prior;prev=0;snap=true;
     for(const el of blocked)el.inert=false;
-    if(error){showFilmHint(error);panel.hidden=false;clean=false}
+    if(error)showFilmHint(error);
+    // On a phone, show the button that shares the film.
+    if(error||shared&&mobile){panel.hidden=false;clean=false}
     update();
     // This does nothing while the controls are hidden.
     byId('settings').focus();
