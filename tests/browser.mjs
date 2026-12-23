@@ -114,8 +114,15 @@ try{
   const yaw=await page.evaluate(()=>shot.yaw);
   assert(yaw<-.24,'Drag orbits the wrong way or too little, yaw '+yaw);
   assert(await page.locator('#panel').isVisible(),'A drag closes the panel');
+  // A tap closes it only where it covers much of the picture. Wait between the
+  // two, because a double tap hides the controls.
   await page.mouse.click(420,370);
-  assert(await page.locator('#panel').isHidden(),'A tap leaves the panel open');
+  assert(await page.locator('#panel').isVisible(),'A tap in a wide window closes the panel');
+  await page.setViewportSize({width:800,height:720});await check();
+  await page.waitForFunction(()=>performance.now()-lastTap>330);
+  await page.mouse.click(300,370);
+  assert(await page.locator('#panel').isHidden(),'A tap in a narrow window leaves the panel open');
+  await page.setViewportSize({width:1280,height:720});await check();
   await page.keyboard.press('+');
   assert(await page.evaluate(()=>shot.zoom<1));
   // The scene is paused here and live sound needs it to play.
