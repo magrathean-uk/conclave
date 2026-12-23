@@ -10,6 +10,8 @@ flat in int actor;
 const vec3 irisTones[5]=vec3[5](vec3(.35,.39,.34),vec3(.31,.419,.469),vec3(.258,.166,.122),
     vec3(.284,.353,.377),vec3(.321,.205,.105));
 #else
+// World space would let the grain stream across whatever moves.
+in vec3 grain;
 uniform sampler2D earth,soil,stone,rock;
 #endif
 uniform samplerCubeShadow fireDepth;
@@ -140,7 +142,7 @@ void main(){
         rough=.91;
     }else if(kind==METAL){
         metal=.91;rough=.38;
-        base*=.68+.57*noise3(pos*67.);
+        base*=.68+.57*noise3(grain*67.);
     }else if(kind==LIGHT){
         frag=vec4(encode(col*col*1.83),1);return;
     }else if(kind==CRYSTAL){
@@ -163,7 +165,7 @@ void main(){
             vec3 wool=mix(vec3(.077,.086,.122),vec3(.904,.806,.711),col.b);
             base=wool*wool;
         }
-        base*=.61+.69*noise3(pos*271.);
+        base*=.61+.69*noise3(grain*271.);
         rough=.88;
         ember=vec3(.086,.097,.123)*pow(1.-sat(dot(N,V)),3.);
     }else if(kind==EYEBALL||kind==IRIS){
@@ -173,7 +175,7 @@ void main(){
         ember=base*.172;
     }else if(kind==LEATHER){
         rough=.49;
-        base*=.72+.52*noise3(pos*251.);
+        base*=.72+.52*noise3(grain*251.);
     }else if(kind==COAL){
         ember=base*blaze*(.26+4.*smoothstep(.45,.91,noise3(pos*12.+vec3(clockTime*.27))));
     }

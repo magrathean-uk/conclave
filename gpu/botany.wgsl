@@ -19,23 +19,24 @@ fn swaying(p:vec3f,t:f32,a:PlantVertex)->vec3f{
     let flutter=wave*select(.012,.006,grass)*f.capture.w;
     return p+flex*(gust*arc+vec3f(flutter,-dot(gust,gust)*arc*.16,flutter*.6));
 }
-fn transform(a:PlantVertex)->Sprig{
+fn turn(a:PlantVertex)->mat3x3f{
     let c=a.rotation.x;
     let s=a.rotation.y;
-    let rotation=mat3x3f(vec3f(c,0,-s),up,vec3f(s,0,c));
-    let stem=rotation*a.p.xyz*(12.0*a.centre.w);
-    let pos=a.centre.xyz+stem;
+    return mat3x3f(vec3f(c,0,-s),up,vec3f(s,0,c));
+}
+fn standing(a:PlantVertex)->vec3f{return a.centre.xyz+turn(a)*a.p.xyz*(12.0*a.centre.w);}
+@vertex fn foliage(a:PlantVertex)->Sprig{
+    let pos=standing(a);
     let w=swaying(pos,f.aim.w,a);
-    return Sprig(project(w),rotation*a.n.xyz,a.uv*8.0,w,a.rotation.zw,previousClip(swaying(pos,f.prevAim.w,a)));
+    return Sprig(project(w),turn(a)*a.n.xyz,a.uv*8.0,w,a.rotation.zw,previousClip(swaying(pos,f.prevAim.w,a)));
 }
-@vertex fn foliage(a:PlantVertex)->Sprig{return transform(a);}
-@vertex fn sprigShadow(a:PlantVertex)->Sprig{
-    var v=transform(a);
-    v.pos=moonClip(v.world);
-    return v;
+// The map needs neither normals nor motion, so the plants sway only once here.
+struct Shade{@builtin(position) pos:vec4f, @location(0) uv:vec2f, @location(1) kind:f32}
+@vertex fn sprigShadow(a:PlantVertex)->Shade{
+    return Shade(moonClip(swaying(standing(a),f.aim.w,a)),a.uv*8.0,a.rotation.w);
 }
-@fragment fn alphaDepth(v:Sprig){
-    if(textureSample(plantMap,tiles,v.uv).a<select(0.41,0.248,v.tint.y<0.0)){discard;}
+@fragment fn alphaDepth(v:Shade){
+    if(textureSample(plantMap,tiles,v.uv).a<select(0.41,0.248,v.kind<0.0)){discard;}
 }
 @fragment fn leaf(a:Sprig)->Surface{
     let sample=textureSample(plantMap,tiles,a.uv);

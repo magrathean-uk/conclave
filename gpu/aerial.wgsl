@@ -2,6 +2,7 @@
 @group(1) @binding(2) var depth:texture_depth_2d;
 @group(1) @binding(3) var normals:texture_2d<f32>;
 @group(1) @binding(4) var gas:texture_3d<f32>;
+@group(1) @binding(5) var bricks:texture_3d<f32>;
 struct Medium {
     @location(0) fog:vec4f,
     @location(1) fire:vec4f,
@@ -60,11 +61,25 @@ fn volume(ray:vec3f,dist:f32,seed:f32)->vec4f{
     let t=f.aim.w;
     let wind=vec3f(f.wind.x,0,f.wind.y);
     let magic=(f.tint[0].xyz+f.tint[2].xyz+f.tint[3].xyz)*f.power.x*0.094;
+    let cells=vec3f(textureDimensions(bricks));
+    var leave=-1.0;
     for(var j=0;j<steps;j++){
         if(trans<0.015){break;}
-        let p=f.eye.xyz+ray*(start+(f32(j)+seed)*dt);
+        let along=start+(f32(j)+seed)*dt;
+        let p=f.eye.xyz+ray*along;
         let h=p.y;
         let coord=(p+vec3f(1.2,0,1.2))/vec3f(2.4,3.6,2.4);
+        if(along>=leave){
+            // Look at each brick once. In an empty one go on to the first sample
+            // behind it. The samples that remain keep their places.
+            let brick=clamp(floor(coord*cells),vec3f(0),cells-1.0);
+            let edge=((brick+step(vec3f(0),ray))/cells*vec3f(2.4,3.6,2.4)-vec3f(1.2,0,1.2)-f.eye.xyz)*inv;
+            leave=min(edge.x,min(edge.y,edge.z));
+            if(textureLoad(bricks,vec3i(brick),0).x<0.5){
+                j=max(j,i32(ceil((leave-start)/dt-seed))-1);
+                continue;
+            }
+        }
         let chan=textureSampleLevel(gas,linearClamp,coord,0);
         if(chan.g+chan.b<0.015){continue;}
         // Wind bends the whole plume. Small, faster eddies break it apart
@@ -78,11 +93,13 @@ fn volume(ray:vec3f,dist:f32,seed:f32)->vec4f{
         let extent=1.0+0.093*f.power.x+0.074*sin(t*5.7);
         let heat=0.47*chan.g+0.53*chan.a;
         let taper=0.326-0.262*h/extent;
-        let eddies=noise(flow*vec3f(1.74,0.65,1.74)+12.2);
+        let energy=smoothstep(0.04,0.36,heat)*smoothstep(0.113,0.274,h);
+        // Smoke without fire does not show the finest eddies.
+        var eddies=0.0;
+        if(energy>0.0){eddies=noise(flow*vec3f(1.74,0.65,1.74)+12.2);}
         let field=(taper-r)*0.94+(wisps-0.51)*0.79+0.32*heat-0.205+(eddies-0.5)*0.277;
         let front=1.0-smoothstep(0.003,0.071,abs(field-0.051));
         let folded=1.0-smoothstep(0.02,0.235,abs(eddies-0.46));
-        let energy=smoothstep(0.04,0.36,heat)*smoothstep(0.113,0.274,h);
         let sheet=smoothstep(-0.023,0.037,field)*energy*(0.125+front*0.49+folded*0.57);
         let soot=chan.b*smoothstep(0.17,0.81,wisps)*(1.0-sheet);
         let extinction=sheet*8.75+soot*1.24;

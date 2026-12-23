@@ -109,6 +109,15 @@ async function openEngine(data,plants=1){
   e.init(plants);
   return e;
 }
+// The engine writes every batch to the same place, so upload the views at once.
+function meshStreams(engine,dynamic,last,dyes,upload){
+  const memory=engine.memory.buffer;
+  for(let first=0;first<last;){
+    const [place,normal,dye,count]=new Uint32Array(memory,engine.streams(dynamic,first,last,dyes),4);
+    upload(first,new Float32Array(memory,place,count*3),new Int16Array(memory,normal,count*4),new Float32Array(memory,dye,count*4));
+    first+=count;
+  }
+}
 async function loadImage(data,key){
   const source=data.images[key];
   const decode=async src=>{

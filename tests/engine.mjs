@@ -21,7 +21,7 @@ function mesh(which){
   const idx=new Uint32Array(memory,indices,ni);
   assert(idx.every(i=>i<nv));
   const hash=view=>createHash('sha256').update(view).digest('hex');
-  return {nv,ni,vertices:hash(data),indices:hash(idx)};
+  return {nv,ni,vertices:hash(data),indices:hash(idx),dyes:hash(data.filter((_,i)=>i%10>5))};
 }
 const ground=mesh(0);
 assert(e.hearthStart()>0 && e.hearthStart()<ground.ni && !(e.hearthStart()%3));
@@ -67,6 +67,7 @@ for(const t of [1,2.5,3.66,4.18,8.2,12,17.5,30,60,119,120,145.2,5400]){
   const cast=mesh(1);
   assert.equal(start.indices,cast.indices,'GPU reuses the first index buffer');
   assert.notEqual(start.vertices,cast.vertices);
+  assert.equal(start.dyes,cast.dyes,'The renderers upload colours and materials once');
   for(const aspect of [.46,1,1.78,2.16]){
     for(let view=0;view<8;view++)for(const yaw of [-3.1,0,.7,2.9,9.8]){
       e.camera(view,yaw,0,1,aspect,1);
@@ -195,8 +196,28 @@ for(let i=1;i<=120;i++){
 const settled=air(102);
 assert(gale.every((x,i)=>Math.abs(x-settled[i])<1e-6)&&Math.hypot(settled[0]-drive[0],settled[1]-drive[1])>.4);
 assert(air(100)[4]===1&&air(100,0,1,-1)[4]===1,'Without a past the weather applies at once');
+// The renderers upload these batches instead of the mesh itself.
+for(const which of [0,1]){
+  const [at,,,,nv]=new Uint32Array(memory,e.buffers(which),6),mesh=new Float32Array(memory,at,nv*10);
+  let first=0;
+  while(first<nv){
+    const [p,n,d,count]=new Uint32Array(memory,e.streams(which,first,nv,1),4);
+    const place=new Float32Array(memory,p,count*3),normal=new Int16Array(memory,n,count*4),dye=new Float32Array(memory,d,count*4);
+    assert(count>0&&first+count<=nv);
+    let wrong=0;
+    for(let i=0;i<count;i++){
+      const v=(first+i)*10;
+      for(let k=0;k<3;k++)wrong+=place[i*3+k]!==mesh[v+k]||Math.abs(normal[i*4+k]/32767-mesh[v+3+k])>2e-4;
+      for(let k=0;k<4;k++)wrong+=dye[i*4+k]!==mesh[v+6+k];
+    }
+    assert.equal(wrong,0,'Batch from vertex '+first);
+    first+=count;
+  }
+  assert.equal(new Uint32Array(memory,e.streams(which,5,12,0),4)[3],7);
+  if(which)assert.equal(new Uint32Array(memory,e.streams(1,0,nv,0),4)[3],nv,'A frame of the cast is one batch');
+}
 const red=new Uint32Array(memory,e.texels(),64);
 red.fill(0xff0000ff);
 assert.equal(e.compress(8),40);
 assert.equal(new Uint32Array(memory,e.blocks(),1)[0],0xf800f800);
-console.log('GPU ranges, influence grid, plants, BC1, climate and five spell palettes passed');
+console.log('GPU ranges, influence grid, plants, upload batches, BC1, climate and five spell palettes passed');
