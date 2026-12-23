@@ -2,10 +2,10 @@
 // Only the joint matrices and five expression vectors change after loading.
 const actorMaps=['coat','cloth','face','skin','portrait'];
 const skinMatrices=engine=>new Float32Array(engine.memory.buffer,engine.jointPalette(),210*12+5*4);
-async function castMeshes(data,create){
+async function castMeshes(data,create,track){
   await MeshoptDecoder.ready;
   return Promise.all(data.cast.map(async({name,groups},actor)=>{
-    const raw=await unpackAsset(data,name);
+    const raw=await track(unpackAsset(data,name));
     let offset=0;
     function portion(n){
       const block=raw.subarray(offset,offset+n);
@@ -35,20 +35,41 @@ function nearActor(engine,state,actor){
   const dx=head[0]-state[30],dy=head[1]-state[31],dz=head[2]-state[32];
   return (dx*dx+dy*dy+dz*dz)*state[36]*state[36]<5.76;
 }
+// Can any part of a sphere be in the picture? The view is symmetric, so one test
+// covers both the left and right plane, and one the upper and lower plane.
+function performerVisible(state,aspect,centre,radius){
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const unit=a=>a.map(x=>x/Math.hypot(...a));
+  const front=unit([33,34,35].map(i=>state[i]-state[i-3]));
+  // The same axes as basis() in common.wgsl, also for a view straight down.
+  const [x,y,z]=front;
+  const right=unit(Math.abs(y)>.99999?[y,-x,0]:[-z,0,x]);
+  const up=[right[1]*z-right[2]*y,right[2]*x-right[0]*z,right[0]*y-right[1]*x];
+  const from=[0,1,2].map(i=>centre[i]-state[30+i]);
+  const depth=dot(from,front);
+  const inside=(axis,slope)=>Math.abs(dot(from,axis))-depth*slope<=radius*Math.hypot(1,slope);
+  return depth>-radius&&inside(right,.5*state[36]*aspect)&&inside(up,.5*state[36]);
+}
+// Over the whole cycle and Ping's visit, no part of a performer gets further than
+// 1.05 m from this point. The rest is room for the jitter in films.
+function bodyVisible(engine,state,aspect,actor){
+  const head=new Float32Array(engine.memory.buffer,engine.headCentres()+actor*12,3);
+  return performerVisible(state,aspect,[head[0],head[1]-.75,head[2]],1.25);
+}
 function castsInto(face,id){
   if(!face)return true;
   if(face>=7)return id===face-7;
   // Conservative cube face membership with the arms fully extended.
   return (([0,24,3,31,0,17,14][face]>>id)&1)!==0;
 }
-async function gpuActors(data,device,tools,engine){
+async function gpuActors(data,device,tools,engine,track){
   const {VERTEX,INDEX,UNIFORM}=GPUBufferUsage;
   const skin=skinMatrices(engine);
   const palette=tools.buffer('Rig matrices',UNIFORM|GPUBufferUsage.COPY_SRC,skin);
   const previous=tools.buffer('Previous rig matrices',UNIFORM,skin);
   const actors=await castMeshes(data,(name,v,i,draws)=>({
     vertex:tools.buffer(name,VERTEX,v),index:tools.buffer(name+' levels',INDEX,i),draws
-  }));
+  }),track);
   function submit(pass,actor,lod,face){
     for(const part of actor.parts){
       const {first,count}=part.draws[lod];
@@ -65,9 +86,10 @@ async function gpuActors(data,device,tools,engine){
       return {
         upload(){device.queue.writeBuffer(palette,0,skin)},
         remember(encoder){encoder.copyBufferToBuffer(palette,0,previous,0,skin.byteLength)},
-        draw(pass,common,state){
+        draw(pass,common,state,aspect){
           pass.setPipeline(people.pipe);pass.setBindGroup(0,common);
           for(const a of actors){
+            if(!bodyVisible(engine,state,aspect,a.actor))continue;
             pass.setBindGroup(1,a.bind);
             submit(pass,a,nearActor(engine,state,a.actor)?0:1,0);
           }
@@ -81,7 +103,7 @@ async function gpuActors(data,device,tools,engine){
   };
 }
 
-async function glActors(data,gl,engine,texture){
+async function glActors(data,gl,engine,texture,track){
   const skin=skinMatrices(engine);
   const matrices=gl.createBuffer();
   gl.bindBufferBase(gl.UNIFORM_BUFFER,0,matrices);
@@ -101,11 +123,11 @@ async function glActors(data,gl,engine,texture){
     gl.vertexAttribPointer(4,4,gl.UNSIGNED_BYTE,true,32,20);
     gl.vertexAttribPointer(5,4,gl.SHORT,true,32,24);
     return {vao,draws};
-  });
+  },track);
   await Promise.all(actors.map(async a=>{
     a.maps={};
     for(const key of actorMaps){
-      const image=await loadImage(data,a.name+key);
+      const image=await track(loadImage(data,a.name+key));
       a.maps[key==='face'?'faceMap':key]=texture(gl.TEXTURE_2D,gl.LINEAR_MIPMAP_LINEAR);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
       gl.generateMipmap(gl.TEXTURE_2D);
@@ -124,7 +146,10 @@ async function glActors(data,gl,engine,texture){
       gl.bufferSubData(gl.UNIFORM_BUFFER,0,skin);
     },
     draw(state,bind){
-      for(const a of actors){bind(a.maps);render(a,nearActor(engine,state,a.actor)?0:1)}
+      const aspect=gl.canvas.width/gl.canvas.height;
+      for(const a of actors)if(bodyVisible(engine,state,aspect,a.actor)){
+        bind(a.maps);render(a,nearActor(engine,state,a.actor)?0:1);
+      }
     },
     shadow(face){
       for(const a of actors)if(castsInto(face,a.actor))render(a,2);

@@ -123,7 +123,15 @@ function gpuTools(device) {
   return {buffer,texture,group,base,compile};
 }
 
-async function materials(device,engine,tools,data,progress){
+// Report every loaded file, so that the percentage covers the whole download.
+function countLoads(total,progress){
+  let done=0;
+  return promise=>{
+    promise.then(()=>progress(++done,total),()=>{});
+    return promise;
+  };
+}
+async function materials(device,engine,tools,data,track,check){
   const {texture}=tools;
   const colourKeys=new Set(['earth','stone','bark','ash']);
   const bc=device.features.has('texture-compression-bc');
@@ -143,8 +151,13 @@ async function materials(device,engine,tools,data,progress){
     @fragment fn pixel(v:V)->@location(0) vec4f{return textureSample(src,bilinear,v.uv);}`});
   const pipe=await device.createRenderPipelineAsync({label:'Mipmaps',layout:'auto',vertex:{module,entryPoint:'vertex'},fragment:{module,entryPoint:'pixel',targets:[{format:'rgba8unorm'}]}});
   const sampler=device.createSampler({minFilter:'linear',magFilter:'linear'});
+  // Half the width and height take a quarter of the memory, and a phone has
+  // too few pixels to show the difference.
+  const phone=matchMedia('(pointer: coarse)').matches;
+  const fit=image=>!phone||Math.max(image.width,image.height)<1024?image:
+    createImageBitmap(image,{resizeWidth:image.width>>1,resizeHeight:image.height>>1,resizeQuality:'high',premultiplyAlpha:'none'});
   function upload(key,image){
-    const w=image.naturalWidth,h=image.naturalHeight;
+    const w=image.width,h=image.height;
     const levels=1+Math.floor(Math.log2(Math.min(w,h)));
     if(bc&&colourKeys.has(key)&&w===h&&w<=2048&&(w&(w-1))===0){
       scratch.width=w;scratch.height=h;
@@ -178,13 +191,15 @@ async function materials(device,engine,tools,data,progress){
     return target;
   }
   // Limit decode concurrency to bound transient memory on phones.
-  let loaded=0,pointer=0;
+  let pointer=0;
   async function next(){
     while(pointer<keys.length){
       const key=keys[pointer++];
-      const image=await loadImage(data,key);
+      const image=await fit(await track(loadImage(data,key)));
+      // After a failed start, leave the network and decoder to the next one.
+      check();
       maps[key]=upload(key,image);
-      progress(++loaded,keys.length);
+      image.close?.();
     }
   }
   await Promise.all([next(),next(),next()]);

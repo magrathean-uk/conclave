@@ -2,6 +2,6 @@
     let v=displaced(p,kind);
     if(passID==0u){return moonClip(v);}
     // Skip luminous cores themselves in spell maps.
-    if(passID>=7u && (i32(kind)==9||i32(kind)==8)){return vec4f(0,0,2,1);}
+    if(passID>=7u && (i32(kind)==CRYSTAL||i32(kind)==LIGHT)){return vec4f(0,0,2,1);}
     return localView(v,passID-1u);
 }
