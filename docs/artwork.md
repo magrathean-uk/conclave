@@ -33,8 +33,8 @@ the reference collection private.
 
 Start with the [build dependencies](build-and-capture.md#build-the-player). Also
 install `unzip`, a C++17 compiler and `cwebp` from libwebp. Set `CXX` to select the
-compiler. The preparation step replaces files in `assets/cast/`, so save any local
-edits first.
+compiler. The preparation step replaces files in `assets/cast/` at the end, so save any
+local edits first.
 
 ```sh
 npm run cast
@@ -43,9 +43,17 @@ npm run build
 
 To keep the original archive elsewhere, pass its location with
 `npm run cast -- /path/to/Conclave-original-cast.zip`. The [cast tool](../tools/cast.mjs)
-checks the revision, model hashes, cast order and spell definitions. It rebuilds the
-geometry, bakes occlusion and encodes close, wide and shadow detail levels. The five
-performances share a compressed four-minute motion stream.
+compares the archive with the recorded SHA-256 and stops on a difference. For a source
+that you changed on purpose, add `--new-archive` and record the new checksum in the tool
+and in the credits. It then checks the revision, model hashes, cast order and spell
+definitions.
+
+The tool writes to `build/cast/` and runs the cast test there. It copies the set into
+`assets/cast/` only when everything has succeeded. `git restore assets/cast` brings back
+the committed files.
+
+The tool rebuilds the geometry, bakes occlusion and encodes close, wide and shadow detail
+levels. The five performances share a compressed four-minute motion stream.
 
 The face studies supply skin and hair detail. The models have separate eyes and
 eyelids. Jensen and Dario wear individually fitted spectacles. All five performers
@@ -56,8 +64,14 @@ metal zips over a black T-shirt. The build uses the supplied textures offline.
 
 Run `npm run gallery` to reuse the existing stills. Run `npm run stills` after a
 player build to replace all 15 stills in installed Chrome with WebGPU and rebuild
-the guide. Both commands write the folder guide, its checksums and the standalone
-`dist/cast.html`. Check the folder copy against its saved hashes from the checkout.
+the guide. The new stills wait in `build/stills/` until the whole set is there. Both
+commands write the folder guide, its checksums and the standalone `dist/cast.html`.
+
+The photographs, portraits, casts, plates and penguin pictures are originals that no
+command makes. If one of them is new or differs from its recorded checksum, the command
+names it and stops. Restore the file, or run `npm run gallery -- --accept` if you
+changed it on purpose. `npm run test:gallery` only compares the tracked files. You can
+also check the folder copy against its saved hashes from the checkout.
 
 ```sh
 (cd references && shasum -a 256 -c SHA256SUMS)
