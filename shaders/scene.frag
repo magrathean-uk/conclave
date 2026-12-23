@@ -125,7 +125,7 @@ void main(){
         N=normalize(N+.57*(bump.x*T+bump.y*cross(T,N)));
         rough=.54;
         ao=mix(.47,1.,smoothstep(-.02,.19,pos.y));
-    }else if(kind==3||kind==14){
+    }else if(kind==3||kind==14||kind==15){
         vec3 q=pos*vec3(23.,2.,23.);
         float flake=noise3(q)*.62+noise3(q*3.6)*.38;
         base*=.34+1.47*flake;
@@ -133,7 +133,7 @@ void main(){
     }else if(kind==4){
         base*=.8+.52*noise3(pos*2.);
         N=normalize(N+vec3(0,.33,0));
-    }else if(kind==5||kind==21){
+    }else if(kind==5){
         base*=.51+.60*noise3(pos*73.);
         rough=.91;
     }else if(kind==6){
@@ -141,7 +141,7 @@ void main(){
         base*=.68+.57*noise3(pos*67.);
     }else if(kind==7){
         base*=.1;
-    }else if(kind==8||kind==15){
+    }else if(kind==8){
         frag=vec4(encode(col*col*1.83),1);return;
     }else if(kind==9){
         float flick=noise3(pos*20.+clockTime*.8)+noise3(pos*42.-clockTime*1.4)*.52;

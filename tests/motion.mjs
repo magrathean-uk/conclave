@@ -18,7 +18,7 @@ const wrists=starts.flatMap(i=>[i+8,i+13]);
 const all=heads.concat(wrists);
 function newSeries(fps){
   return {fps,interval:120/fps,prev:palette.slice(),last:new Float64Array(3*all.length),
-    old:tips.slice(),head:0,hand:0,count:0,headChange:0,handChange:0,tipSpeed:0,
+    old:tips.slice(),blink:0,pupil:[0,0],head:0,hand:0,count:0,headChange:0,handChange:0,tipSpeed:0,
     energy:new Float64Array(5)};
 }
 const rates=[24,30,60].map(newSeries);
@@ -52,6 +52,13 @@ function measure(s,pose=palette,landmarks=tips){
       const d=Math.hypot(landmarks[k]-s.old[k],landmarks[k+1]-s.old[k+1],landmarks[k+2]-s.old[k+2]);
       s.tipSpeed=Math.max(s.tipSpeed,d*s.fps);
     }
+    // Four numbers per performer follow the joints: blink, pupil across,
+    // pupil up and smile. The 2.1 poses have none of them.
+    if(landmarks)for(let k=210*12;k<pose.length;k+=4){
+      const [blink,across,up]=[0,1,2].map(i=>Math.abs(pose[k+i]-s.prev[k+i]));
+      s.blink=Math.max(s.blink,blink);
+      s.pupil=[Math.max(s.pupil[0],across),Math.max(s.pupil[1],up)];
+    }
   }
   if(landmarks)s.old.set(landmarks);
   s.prev.set(pose);s.count++;
@@ -84,12 +91,19 @@ for(let i=0;i<=240*120+5;i++){
   feet();
 }
 function check(s){
-  const {fps,head,hand,headChange,handChange,tipSpeed}=s;
+  const {fps,head,hand,headChange,handChange,tipSpeed,blink,pupil}=s;
   console.log(fps+' fps · peak degrees/frame (head, wrist) and change in degrees/frame²',
     [head,hand,headChange,handChange].map(n=>+n.toFixed(4)),'· fingertip m/s',+tipSpeed.toFixed(3));
   assert(head*fps<110&&headChange*fps*fps<630,'Check the turn or the loop boundary');
   assert(hand*fps<142&&handChange*fps*fps<690,'Check the wrist limits');
   assert(tipSpeed<.77,'Check finger and cuff attachment');
+  // A lid can close within one frame at 24 fps, so judge the eyes at 60 fps.
+  if(fps!==60)return;
+  console.log('Largest change per frame in blink and pupils',blink.toFixed(4),pupil.map(n=>n.toFixed(6)));
+  // Up to 0.489 of a full blink, 0.00111 across and 0.00122 up. The pupils
+  // have a range of 0.0082 and 0.0068, so a glance from edge to edge is a jump.
+  assert(blink<.69,'Eyelids snap');
+  assert(pupil[0]<.0016&&pupil[1]<.0017,'Pupils jump');
 }
 console.log('Largest planted ankle deviation in mm',+(drift*1000).toFixed(4));
 for(const s of rates){

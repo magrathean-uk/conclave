@@ -16,14 +16,26 @@ let nextSound=0;
 let scale=1,frames=0,statsStart=0,fps=0,slow=0,fast=0;
 const autoCap=mobile?1080:2160;
 let calibration=true;
+// The shorter side of the output before the automatic scale. WebGL 2 scales
+// its canvas, so the canvas height cannot set the target.
+let outputLines=0;
+// Tiers that were too slow, a step down awaiting its result, and a final choice.
+let held=[],trial=null,settled=false;
 // Start at native output on desktop WebGPU. Measure completed
 // GPU work and animation cadence separately, including browsers without clocks.
 function resetMeter(){
   frames=slow=fast=0;statsStart=performance.now();smoothGPU=0;
   lastSample=renderer?.timings?.samples??0;
 }
-function adapt(){
-  const target=mobile||canvas.height>=1800?30:60;
+function adapt(now=performance.now()){
+  if(settled)return;
+  const tiers=[1, 1800/2160, 1620/2160, 1440/2160];
+  if(trial){
+    const {before,from}=trial;trial=null;
+    // Fewer pixels brought no gain, so a display or browser cap sets the pace.
+    if(!smoothGPU&&fps<before*1.05){settled=true;scale=tiers[from];resize();resetMeter();return}
+  }
+  const target=mobile||outputLines>=1800?30:60;
   const budget=1000/target;
   const over=smoothGPU>budget*1.06;
   // A 30 Hz display or browser cap needn't lower the resolution if the GPU
@@ -32,9 +44,15 @@ function adapt(){
   slow=limited||over?slow+1:0;
   fast=fps>=target*.94&&(!smoothGPU||smoothGPU<budget*.77)?fast+1:0;
   if(slow<2&&fast<4)return;
-  const tiers=[1, 1800/2160, 1620/2160, 1440/2160];
   const tier=tiers.reduce((best,v,i)=>Math.abs(v-scale)<Math.abs(tiers[best]-scale)?i:best,0);
-  const next=tiers[clamp(tier+(slow>=2?1:-1),0,tiers.length-1)];
+  const to=clamp(tier+(slow>=2?1:-1),0,tiers.length-1),next=tiers[to];
+  if(to<tier&&now<(held[to]?.until??0))return;
+  if(to>tier){
+    const delay=Math.min(480000,held[tier]?held[tier].delay*2:30000);
+    held[tier]={delay,until:now+delay};
+    // With a GPU clock, no time yet only means that its reading is still due.
+    if(!smoothGPU&&!renderer.timings)trial={before:fps,from:tier};
+  }
   fast=slow=0;
   if(Math.abs(scale-next)>.002){scale=next;resize();resetMeter()}
 }
@@ -71,6 +89,7 @@ function notify(text){
   noticeTimer=setTimeout(()=>byId('notice').textContent='',1350);
 }
 function fail(error){
+  reloadGL=!!error.reloadGL;
   cancelAnimationFrame(pending);pending=0;
   byId('loader').hidden=true;
   byId('failure').hidden=false;
@@ -87,7 +106,9 @@ function resize(){
     const pixels=w*h*ratio*ratio;
     scale=renderer.kind==='WebGPU'||pixels<=5000000 ? 1 : 1800/2160;
     calibration=false;
+    held=[];trial=null;settled=false;
   }
+  outputLines=Math.min(w,h)*ratio;
   const factor=ratio;
   const internal=quality.value==='auto'?scale:1;
   if(renderer.kind==='WebGPU')renderer.resize(Math.max(1,Math.round(w*factor)),Math.max(1,Math.round(h*factor)),internal);
@@ -108,13 +129,15 @@ function request(){
 }
 function move(){
   moveUntil=performance.now()+(reduced.matches?0:970);
-  request();
+  redraw();
 }
 function tick(now){
   pending=0;
   if(document.hidden||recording||!renderer)return;
   try{
     const dt=prev?clamp((now-prev)/1000,0,.1):0;
+    // The first reading after a pause must not count the time spent paused.
+    if(!prev){frames=0;statsStart=now}
     prev=now;
     if(!paused)sceneTime+=dt*rate;
     const view=activeView(dt);
@@ -123,6 +146,13 @@ function tick(now){
       updateGuestButton();
     }
     const fixed=mode!=='orbit'||snap||reduced.matches||(now>=moveUntil&&shot.id!==7);
+    // Adapt before drawing, because a resize clears the WebGL canvas.
+    frames++;
+    if(!paused&&byId('loader').hidden&&now-statsStart>=960){
+      fps=Math.round(1000*frames/(now-statsStart));
+      frames=0;statsStart=now;
+      if(quality.value==='auto')adapt(now);
+    }
     renderer.draw(sceneTime,view,fixed?1:1-Math.exp(-dt*9),mobile?36:48);
     const metrics=renderer.timings;
     if(metrics&&metrics.samples>0&&metrics.samples!==lastSample){
@@ -141,12 +171,6 @@ function tick(now){
     }
     if(!paused&&sound&&audio&&now>=nextSound){
       audio.update(sceneTime,renderer.state(),climate(renderer.engine,settings,sceneTime),view.guest);nextSound=now+82;
-    }
-    frames++;
-    if(!paused&&now-statsStart>=960){
-      fps=Math.round(1000*frames/(now-statsStart));
-      frames=0;statsStart=now;
-      if(quality.value==='auto')adapt();
     }
     if((!panel.hidden||diagnostics)&&(now>=sampleTime||paused)){status();sampleTime=now+180}
     if(paused&&settling>0)settling--;
@@ -208,7 +232,11 @@ byId('restart').onclick=reset;
 byId('settings').onclick=()=>{panel.hidden=!panel.hidden;status();update()};
 byId('close-panel').onclick=()=>{panel.hidden=true;update();byId('settings').focus()};
 byId('hide').onclick=byId('show').onclick=toggleClean;
-byId('retry').onclick=()=>location.reload();
+byId('retry').onclick=()=>{
+  if(!reloadGL){location.reload();return}
+  const url=new URL(location.href);
+  url.searchParams.set('renderer','gl');location.replace(url);
+};
 byId('sound').onclick=()=>{
   try{audio??=hearthAudio();sound=!sound;syncSound();update();if(paused&&sound)notify('Sound will start on play')}
   catch{notify('Sound unavailable')}
@@ -274,7 +302,8 @@ canvas.onpointermove=e=>{
   travel+=Math.abs(dx)+Math.abs(dy);
   p.x=e.clientX;p.y=e.clientY;
   if(dist>0)zoom(dist/Math.max(span(),1));
-  else orbit(-dx*4.3/innerWidth,dy*2.35/innerHeight);
+  // Below this limit the press can still be a tap, which must not end Director.
+  else if(travel>=7)orbit(-dx*4.3/innerWidth,dy*2.35/innerHeight);
 };
 canvas.onpointerup=e=>{
   pointers.delete(e.pointerId);
@@ -292,51 +321,80 @@ document.addEventListener('visibilitychange',()=>{
 });
 reduced.addEventListener('change',()=>{if(reduced.matches&&!paused)togglePause()});
 window.addEventListener('resize',()=>{calibration=true;resetMeter();resize();move()});
+let contextTimer;
 canvas.addEventListener('webglcontextlost',e=>{
-  e.preventDefault();cancelAnimationFrame(pending);pending=0;renderer=null;
+  e.preventDefault();cancelAnimationFrame(pending);pending=0;renderer=null;starts++;
   delete document.body.dataset.ready;
   byId('loader').hidden=false;byId('loader').textContent='Restoring the clearing';
+  clearTimeout(contextTimer);
+  contextTimer=setTimeout(()=>fail(Error('The graphics context did not come back. Please reload the scene.')),10000);
 });
-canvas.addEventListener('webglcontextrestored',start);
+canvas.addEventListener('webglcontextrestored',()=>{clearTimeout(contextTimer);start()});
 const parameters=new URLSearchParams(location.search);
 let forceGL=parameters.get('renderer')==='gl';
-let losses=0;
+let losses=0,lastLoss=0;
+// A canvas that has shown WebGPU can never give a WebGL context.
+let claimed=false,reloadGL=false;
+function deviceGone(){
+  if(parameters.get('renderer')==='gpu')return Error('Graphics device unavailable. Please reload the scene.');
+  return Object.assign(Error('The graphics device did not come back. Reload to continue with the simpler WebGL scene.'),{reloadGL:true});
+}
 async function recover(reason){
   console.warn('Rebuilding GPU state',reason);
-  if(++losses>2){fail(Error('Graphics device unavailable. Please reload the scene.'));return}
-  cancelAnimationFrame(pending);pending=0;renderer=null;prev=0;
+  cancelAnimationFrame(pending);pending=0;prev=0;starts++;
+  renderer?.dispose?.();renderer=null;
   delete document.body.dataset.ready;
+  // Only losses in quick succession show that the device cannot carry the scene.
+  const now=performance.now();
+  if(now-lastLoss>60000)losses=0;
+  lastLoss=now;
+  if(++losses>2){fail(deviceGone());return}
   byId('loader').hidden=false;
   byId('loader').textContent='Restoring the clearing';
   await start();
 }
-async function start(){
+// Build one renderer at a time. They share the canvas context, so an old build
+// that finished late would take it from the new one.
+let starts=0,building=Promise.resolve();
+function start(){
+  const turn=++starts;
+  byId('failure').hidden=true;
+  if(!document.body.dataset.ready)byId('loader').hidden=false;
+  return building=building.then(()=>build(turn));
+}
+async function build(turn){
+  const stale=()=>turn!==starts;
+  if(stale())return;
   try{
     update();
-    let platform;
+    let platform,built;
     if(!forceGL){
       try{
         platform=await openGPU();
-        renderer=await makeWebGPU(canvas,bundle,platform,settings,recover,(n,total)=>{
-          byId('loader').textContent='Entering the clearing · '+Math.round(100*n/total)+'%';
+        built=await makeWebGPU(canvas,bundle,platform,settings,reason=>{if(!stale())recover(reason)},(n,total)=>{
+          if(!stale())byId('loader').textContent='Entering the clearing · '+Math.round(100*n/total)+'%';
         });
+        claimed=true;
       }catch(problem){
         platform?.device.destroy();
-        if(parameters.get('renderer')==='gpu')throw problem;
+        if(stale())return;
+        if(problem.asset||parameters.get('renderer')==='gpu')throw problem;
         console.warn('WebGPU unavailable',problem.message);
+        if(claimed)throw deviceGone();
       }
     }
-    if(!renderer)renderer=await makeWebGL(canvas,bundle,settings);
+    if(!built)built=await makeWebGL(canvas,bundle,settings);
+    if(stale()){built.dispose?.();return}
+    renderer=built;
     snap=true;calibration=true;resetMeter();resize();settling=paused&&renderer.kind==='WebGPU'?6:0;request();
-  }catch(e){fail(e)}
+  }catch(e){if(!stale())fail(e)}
 }
 function readyTools(){
   const supported=renderer.kind==='WebGPU';
   byId('compatibility').hidden=supported;
   for(const el of document.querySelectorAll('[data-weather],#light,#wind,#focus,#aperture,#motion,#exposure'))el.disabled=!supported;
-  const video=typeof VideoEncoder!=='undefined'&&typeof VideoFrame!=='undefined';
-  byId('record').disabled=!video;
-  if(!video)byId('film-hint').textContent='Video encoding is unavailable in this browser.';
+  byId('record').disabled=!canFilm();
+  if(!canFilm())showFilmHint();
   resetFocal();
   pathControls();
 }
@@ -420,7 +478,7 @@ byId('guest-toggle').onclick=()=>{
   if(!settings.penguin&&mode==='ending')choose(0);
   if(!settings.penguin&&byId('movie-camera').value==='ending')byId('movie-camera').value='director';
   if(mode==='director')cinema.start(sceneTime-(offset<cinema.endingStart?offset:0));
-  byId('film-hint').textContent='30 fps · Stereo · Full sequence takes '+cinema.length+' s';
+  showFilmHint();
   renderer.reset();pathControls();update();redraw();
   notify(settings.penguin?'Penguin visit on':'Penguin visit off');
 };

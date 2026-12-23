@@ -80,10 +80,17 @@ function outputTrack(){
   result.errorHandler=e=>{result.error=e};
   return result;
 }
+// The AAC settings, or null when this browser cannot encode them.
+async function soundConfig(){
+  const config={codec:'mp4a.40.2',numberOfChannels:2,sampleRate:48000,bitrate:192000};
+  if(!globalThis.AudioEncoder)return null;
+  const support=await AudioEncoder.isConfigSupported(config).catch(()=>null);
+  return support?.supported?config:null;
+}
 async function audioTrack(seconds,path,cancelled){
   const track=outputTrack();
-  const config={codec:'mp4a.40.2',numberOfChannels:2,sampleRate:48000,bitrate:192000};
-  if(!globalThis.AudioEncoder||!(await AudioEncoder.isConfigSupported(config)).supported)return track;
+  const config=await soundConfig();
+  if(!config)return track;
   const sound=await renderScore(seconds,path);
   const encoder=new AudioEncoder({output:track.output,error:track.errorHandler});
   try{
@@ -116,10 +123,15 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
   if(!globalThis.VideoEncoder)throw Error('Video encoding is unavailable.');
   const config={codec:width>1920?'avc1.640033':'avc1.64002a',width,height,framerate:fps,
     bitrate:Math.round(width*height*6.8),avc:{format:'avc'},latencyMode:'realtime'};
-  if(!(await VideoEncoder.isConfigSupported(config)).supported)throw Error('H.264 unavailable at this size. Try a smaller resolution.');
+  const {supported}=await VideoEncoder.isConfigSupported(config);
+  cancelled();
+  if(!supported)throw Error('H.264 unavailable at this size. Try a smaller resolution.');
   const count=seconds*fps;
   const initial=activeView();
   const fixed=initial.pose?{...initial,pose:structuredClone(initial.pose)}:{...initial};
+  // A saved path starts at scene time 0 and the current view may start before
+  // the visit does. Both keep the live distance to it, below 0 while it waits.
+  const visit=visitStart!=null&&(view==='path'||view==='current'&&!fixed.followGuest)?sceneTime-visitStart:null;
   const path=[];
   const video=outputTrack();
   const encoder=new VideoEncoder({output:video.output,error:video.errorHandler});
@@ -143,7 +155,9 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
       shot=fixed.followGuest?{...fixed,...cinema.follow(at)}:{...fixed,guest:at};
     }
     if(!shot)throw Error('Save at least two positions first.');
-    if(view==='director'&&settings.focal)shot={...shot,focal:settings.focal};
+    if(visit!=null&&visit+elapsed*speed>=0)shot={...shot,guest:visit+elapsed*speed};
+    // The lens belongs to the live camera, so another mode must not pass it on.
+    if(view==='director'&&mode==='director'&&settings.focal)shot={...shot,focal:settings.focal};
     return {t,shot};
   };
   const sample=(elapsed,film=false)=>{
@@ -186,8 +200,15 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
     await encoder.flush();check();
     if(!video.description||video.samples.length!==count)throw Error('The video encoder dropped frames. Try a smaller size.');
     progress(.94,'Mixing stereo sound');
-    const audio=await audioTrack(seconds,path,check);
-    check();
+    // The picture is complete. From here only a cancel may discard it.
+    let audio;
+    try{audio=await audioTrack(seconds,path,cancelled)}
+    catch(e){
+      cancelled();
+      console.warn('Film sound failed',e);
+      audio=outputTrack();
+    }
+    cancelled();
     progress(.99,'Writing film');
     const blob=movieFile(video,audio,width,height,fps,seconds);
     progress(1,'Film ready');
@@ -198,6 +219,13 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
     engine.clearShutter?.();engine.reset();
   }
 }
+// Known once an export has asked the browser for its AAC support.
+let silent=false;
+const canFilm=()=>typeof VideoEncoder!=='undefined'&&typeof VideoFrame!=='undefined';
+function showFilmHint(message){
+  byId('film-hint').textContent=message??(!canFilm()?'Video encoding is unavailable in this browser.':
+    '30 fps · '+(silent?'No sound in this browser':'Stereo')+' · Full sequence takes '+cinema.length+' s');
+}
 async function startExport(){
   if(!renderer||recording)return;
   const width=+byId('movie-size').value,view=byId('movie-camera').value;
@@ -206,22 +234,37 @@ async function startExport(){
   recording=true;abortExport=false;paused=true;
   cancelAnimationFrame(pending);pending=0;
   panel.hidden=true;clean=true;update();syncSound();
-  byId('rendering').hidden=false;
-  const progress=(amount,message)=>{byId('progress').value=amount;byId('export-label').textContent=message};
-  progress(0,'Preparing film');
+  const overlay=byId('rendering');
+  overlay.hidden=false;
+  const blocked=[...overlay.parentElement.children].filter(el=>el!==overlay&&!el.inert);
+  for(const el of blocked)el.inert=true;
+  byId('stop-export').focus();
   let error;
+  const progress=(amount,message)=>{
+    byId('progress').value=amount;
+    byId('export-label').textContent=message+(silent?' · no sound in this browser':'');
+  };
+  progress(0,'Preparing film');
   try{
+    silent=!await soundConfig();
+    showFilmHint();
+    progress(0,'Preparing film');
     const result=await encodeMovie({width,view,seconds,start:view==='current'?sceneTime:undefined,speed:view==='path'||view==='ending'||(view==='director'&&seconds===cinema.length)?1:rate},progress,()=>{
       if(abortExport)throw new DOMException('Cancelled','AbortError');
     });
     download(result.blob,'The-Conclave-'+width+'.mp4');
     notify(result.stereo?'Film saved':'Film saved without audio');
+    if(!result.stereo)showFilmHint('Film saved without sound. '+(silent?'This browser cannot encode AAC audio.':'The sound could not be mixed.'));
   }catch(e){
     if(e.name==='AbortError')notify('Export cancelled');
     else error=e.message;
   }finally{
-    byId('rendering').hidden=true;recording=false;clean=wasClean;paused=prior;prev=0;snap=true;
-    if(error){byId('film-hint').textContent=error;panel.hidden=false;clean=false}
-    update();syncSound();resetMeter();resize();redraw();
+    overlay.hidden=true;recording=false;clean=wasClean;paused=prior;prev=0;snap=true;
+    for(const el of blocked)el.inert=false;
+    if(error){showFilmHint(error);panel.hidden=false;clean=false}
+    update();
+    // This does nothing while the controls are hidden.
+    byId('settings').focus();
+    syncSound();resetMeter();resize();redraw();
   }
 }

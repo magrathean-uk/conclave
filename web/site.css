@@ -32,17 +32,21 @@ button:hover,button:focus-visible{background:#fff2}
 @media(max-width:720px){#watch-guest span{display:none}}
 @media(max-width:410px){h1 svg{display:none}}
 @media(max-width:365px){header h1{font-size:11px;letter-spacing:.08em}header .tools button{min-width:29px;padding:4px}}
-#panel{position:absolute;z-index:2;right:max(var(--gap),env(safe-area-inset-right));top:calc(max(25px,env(safe-area-inset-top)) + 57px);width:min(300px,90vw);padding:20px;border-radius:19px;max-height:calc(100dvh - 100px);overflow:auto;background:#0d1216ef}
-select,#panel button,#retry{border:1px solid #edd9ae57;padding:8px 12px;background:#1c2326}
+#panel{position:absolute;z-index:2;right:max(var(--gap),env(safe-area-inset-right));top:calc(max(25px,env(safe-area-inset-top)) + 57px);border-radius:19px;overflow:auto}
+select,#retry{border:1px solid #edd9ae57;padding:8px 12px;background:#1c2326}
 select{margin-left:12px}
 output{display:block;color:var(--gold);font-size:12px;margin:13px 0}
 dl{display:grid;grid-template-columns:auto 1fr;gap:11px;border-block:1px solid #ffffff20;padding:16px 0}
 dd{margin:0;text-align:right;color:#ccd1d4}
-#panel button{font-size:13px}
 #loader,#failure{display:grid;place-content:center;background:#090e12;text-align:center;z-index:4;padding:20px;overflow:auto}
-#loader{font:17px Georgia,serif;letter-spacing:.17em;color:var(--gold)}
+#loader{gap:14px;font:13px Georgia,serif;letter-spacing:.12em;color:#cdb88c}
+/* The empty alternative keeps the title out of every progress announcement. */
+#loader::before{content:'The Conclave';content:'The Conclave'/'';font-size:clamp(20px,6vw,38px);letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+#loader::after{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 58%,#e08a3a2e,transparent 34%),radial-gradient(ellipse at 50% 64%,#a6431c38,transparent 62%);animation:firelight 5s ease-in-out infinite}
+@keyframes firelight{50%{opacity:.6}}
 #failure{overflow-wrap:anywhere}
 #show{position:absolute;right:12px;top:12px;opacity:.18}
+@media(hover:none){#show{opacity:.6}}
 #show:hover,#show:focus-visible{opacity:1}
 #notice{position:absolute;pointer-events:none;left:50%;transform:translateX(-50%);top:16%;padding:8px 16px;text-align:center;font-size:13px;letter-spacing:.04em}
 .clean :is(header,footer,.shade,#notice),[hidden]{display:none!important}
@@ -76,8 +80,7 @@ dd{margin:0;text-align:right;color:#ccd1d4}
   button{min-width:34px;height:34px}
   h1{font-size:16px}
 }
-@media(max-width:355px){h1 svg{display:none}}
-@media(prefers-reduced-motion:reduce){button{transition:none}}
+@media(prefers-reduced-motion:reduce){button{transition:none}#loader::after{animation:none}}
 
 /* Controls stay out of the picture when recording or taking a still. */
 #director[aria-pressed=true],#panel button[aria-pressed=true]{color:#ffe6ae;border-color:#d8b6798c;background:#4a3926}
@@ -100,6 +103,7 @@ dd{margin:0;text-align:right;color:#ccd1d4}
 #panel .row{margin-top:14px}
 #panel .setting{margin:17px 0;font-size:13px}
 #panel select{font-size:13px;padding:6px 8px;border-radius:7px;max-width:62%;margin-left:0}
+#panel #movie-size{max-width:80%}
 #panel .slider{margin-top:14px;font-size:13px}
 #panel output{margin:0;font-size:12px;font-variant-numeric:tabular-nums}
 #panel input[type=range]{margin:4px 0 0;width:100%;accent-color:#edd09a;cursor:pointer;height:20px}
@@ -127,7 +131,6 @@ progress{accent-color:#edd09a;width:min(300px,75vw)}
 }
 @media(max-width:390px){
   h1{font-size:12px;letter-spacing:.075em}
-  h1 svg{width:25px}
   .tools button{min-width:31px;padding:5px}
 }
 @media(max-width:340px){
@@ -138,4 +141,15 @@ progress{accent-color:#edd09a;width:min(300px,75vw)}
 @media(max-height:520px){
   #panel{top:9px;max-height:calc(100dvh - 18px)}
   #flight{bottom:65px}
+}
+/* A sheet between the camera row and the playback buttons leaves the middle of
+   the picture in view and every button within reach. */
+@media(max-width:620px) and (orientation:portrait){
+  main{--sheet:calc(max(14px,env(safe-area-inset-bottom)) + 57px);--sheet-height:max(150px,50dvh - var(--sheet) - 8px)}
+  #panel{left:12px;top:auto;bottom:var(--sheet);width:auto;height:var(--sheet-height);max-height:none;padding:0 16px 16px;scroll-padding-top:90px;background:#12171a}
+  #panel:not([hidden])~footer :is(.playback,.orbit){transform:translateY(calc(-65px - var(--sheet-height)))}
+  #panel:not([hidden])~#flight{bottom:calc(var(--sheet) + var(--sheet-height) + 65px)}
+  .panel-head,#panel .tabbar{position:sticky;z-index:1;margin:0 -16px;padding:0 16px;background:#12171a}
+  .panel-head{top:0;height:46px}
+  #panel .tabbar{top:46px}
 }

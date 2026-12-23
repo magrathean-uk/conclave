@@ -56,6 +56,47 @@ try{
   assert(bytes.subarray(bytes.indexOf('esds'),bytes.indexOf('esds')+34).includes(Buffer.from([5,2,0x11,0x90])),
       'AAC-LC 48 kHz stereo AudioSpecificConfig');
   assert.equal(await restored(),before);
+  // Play the saved file. Its header alone cannot show a black or frozen
+  // picture, or a silent channel.
+  const film=await page.evaluate(async data=>{
+    const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+    const url=URL.createObjectURL(new Blob([bytes],{type:'video/mp4'}));
+    const video=document.createElement('video');
+    video.muted=true;video.preload='auto';
+    const wait=(event,action)=>new Promise((done,failed)=>{
+      const timer=setTimeout(()=>failed(Error('No '+event+' event')),20000);
+      video.addEventListener(event,()=>{clearTimeout(timer);done()},{once:true});
+      video.onerror=()=>{clearTimeout(timer);failed(Error('Video error '+video.error?.message))};
+      action();
+    });
+    try{
+      await wait('loadeddata',()=>{video.src=url});
+      const small=document.createElement('canvas');small.width=160;small.height=90;
+      const g=small.getContext('2d',{willReadFrequently:true});
+      const pictures=[];
+      for(const time of [1,5]){
+        await wait('seeked',()=>{video.currentTime=time});
+        g.drawImage(video,0,0,160,90);
+        pictures.push(g.getImageData(0,0,160,90).data.filter((v,i)=>i%4<3));
+      }
+      const [a,b]=pictures;
+      const sound=await new OfflineAudioContext(2,48000,48000).decodeAudioData(bytes.buffer);
+      const levels=Array.from({length:sound.numberOfChannels},(_,c)=>{
+        const samples=sound.getChannelData(c);
+        return Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length);
+      });
+      return {width:video.videoWidth,height:video.videoHeight,duration:video.duration,levels,
+        peaks:pictures.map(p=>p.reduce((max,v)=>Math.max(max,v),0)),
+        change:a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length};
+    }finally{video.removeAttribute('src');video.load();URL.revokeObjectURL(url)}
+  },bytes.toString('base64'));
+  console.log(name,'saved film',film);
+  assert.deepEqual([film.width,film.height],[1920,1080]);
+  assert(Math.abs(film.duration-6)<.1,'Film duration');
+  assert(film.peaks.every(v=>v>40),'Black frame');
+  assert(film.change>.5,'Frozen picture');
+  assert.equal(film.levels.length,2);
+  assert(film.levels.every(v=>v>.0005),'Silent channel');
   // Check all edits, including the two consecutive wide shots, with no
   // reliance on a playback delta. Capture "Current" across a real guest
   // camera cut, with the shutter interval enabled.
@@ -118,6 +159,132 @@ try{
     assert.equal(id,i<30?11:5);
     assert(Math.abs(t-(i<30?16.8:72)-i%30/30)<1e-7);
   }
+  // A lens chosen for the orbit camera stays out of a Director film.
+  const lens=await page.evaluate(async()=>{
+    recording=true;cancelAnimationFrame(pending);pending=0;
+    const draw=renderer.draw,shots=[];
+    renderer.draw=(t,shot,...rest)=>{
+      shots.push('focal' in shot);
+      return draw(t,shot,...rest);
+    };
+    try{
+      settings.focal=50;
+      await encodeMovie({width:1280,seconds:1,view:'director'});
+      return {mode,shots};
+    }finally{renderer.draw=draw;settings.focal=0;recording=false}
+  });
+  assert.equal(lens.mode,'orbit');
+  assert(lens.shots.length>=60&&!lens.shots.includes(true),'Orbit lens in a Director film');
+  // A saved path keeps a visit that is already under way.
+  const guests=await page.evaluate(async()=>{
+    recording=true;cancelAnimationFrame(pending);pending=0;
+    const draw=renderer.draw,frames=[];
+    try{
+      for(const yaw of [0,.3]){
+        draw(0,{id:0,yaw,pitch:0,zoom:1},1,48);
+        cinema.add(renderer.state(),0);
+      }
+      visitStart=10;sceneTime=14.5;
+      renderer.draw=(t,shot,blend,quality,sample)=>{
+        if(sample===1)frames.push([shot.id,shot.guest]);
+        return draw(t,shot,blend,quality,sample);
+      };
+      await encodeMovie({width:1280,seconds:1,view:'path'});
+      // A Current view film can also start just before he is due.
+      sceneTime=9.5;
+      await encodeMovie({width:1280,seconds:1,view:'current',start:sceneTime});
+      return frames;
+    }finally{
+      renderer.draw=draw;visitStart=null;
+      while(cinema.count)cinema.remove();
+      recording=false;
+    }
+  });
+  assert.equal(guests.length,60);
+  for(const [i,[id,t]] of guests.splice(30).entries()){
+    assert.equal(id,5);
+    if(i===15)continue; // Rounding decides this frame.
+    assert(i<15?t===undefined:Math.abs(t+.5-i/30)<1e-7,'Late visit at frame '+i);
+  }
+  for(const [i,[id,t]] of guests.entries()){
+    assert.equal(id,10);
+    assert(Math.abs(t-4.5-i/30)<1e-7,'Visit clock at frame '+i);
+  }
+  // The direct exports above leave the canvas at the film size.
+  await page.evaluate(()=>{resize();redraw()});
+  const live=await restored();
+  const hint=()=>page.textContent('#film-hint');
+  const normal=await hint();
+  // Replace one support check, and always put the browser's own back.
+  const unsupported=async(encoder,run)=>{
+    await page.evaluate(encoder=>{
+      window.supportCheck=globalThis[encoder].isConfigSupported;
+      globalThis[encoder].isConfigSupported=async()=>({supported:false});
+    },encoder);
+    try{await run()}
+    finally{
+      await page.evaluate(encoder=>{
+        globalThis[encoder].isConfigSupported=window.supportCheck;delete window.supportCheck;
+      },encoder);
+    }
+  };
+  const save=async()=>{
+    await Promise.all([page.waitForEvent('download',{timeout:90000}),page.click('#record')]);
+    await page.waitForFunction(()=>!recording);
+    assert.equal(await restored(),live);
+  };
+  await page.click('#settings');
+  await unsupported('VideoEncoder',async()=>{
+    await page.click('#record');
+    await page.waitForFunction(()=>!recording);
+    assert.equal(await hint(),'H.264 unavailable at this size. Try a smaller resolution.');
+    assert.equal(await restored(),live);
+  });
+  // The panel stays open after a failure.
+  await save();
+  assert.equal(await hint(),normal,'Old message after a good export');
+  await page.click('#settings');
+  await unsupported('AudioEncoder',async()=>{
+    await save();
+    assert.equal(await hint(),'Film saved without sound. This browser cannot encode AAC audio.');
+    assert.equal(await page.textContent('#export-label'),'Film ready · no sound in this browser');
+    const stereo=await page.evaluate(async()=>{
+      recording=true;cancelAnimationFrame(pending);pending=0;
+      try{return (await encodeMovie({width:1280,seconds:1,view:'director'})).stereo}
+      finally{recording=false;resize();redraw()}
+    });
+    assert.equal(stereo,false);
+    // Switching the penguin rewrites the line, which must not promise sound.
+    await page.evaluate(()=>{byId('guest-toggle').click();byId('guest-toggle').click()});
+    assert.equal(await hint(),'30 fps · No sound in this browser · Full sequence takes 56 s');
+  });
+  // A cancel while the browser still checks its encoders draws no frame.
+  await page.click('#settings');
+  await page.evaluate(()=>{
+    window.supportCheck=AudioEncoder.isConfigSupported;window.drawn=0;
+    window.liveDraw=renderer.draw;
+    renderer.draw=(...args)=>{if(recording)drawn++;return liveDraw(...args)};
+    AudioEncoder.isConfigSupported=config=>new Promise(done=>{window.answer=()=>done(supportCheck.call(AudioEncoder,config))});
+  });
+  await page.click('#record');
+  await page.click('#stop-export');
+  await page.evaluate(()=>{AudioEncoder.isConfigSupported=supportCheck;answer()});
+  await page.waitForFunction(()=>!recording);
+  assert.deepEqual(await page.evaluate(()=>[drawn,byId('notice').textContent]),[0,'Export cancelled']);
+  await page.evaluate(()=>{renderer.draw=liveDraw});
+  // Only the overlay takes the keyboard during an export. Escape cancels it.
+  await page.click('#settings');
+  await page.click('#record');
+  await page.waitForFunction(()=>recording&&document.getElementById('progress').value>0);
+  assert(await page.evaluate(()=>document.activeElement.id==='stop-export'&&
+    [...document.querySelector('main').children].every(el=>el.inert===(el.id!=='rendering'))),'Controls within reach');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>!recording);
+  assert(await page.evaluate(()=>document.getElementById('progress').value<1),'Escape did not cancel');
+  assert.equal(await restored(),live);
+  assert.equal(await hint(),normal);
+  assert(await page.evaluate(()=>document.activeElement.id==='settings'&&!document.querySelector('[inert]')),
+      'Controls still blocked');
   assert.deepEqual(errors,[]);
   console.log(name,'MP4 saved, 180 frames, stereo track, cancellation and restored view passed');
 }finally{await browser.close()}

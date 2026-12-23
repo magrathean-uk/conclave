@@ -1,4 +1,5 @@
 precision highp float;
+precision highp sampler2D;
 precision highp sampler3D;
 precision highp sampler2DShadow;
 precision highp samplerCubeShadow;
@@ -7,7 +8,7 @@ uniform float clockTime, lens, pulse, blaze;
 uniform vec2 resolution;
 uniform sampler2DShadow shadows;
 uniform sampler3D cloud;
-const float nearZ=.045, farZ=70.;
+const float nearZ=.045, farZ=82.;
 const vec3 moon=vec3(-.423,.378,-.823);
 const vec3 fireColour=vec3(1.,.286,.058);
 const vec3 fire=vec3(0,.59,0);
@@ -47,7 +48,8 @@ vec3 shadowCoord(vec3 p){
 }
 float visibility(vec3 p){
     vec3 q=shadowCoord(p)*.5+.5;
-    return texture(shadows,q-vec3(0,0,.001));
+    float lit=texture(shadows,q-vec3(0,0,.001));
+    return any(greaterThan(abs(q.xy-.5),vec2(.5)))?.42:lit;
 }
 vec3 encode(vec3 c){return sqrt(max(c,vec3(0))*.125);}
 vec3 decode(vec3 c){return c*c*8.;}
