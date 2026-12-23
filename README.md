@@ -34,7 +34,7 @@ artwork and performance results.
 
 For offline play, open the standalone HTML file from the
 [latest release](https://github.com/magrathean-uk/conclave/releases/latest).
-Building from source needs Node.js 26 or later and Zig 0.14.1.
+Building from source needs Node.js 26 or later and Zig 0.17.1.
 The [build guide](docs/build-and-capture.md#build-the-player) shows how to install Zig.
 
 ```sh

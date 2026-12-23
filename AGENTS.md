@@ -18,7 +18,7 @@ A winter woodland scene that people explore and film in the browser. A C++20 eng
 
 ## Build and run
 
-Needs Node.js 26 and Zig 0.14.1. Other Zig versions are untested, and the build turns every compiler warning into an error. `docs/build-and-capture.md` shows how to install Zig into `.venv`.
+Needs Node.js 26 and Zig 0.17.1. Zig 0.14.1 gives the same engine output to the last bit and is accepted too. Other versions are untested, and the build turns every compiler warning into an error. `docs/build-and-capture.md` shows how to install Zig into `.venv`.
 
 ```sh
 npm ci

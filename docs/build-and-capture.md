@@ -4,7 +4,8 @@
 
 The `main` branch includes the prepared cast, motion, lighting and textures. Cloning
 just this branch skips the older scene and its large source assets. The tested Mac
-toolchain is Node.js 26.15 and Zig 0.14.1. Zig compiles C++20 to WebAssembly.
+toolchain is Node.js 26.15 and Zig 0.14.1. Zig 0.17.1 gives the same forest, cast and
+weather to the last bit. Zig compiles C++20 to WebAssembly.
 
 ```sh
 git clone --single-branch --branch main https://github.com/magrathean-uk/conclave.git
@@ -14,12 +15,12 @@ npm run build
 ```
 
 If you need Zig, run the following after `npm ci`. [The build script](../tools/compile.sh)
-looks for Zig 0.14.1 in `.venv`, then on `PATH`, and stops if neither has it.
+looks for Zig 0.17.1 or 0.14.1 in `.venv`, then on `PATH`, and stops if neither has one.
 Set `ALLOW_ZIG=1` to use the first Zig it finds, whatever the version.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install ziglang==0.14.1
+.venv/bin/python -m pip install ziglang==0.17.1
 npm run build
 ```
 
