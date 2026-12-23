@@ -228,12 +228,19 @@ fn strand(j:u32,line:f32,q:f32,t:f32)->vec3f{
         let fall=select(1.33,0.172,snow)*(0.85+r.z*0.31);
         let h=fract(r.y-t*fall);
         let distance=select(15.0,12.0,snow);
-        position=vec3f((r.x-0.5)*distance,h*7.6,(r.z-0.5)*distance);
+        // Repeat the box where the camera looks. For the usual views its centre
+        // is the hearth, so the flakes there stay put. Fade its walls, where a
+        // moving camera makes them change sides.
+        let centre=f.eye.xz+6.0*axes[2].xz;
+        let place=fract((r.xz-0.5)-centre/distance+0.5)-0.5;
+        let ground=centre+place*distance;
+        position=vec3f(ground.x,h*7.6,ground.y);
+        let wall=1.0-smoothstep(0.45,0.5,max(abs(place.x),abs(place.y)));
         position+=wind*(1.0-h)*1.68+gustAt(position,t)*(1.0-h)*0.72;
         if(snow){position+=vec3f(sin(t+angle),0,cos(t*0.85+angle))*0.31;}
         c=select(vec3f(0.109,0.133,0.153)*f.weather.x,vec3f(0.175,0.207,0.245)*f.weather.y,snow);
         let range=length(f.eye.xyz-position);
-        c*=smoothstep(0.27,1.46,range)*(1.0-smoothstep(8.0,15.0,range))*smoothstep(0.0,0.065,h);
+        c*=smoothstep(0.27,1.46,range)*(1.0-smoothstep(8.0,15.0,range))*smoothstep(0.0,0.065,h)*wall;
         c*=0.77+0.41*r.y+f.weather.z;
         size=select(vec2f(0.0039,0.098),vec2f(0.009+r.x*0.007),snow);
         if(!snow){

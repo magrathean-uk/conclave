@@ -22,6 +22,28 @@ struct Model{
 struct Material{
     base:vec3f, rough:f32, metal:f32, aniso:f32, scatter:f32
 }
+// Project adjacent rays onto the local tangent plane. This avoids
+// derivative quads changing mip levels with coverage on tile GPUs.
+struct Span{dx:vec3f,dy:vec3f,size:f32}
+fn pixelSpan(pos:vec3f,n:vec3f,v:vec3f)->Span{
+    let camera=basis(f.aim.xyz-f.eye.xyz);
+    let width=max(nearZ,dot(pos-f.eye.xyz,camera[2]))*f.eye.w/f.screen.y;
+    let slope=v/max(0.155,dot(v,n));
+    let dx=width*(camera[0]-dot(camera[0],n)*slope);
+    let dy=width*(camera[1]-dot(camera[1],n)*slope);
+    return Span(dx,dy,max(length(dx),length(dy)));
+}
+// Rain and snow on the ground and on everything that stands in it. One copy
+// for both, so no edge shows where stones and trunks meet the soil.
+fn weathered(m:ptr<function,Material>,n:vec3f,geometric:vec3f,pos:vec3f,hold:f32)->vec3f{
+    let wet=f.wind.z;
+    let snow=f.wind.w;
+    let frost=smoothstep(0.04,0.90,geometric.y)*smoothstep(0.82,2.3,length(pos.xz));
+    let cover=snow*frost*smoothstep(0.21,0.55,noise(pos*8.1)+0.46*snow)*hold;
+    (*m).base=mix((*m).base*(1.0-0.17*wet),vec3f(0.71,0.77,0.85),cover);
+    (*m).rough=mix(mix((*m).rough,0.224,wet*(0.26+0.58*frost)),0.78,cover);
+    return norm(mix(n,geometric,cover*0.63));
+}
 fn glowing(c:vec3f,a:Model)->Surface{
     return surfaceData(vec4f(0),vec4f(0.5,0.5,0.5,0),vec4f(encode(c),1),vec4f(0),motionVector(a.old,a.position));
 }

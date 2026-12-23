@@ -1,7 +1,12 @@
+// Shafts, smoke and fire are marched at half size, into the light they add and
+// the share of the scene they let through. COMBINE lays them over the scene.
 in vec2 uv;
 out vec4 frag;
-uniform sampler2D colourMap,depthMap;
+uniform sampler2D colourMap,depthMap,marched;
 uniform int steps;
+float viewZ(float z){return nearZ*farZ/(farZ-z*(farZ-nearZ));}
+vec3 direction(vec2 at){return vec3((at-.5)*lens*vec2(resolution.x/resolution.y,1.),1.);}
+#ifdef COMBINE
 vec3 sky(vec3 ray){
     float y=max(0.,ray.y);
     float f=length(ray-normalize(moon));
@@ -11,7 +16,50 @@ vec3 sky(vec3 ray){
     c+=vec3(.67,.88,1.)*(.012/(.014+f*f)+2.2*(1.-smoothstep(.041,.043,f)));
     return c;
 }
-vec3 flame(vec3 c,vec3 ray,float dist,float seed){
+float glow(vec3 ray,vec3 p,float dist,float radius){
+    vec3 delta=p-eye;
+    float t=dot(delta,ray);
+    vec3 perp=delta-ray*t;
+    return smoothstep(-radius,radius,dist-t)*step(.0,t)*sq(radius)/(sq(radius)+dot(perp,perp));
+}
+// Bilinear, but leave out samples from another depth: they would draw a halo of
+// mist or flame around whatever stands in front. The march ends at 23 m.
+vec4 upsample(float depth){
+    ivec2 last=textureSize(marched,0)-1,edge=textureSize(depthMap,0)-1;
+    vec2 q=gl_FragCoord.xy*.5-.5,part=fract(q);
+    ivec2 corner=ivec2(floor(q));
+    vec4 sum=vec4(0);
+    float total=0.;
+    for(int i=0;i<4;i++){
+        ivec2 o=ivec2(i&1,i>>1),at=clamp(corner+o,ivec2(0),last);
+        float z=min(23.,viewZ(texelFetch(depthMap,min(at*2+1,edge),0).r));
+        vec2 b=mix(1.-part,part,vec2(o));
+        float w=b.x*b.y/(.02+abs(z-depth)/depth);
+        sum+=texelFetch(marched,at,0)*w;
+        total+=w;
+    }
+    return sum/total;
+}
+void main(){
+    vec3 dir=normalize(direction(uv));
+    vec3 ray=basis(normalize(target-eye))*dir;
+    float z=texture(depthMap,uv).r;
+    float dist=viewZ(z)/dir.z;
+    vec3 c=z>=.999999?sky(ray):decode(texture(colourMap,uv).rgb);
+    float sun=sat(dot(ray,normalize(moon)));
+    float farFog=max(dist-4.,0.);
+    float fog=1.-exp(-.061*farFog*(1.-.67*smoothstep(.05,.41,ray.y)));
+    vec3 mist=mix(vec3(.011,.044,.073),vec3(.085,.174,.219),pow(sun,5.));
+    if(z>=.999999)fog*=.57;
+    c=mix(c,mist,fog);
+    vec4 air=upsample(min(23.,viewZ(z)));
+    c=c*air.a+decode(air.rgb);
+    c+=fireColour*glow(ray,fire,dist,.49)*blaze*.165;
+    for(int j=0;j<5;j++)c+=tint[j]*tint[j]*glow(ray,orb[j],dist,.14)*.242;
+    frag=vec4(encode(c),1.);
+}
+#else
+vec4 flame(vec4 c,vec3 ray,float dist,float seed){
     vec3 offset=fire-eye;
     float mid=dot(ray,offset);
     float det=1.12-dot(offset,offset)+mid*mid;
@@ -40,35 +88,23 @@ vec3 flame(vec3 c,vec3 ray,float dist,float seed){
         sum+=colour*alpha*T;
         T*=1.-alpha;
     }
-    return c*T+sum;
-}
-float glow(vec3 ray,vec3 p,float dist,float radius){
-    vec3 delta=p-eye;
-    float t=dot(delta,ray);
-    vec3 perp=delta-ray*t;
-    return smoothstep(-radius,radius,dist-t)*step(.0,t)*sq(radius)/(sq(radius)+dot(perp,perp));
+    return vec4(c.rgb*T+sum,c.a*T);
 }
 void main(){
-    vec2 xy=(uv-.5)*lens*vec2(resolution.x/resolution.y,1.);
-    vec3 dir=normalize(vec3(xy,1.));
+    ivec2 size=textureSize(depthMap,0);
+    ivec2 texel=min(ivec2(gl_FragCoord.xy)*2+1,size-1);
+    vec3 dir=normalize(direction((vec2(texel)+.5)/vec2(size)));
     vec3 ray=basis(normalize(target-eye))*dir;
-    float z=texture(depthMap,uv).r;
-    float dist=nearZ*farZ/(farZ-z*(farZ-nearZ))/dir.z;
+    float dist=viewZ(texelFetch(depthMap,texel,0).r)/dir.z;
     float seed=hash(gl_FragCoord.xy);
-    vec3 c=z>=.999999?sky(ray):decode(texture(colourMap,uv).rgb);
     float sun=sat(dot(ray,normalize(moon)));
-    float farFog=max(dist-4.,0.);
-    float fog=1.-exp(-.061*farFog*(1.-.67*smoothstep(.05,.41,ray.y)));
-    vec3 mist=mix(vec3(.011,.044,.073),vec3(.085,.174,.219),pow(sun,5.));
-    if(z>=.999999)fog*=.57;
-    c=mix(c,mist,fog);
     float shaft=0.;
     float lengthFog=min(23.,dist);
     for(int j=0;j<10;j++){
         vec3 p=eye+ray*lengthFog*((float(j)+seed)*.1);
         shaft+=visibility(p)*(.17+.83*noise3(p*.31+vec3(clockTime*.022,0.,0.)));
     }
-    c+=vec3(.49,.685,.84)*shaft*.00128*lengthFog*(.14+pow(sun,8.));
+    vec4 c=vec4(vec3(.49,.685,.84)*shaft*.00128*lengthFog*(.14+pow(sun,8.)),1.);
     // A drifting plume above the heat. Only march rays crossing the column.
     vec3 smokeCentre=vec3(.14,1.52,0.);
     float hit=dot(smokeCentre-eye,ray);
@@ -85,10 +121,9 @@ void main(){
             float smoke=noise3(loc*3.05)*.71+noise3(loc*8.)*.29;
             density+=max(smoke-.4,0.)*sat(1.-length(loc.xz)/width)*smoothstep(.0,.45,h)*(1.-smoothstep(.55,1.91,h));
         }
-        c=mix(c,vec3(.169,.144,.138),min(.44,density*.57));
+        c=mix(c,vec4(.169,.144,.138,0.),min(.44,density*.57));
     }
     c=flame(c,ray,dist,seed);
-    c+=fireColour*glow(ray,fire,dist,.49)*blaze*.165;
-    for(int j=0;j<5;j++)c+=tint[j]*tint[j]*glow(ray,orb[j],dist,.14)*.242;
-    frag=vec4(encode(c),1.);
+    frag=vec4(encode(c.rgb),c.a);
 }
+#endif
