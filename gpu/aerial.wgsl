@@ -63,8 +63,9 @@ fn volume(ray:vec3f,dist:f32,seed:f32)->vec4f{
     let magic=(f.tint[0].xyz+f.tint[2].xyz+f.tint[3].xyz)*f.power.x*0.094;
     let cells=vec3f(textureDimensions(bricks));
     var leave=-1.0;
-    for(var j=0;j<steps;j++){
-        if(trans<0.015){break;}
+    var j=0;
+    loop{
+        if(j>=steps||trans<0.015){break;}
         let along=start+(f32(j)+seed)*dt;
         let p=f.eye.xyz+ray*along;
         let h=p.y;
@@ -76,12 +77,13 @@ fn volume(ray:vec3f,dist:f32,seed:f32)->vec4f{
             let edge=((brick+step(vec3f(0),ray))/cells*vec3f(2.4,3.6,2.4)-vec3f(1.2,0,1.2)-f.eye.xyz)*inv;
             leave=min(edge.x,min(edge.y,edge.z));
             if(textureLoad(bricks,vec3i(brick),0).x<0.5){
-                j=max(j,i32(ceil((leave-start)/dt-seed))-1);
+                // A brick exit that does not lie ahead must not stall the march.
+                j=max(j+1,i32(ceil((leave-start)/dt-seed)));
                 continue;
             }
         }
         let chan=textureSampleLevel(gas,linearClamp,coord,0);
-        if(chan.g+chan.b<0.015){continue;}
+        if(chan.g+chan.b<0.015){j=j+1;continue;}
         // Wind bends the whole plume. Small, faster eddies break it apart
         // along the reaction fronts, below the resolution of the fluid grid.
         let q=p*vec3f(7.3,3.8,7.3)-vec3f(0.39*t,4.98*t,0.17*t)-wind*h*0.72;
@@ -112,6 +114,7 @@ fn volume(ray:vec3f,dist:f32,seed:f32)->vec4f{
         let smoke=vec3f(0.069,0.080,0.107)+flameLight*0.46*exp(-h*1.97)+magic;
         sum+=trans*alpha*mix(smoke,fire,smoothstep(0.002,0.69,sheet));
         trans*=1.0-alpha;
+        j=j+1;
     }
     return vec4f(encode(sum),trans);
 }
