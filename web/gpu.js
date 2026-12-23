@@ -2,23 +2,37 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const {device,adapter,format}=platform;
   const {queue}=device;
   const errors=[];
-  let released=false,ready=false;
+  let released=false,ready=false,early;
   const lose=reason=>{
+    // The caller handles a failed start itself. Keep the first reason for it.
+    if(!ready){early??=reason||'WebGPU error';return}
     if(released)return;
     released=true;
     onLoss(reason);
   };
-  device.lost.then(info=>{if(ready)lose(info.message||'WebGPU device lost')});
+  device.lost.then(info=>lose(info.message||'WebGPU device lost'));
   device.addEventListener('uncapturederror',event=>{
     errors.push(event.error.message);
     console.error(event.error.message);
     lose(event.error.message);
   });
-  device.pushErrorScope('validation');
+  const check=()=>{if(early)throw Error(early)};
+  const watch=()=>{device.pushErrorScope('validation');device.pushErrorScope('out-of-memory')};
+  const verify=async()=>{
+    // Scopes form a stack, so memory comes off first.
+    const [memory,invalid]=await Promise.all([device.popErrorScope(),device.popErrorScope()]);
+    check();
+    if(memory)throw Error(memory.message||'WebGPU out of memory');
+    if(invalid)throw Error(invalid.message);
+  };
+  watch();
   const tools=gpuTools(device);
   const {buffer,texture,group,base}=tools;
   const shaders=tools.compile(data,format);
+  // A throw before the shared wait below must not leave this rejection unhandled.
+  shaders.catch(()=>{});
   const engine=await openEngine(data);
+  check();
   const groups=engine.prepare();
   const memory=engine.memory.buffer;
   const mapsPromise=materials(device,engine,tools,data,progress);
@@ -71,9 +85,9 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const [pipelines,maps,plants,people]=await Promise.all([
     shaders,mapsPromise,plantMeshes(data,engine,tools),gpuActors(data,device,tools,engine)
   ]);
-  const initError=await device.popErrorScope();
-  if(initError)throw Error(initError.message);
-  device.pushErrorScope('validation');
+  check();
+  await verify();
+  watch();
   const actors=people.bind(pipelines,maps);
   const cull=pipelines.cull.bind(boxes,draws);
   const surfaces=['earth','soil','stone','rock','bark','fibre','ash','slag','terrain','coals','crag'].map(k=>maps[k]);
@@ -105,19 +119,19 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   plants(shadowPlants,pipelines.plantShadows,common,maps);
   const foliageShadows=shadowPlants.finish();
   const surface=bundle.finish({label:'Culled clearing and ensemble'});
-  const setupError=await device.popErrorScope();
-  if(setupError)throw Error(setupError.message);
+  await verify();
   // Claim the visible canvas only after every module and texture is ready.
+  check();
   const context=canvas.getContext('webgpu');
   if(!context)throw Error('Cannot create a WebGPU canvas');
   context.configure({device,format,alphaMode:'opaque',colorSpace:'srgb'});
   let guest=-1;
   let internalWidth=0,internalHeight=0;
-  let buffers,bindings,previous,oldTime,oldWeather,oldBreeze,lastShot,lastEdit,frame=0,index=0,simFrame=-1,fieldIndex=0;
+  let buffers,bindings,previous,oldTime,oldWeather,oldBreeze,lastShot,lastEdit,moonTime,frame=0,index=0,simFrame=-1,fieldIndex=0;
   const timer=gpuClock(device);
   const result={timings:timer?.metrics,kind:'WebGPU',adapter:adapter.info?.architecture||'hardware',compression:device.features.has('texture-compression-bc')?'BC1':'RGBA',groups,engine,
     errors,draw,resize,device,clearShutter,get internal(){return [internalWidth,internalHeight]},settle:()=>queue.onSubmittedWorkDone(),state:()=>state,
-    reset(){previous=null;oldTime=undefined;simFrame=-1;frame=0;index=0;fieldIndex=0},
+    reset(){previous=null;oldTime=moonTime=undefined;simFrame=-1;frame=0;index=0;fieldIndex=0},
     dispose(){released=true;context.unconfigure();device.destroy()}
   };
   function resize(w,h,scale=1){
@@ -185,7 +199,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
       let z=0;
       for(let i=0;i<3;i++)z+=(face[i]-state[30+i])*(state[33+i]-state[30+i]);
       if(!settings.focus)focus=Math.max(.2,z/distance-.114);
-      aperture=guest<2.431?.38:guest>=13.18?.56:.86;
+      aperture=Math.min(1,(guest<2.431?.38:guest>=13.18?.56:.86)*(settings.aperture/modes.aperture));
     }
     if(!shot.pose&&shot.id>=2&&shot.id<=6){
       // Automatic focus measures depth along the optical axis, not the
@@ -233,9 +247,9 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     pass.setPipeline(pipelines[stage].pipe);pass.setBindGroup(0,common);pass.setBindGroup(1,bind);
     pass.dispatchWorkgroups(x,y,z);pass.end();
   }
-  function simulate(encoder,t,changed){
+  function simulate(encoder,t){
     const target=Math.floor(t*30+0.00001);
-    const reset=simFrame<0||simFrame>target||target-simFrame>steps.length||changed;
+    const reset=simFrame<0||simFrame>target||target-simFrame>steps.length;
     // Warm the gas on a seek. Keep simulation independent of camera cuts.
     if(reset)simFrame=target-steps.length;
     for(let j=0;simFrame<target;j++){
@@ -263,7 +277,8 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
       if(!castsInto(face,i))continue;
       pass.drawIndexed(spans[i+1]-spans[i],1,spans[i],0,face);
     }
-    if(guest>=0&&face!==0)pass.drawIndexed(spans[6]-spans[5],1,spans[5],0,face);
+    // By 12.67 s he sits on Sam's shoulder, so only the faces Sam reaches can see him.
+    if(guest>=0&&face!==0&&(guest<12.67||castsInto(face,3)))pass.drawIndexed(spans[6]-spans[5],1,spans[5],0,face);
     actors.shadow(pass,common,face);
     if(face===0)pass.executeBundles([foliageShadows]);
     pass.end();
@@ -284,8 +299,9 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     const encoder=device.createCommandEncoder({label:'Clearing '+frame});
     timer?.begin(frame%24===0||frame===8||settings.profile);
     dispatch(encoder,'cull',cull,Math.ceil(groups/64));
-    simulate(encoder,t,changed);
-    if(cut||(t!==oldTime&&frame%5===0))shadow(encoder,sun.view,0);
+    simulate(encoder,t);
+    // Live playback spreads the cost. Films and a stopped clock need the exact time.
+    if(cut||(t!==moonTime&&(sample>0||t===oldTime||frame%5===0))){shadow(encoder,sun.view,0);moonTime=t}
     if(t!==oldTime||changed||cut)for(let j=0;j<11;j++)shadow(encoder,faces[j],j+1);
     const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,velocity,small,soft}=buffers;
     const pass=encoder.beginRenderPass({label:'PBR surfaces',timestampWrites:timer?.mark('materials'),colorAttachments:[attachment(albedo),attachment(shape),attachment(emit),attachment(params),attachment(velocity)],depthStencilAttachment:depth(z.view)});
