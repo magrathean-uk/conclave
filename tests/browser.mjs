@@ -291,6 +291,20 @@ try{
       return r.x<0||r.y<0||r.right>innerWidth+1||r.bottom>innerHeight+1||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
     }).map(b=>b.outerHTML.slice(0,60)));
     assert.deepEqual(clipped,[],width+' × '+height+' '+clipped);
+    if(width>620||width>height)continue;
+    // The open sheet on an upright phone keeps the subject and the buttons free.
+    await page.click('#settings');
+    const covered=await page.evaluate(()=>{
+      const reach=el=>{
+        const r=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      };
+      const hidden=[...document.querySelectorAll('footer button')].filter(el=>!reach(el)).map(el=>el.outerHTML.slice(0,60));
+      if(document.elementFromPoint(innerWidth/2,innerHeight/2)!==canvas)hidden.push('middle of the picture');
+      return hidden;
+    });
+    assert.deepEqual(covered,[],'Under the open panel at '+width+' × '+height+' '+covered);
+    await page.click('#close-panel');
   }
   await check();
   await page.close();
@@ -318,7 +332,8 @@ try{
   const first=gap(steps.find(p=>gap(p,steps[0])>1e-6)??steps[0],steps[0]);
   assert(new Set(steps.map(String)).size>=3,'The camera jumps to the new view');
   // 14% of the way at 60 fps, calculated from the camera and the blend in tick().
-  assert(first<way/2,'The glide starts with a jump of '+first+' of '+way+' m');
+  // The player counts at most 0.1 s per frame, so a slow one covers up to 59%.
+  assert(first<way*.6,'The glide starts with a jump of '+first+' of '+way+' m');
   // The last frame of the glide draws the view with blend 1, so expect 0.
   assert(gap(steps.at(-1),target)<.02,'The glide stops short of its view by '+gap(steps.at(-1),target)+' m');
   assert.deepEqual(errors,[]);

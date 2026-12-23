@@ -72,11 +72,12 @@ API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend,F det
     s.pitch=max(-.076f,min(1.25f,s.pitch+pitch));
     s.range*=max(.45f,min(1.26f,zoom));
     V aim=ring(s.angle);
-    // Five across is only a thin band on an upright screen. Frame the opening
-    // view tighter there and drift sideways, so the outer performers still
-    // pass through. Wider screens keep the still shot of the whole circle.
+    // Five across is only a thin band on an upright screen. Start there with
+    // the whole circle, just inside the frame. Then drift to each side in turn
+    // and move closer on the way. Wider screens keep the still shot.
     const F tall=mode==0?smooth((.85f-aspect)/.3f):0.f;
-    s.target=s.target+ring(s.angle+pi*.5f)*(sn(state.time*.12f)*tall);
+    const F swing=sn(state.time*.12f);
+    s.target=s.target+ring(s.angle+pi*.5f)*(swing*tall);
     if(mode==0||mode==7){
         // Lift the rear orbit gradually so the viewer can see over their shoulders.
         s.pitch=max(s.pitch,.11f+.39f*smooth((.6f-aim.z)*.67f));
@@ -103,7 +104,7 @@ API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend,F det
     // Mark spreads his palms further to the sides. Protect that width on
     // tall screens while keeping the same close framing on the eyes.
     F handsFit=mode==3?.91f:.68f;
-    F fit=(mode==0||mode==7)?mix(1.51f,.9f,tall):mode==1?1.19f:handsFit+(.757f-handsFit)*portrait;
+    F fit=(mode==0||mode==7)?mix(1.51f,mix(1.25f,.9f,swing*swing),tall):mode==1?1.19f:handsFit+(.757f-handsFit)*portrait;
     fit=mix(fit,.771f+.28f*portrait,pair);
     s.lens*=max(1,fit/max(.33f,aspect));
     // Fixed shots must be independent of the previous view. Interpolating a

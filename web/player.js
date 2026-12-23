@@ -50,7 +50,8 @@ function adapt(now=performance.now()){
   if(to>tier){
     const delay=Math.min(480000,held[tier]?held[tier].delay*2:30000);
     held[tier]={delay,until:now+delay};
-    if(!smoothGPU)trial={before:fps,from:tier};
+    // With a GPU clock, no time yet only means that its reading is still due.
+    if(!smoothGPU&&!renderer.timings)trial={before:fps,from:tier};
   }
   fast=slow=0;
   if(Math.abs(scale-next)>.002){scale=next;resize();resetMeter()}
@@ -135,6 +136,8 @@ function tick(now){
   if(document.hidden||recording||!renderer)return;
   try{
     const dt=prev?clamp((now-prev)/1000,0,.1):0;
+    // The first reading after a pause must not count the time spent paused.
+    if(!prev){frames=0;statsStart=now}
     prev=now;
     if(!paused)sceneTime+=dt*rate;
     const view=activeView(dt);
@@ -296,12 +299,11 @@ canvas.onpointermove=e=>{
   const p=pointers.get(e.pointerId);if(!p)return;
   const dist=pointers.size===2?span():0;
   const dx=e.clientX-p.x,dy=e.clientY-p.y;
-  // Up to this limit the press can still be a tap, which must not end Director.
-  const dragging=travel>=7;
   travel+=Math.abs(dx)+Math.abs(dy);
   p.x=e.clientX;p.y=e.clientY;
   if(dist>0)zoom(dist/Math.max(span(),1));
-  else if(dragging)orbit(-dx*4.3/innerWidth,dy*2.35/innerHeight);
+  // Below this limit the press can still be a tap, which must not end Director.
+  else if(travel>=7)orbit(-dx*4.3/innerWidth,dy*2.35/innerHeight);
 };
 canvas.onpointerup=e=>{
   pointers.delete(e.pointerId);
@@ -389,7 +391,7 @@ function readyTools(){
   for(const el of document.querySelectorAll('[data-weather],#light,#wind,#focus,#aperture,#motion,#exposure'))el.disabled=!supported;
   const video=typeof VideoEncoder!=='undefined'&&typeof VideoFrame!=='undefined';
   byId('record').disabled=!video;
-  if(!video)byId('film-hint').textContent='Video encoding is unavailable in this browser.';
+  if(!video)showFilmHint('Video encoding is unavailable in this browser.');
   resetFocal();
   pathControls();
 }
@@ -473,7 +475,7 @@ byId('guest-toggle').onclick=()=>{
   if(!settings.penguin&&mode==='ending')choose(0);
   if(!settings.penguin&&byId('movie-camera').value==='ending')byId('movie-camera').value='director';
   if(mode==='director')cinema.start(sceneTime-(offset<cinema.endingStart?offset:0));
-  byId('film-hint').textContent='30 fps · Stereo · Full sequence takes '+cinema.length+' s';
+  showFilmHint();
   renderer.reset();pathControls();update();redraw();
   notify(settings.penguin?'Penguin visit on':'Penguin visit off');
 };

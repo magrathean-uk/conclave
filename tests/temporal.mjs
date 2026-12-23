@@ -186,13 +186,21 @@ try{
       }
       return steps;
     };
-    return {heavy:run(1500,1,0,size=>size===1?45:60),capped:run(120,1,0,()=>30),large:run(120,3,20,()=>30)};
+    // Without a GPU clock first, then with one whose reading is still due.
+    const {timings}=renderer;
+    renderer.timings=undefined;
+    const heavy=run(1500,1,0,size=>size===1?45:60),capped=run(120,1,0,()=>30),large=run(120,3,20,()=>30);
+    renderer.timings={samples:0};
+    const due=run(120,1,0,()=>10);
+    renderer.timings=timings;
+    return {heavy,capped,large,due};
   });
   // Each failure at native size doubles the wait, from 30 seconds to 8 minutes.
   assert.deepEqual(paced.heavy.filter(([,lines])=>lines===2160).map(([at])=>at),[31,93,215,457,939,1421]);
   assert.equal(paced.heavy.at(-1)[1],1800);
   assert.deepEqual(paced.capped,[[1,1800],[2,2160]],'A frame cap must not lower the resolution');
   assert.deepEqual(paced.large,[],'30 fps is the target at 2160 lines');
+  assert.deepEqual(paced.due,[[1,1800],[3,1620],[5,1440]],'A late GPU reading must not keep the resolution up');
   console.log(name,'automatic resolution settles under load and frame caps');
   console.log(name+' reduced-resolution animated temporal pass passed');
 }finally{await browser.close()}

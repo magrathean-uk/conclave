@@ -173,9 +173,9 @@ try{
   assert.equal(Object.keys(result.shots).length,11);
   for(const p of Object.values(result.pacing))assert.deepEqual(p.internal,[3840,2160]);
   if(!imagesOnly){
-    assert.equal(result.reduced,false,'Timed with reduced motion, which leaves out the motion blur');
     if(process.env.PACING_LIMITS==='0')console.log('Skipped the frame rate, p95 and gap limits (PACING_LIMITS=0)');
     else{
+      assert.equal(result.reduced,false,'Timed with reduced motion, which leaves out the motion blur');
       const {fps,p95,over50}=result.pacing.director;
       assert(fps>=30,'Full edit too slow, fps '+fps);
       assert(p95<33.4,'Full edit misses the 30 fps budget too often, p95 in ms '+p95);

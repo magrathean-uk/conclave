@@ -48,20 +48,20 @@ There is no linter and no CI. Run the smallest check that covers the change, the
 | Frame reconstruction, automatic quality | `node tests/temporal.mjs chrome` |
 | Device loss, recovery | `node tests/resilience.mjs` |
 | Film export | `node tests/film.mjs chrome` |
-| Packer, website edition | `npm run test:hosted` |
+| Packer, website edition | `npm run test:site`, and `npm run test:hosted` before an upload |
 | Speed | `npm run bench -- chrome`, `npm run test:pacing -- chrome` |
 
 `npm test` leaves out the WebGL fallback and speed checks and does not cover everything else in the table. Its script in `package.json` lists what it runs. Run the others yourself when they apply. `npm run test:engines`, `test:hosted`, `test:temporal` and `test:gallery` also need Playwright's WebKit. `npm run test:safari` opens a page in the installed Safari. Run one browser check at a time, because they share the GPU and disturb each other's timing. `docs/checks.md` explains the setup and settings.
 
 ## What must stay true
 
-- **Only the contents of `dist/site/` are published.** The packer takes its images from `assets/` and `assets/cast/`, so never leave a photograph or a draft there. Git ignores a stray `.jpg` in `assets/cast/` and will not warn you.
+- **Only the contents of `dist/site/` are published.** The packer works from a fixed list and stops when `assets/` or `assets/cast/` holds any other `.jpg` or `.webp`. Add a new image to that list on purpose, and never loosen the check.
 - **The page makes no request to another host.** It has no account, telemetry or upload, and its security policy enforces that. The standalone file must work offline.
 - **Files in `web/` are not modules.** `tools/pack.mjs` joins the scripts into one in a fixed order. All top-level names share one scope, and a new file must be added to that list.
 - **Tests and capture tools use the player's own names**, such as `renderer`, `settings`, `recording`, `sceneTime` and `encodeMovie`. Search `tests/` and `tools/` before you rename one.
 - **Both renderers show the same cast, clearing and cameras.** WebGL leaves out the advanced lighting, weather and lens effects. Check a change to geometry, cameras or materials in WebGL too, because a wrong picture there raises no error.
 - **Material numbers come from the enum in `src/mesh.hpp`** and are written as plain numbers in both shader sets and some tests. Add new ones at the end. Inserting one gives other objects the wrong surface.
-- **Ping's camera cut times are repeated**: all in `src/guest-motion.hpp` and `web/director.js`, and some in `web/gpu.js` for focus. Change them together, or film frames blend across a cut and focus changes at the wrong moment.
+- **Ping's camera cut times are repeated**: all in `src/guest-motion.hpp` and `web/director.js`, and some in `web/gpu.js` for focus and shadows. Change them together, or film frames blend across a cut and focus changes at the wrong moment.
 - **The frame data in `writeFrame()` in `web/gpu.js` matches the struct in `gpu/common.wgsl`.** `tests/temporal.mjs` fills the same block by hand.
 - **Poses depend only on the scene clock, the clock of Ping's visit and the wind setting.** The same values give the same pose, which films and tests rely on. Do not let a pose depend on earlier frames.
 - **Films are rendered frame by frame at 30 fixed steps a second, not in real time.** A shortcut for live speed must not reach them.

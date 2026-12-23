@@ -246,7 +246,24 @@ try{
       finally{recording=false;resize();redraw()}
     });
     assert.equal(stereo,false);
+    // Switching the penguin rewrites the line, which must not promise sound.
+    await page.evaluate(()=>{byId('guest-toggle').click();byId('guest-toggle').click()});
+    assert.equal(await hint(),'30 fps · No sound in this browser · Full sequence takes 56 s');
   });
+  // A cancel while the browser still checks its encoders draws no frame.
+  await page.click('#settings');
+  await page.evaluate(()=>{
+    window.supportCheck=AudioEncoder.isConfigSupported;window.drawn=0;
+    window.liveDraw=renderer.draw;
+    renderer.draw=(...args)=>{if(recording)drawn++;return liveDraw(...args)};
+    AudioEncoder.isConfigSupported=config=>new Promise(done=>{window.answer=()=>done(supportCheck.call(AudioEncoder,config))});
+  });
+  await page.click('#record');
+  await page.click('#stop-export');
+  await page.evaluate(()=>{AudioEncoder.isConfigSupported=supportCheck;answer()});
+  await page.waitForFunction(()=>!recording);
+  assert.deepEqual(await page.evaluate(()=>[drawn,byId('notice').textContent]),[0,'Export cancelled']);
+  await page.evaluate(()=>{renderer.draw=liveDraw});
   // Only the overlay takes the keyboard during an export. Escape cancels it.
   await page.click('#settings');
   await page.click('#record');

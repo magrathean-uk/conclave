@@ -14,8 +14,8 @@ npm run build
 ```
 
 If you need Zig, run the following after `npm ci`. [The build script](../tools/compile.sh)
-uses the `ziglang` package in `.venv` first, then `zig` on `PATH`. It stops if the
-version is not 0.14.1. Set `ALLOW_ZIG=1` to try another version.
+looks for Zig 0.14.1 in `.venv`, then on `PATH`, and stops if neither has it.
+Set `ALLOW_ZIG=1` to use the first Zig it finds, whatever the version.
 
 ```sh
 python3 -m venv .venv
@@ -82,7 +82,7 @@ player does not use.
 
 | Film | What the export contains |
 | --- | --- |
-| Director | The full 56-second sequence, or 39 seconds with the penguin switched off for Director. Shorter clips are available |
+| Director | The full 56-second sequence, or 39 seconds with **Penguin in Director** off. Shorter clips are available |
 | Penguin visit | The final 17 seconds, starting at the same cast pose as in Director |
 | Current view | The selected camera from the current scene time. Use it to keep filming after Ping lands |
 | Saved path | One pass through the saved positions over the chosen path length |

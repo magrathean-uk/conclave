@@ -16,10 +16,8 @@ try{
   async function touch(type,points){
     await session.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y],id)=>({x,y,id}))});
   }
+  // A quick swipe can arrive as a single move.
   await touch('touchStart',[[77,401]]);
-  // The first pixels only tell a drag from a tap.
-  await touch('touchMove',[[107,408]]);
-  await page.waitForFunction(()=>travel>=7);
   await touch('touchMove',[[154,418]]);
   await touch('touchEnd',[]);
   assert(Math.abs(await page.evaluate(()=>shot.yaw))>.3);

@@ -142,9 +142,13 @@ progress{accent-color:#edd09a;width:min(300px,75vw)}
   #panel{top:9px;max-height:calc(100dvh - 18px)}
   #flight{bottom:65px}
 }
-/* A bottom sheet leaves the middle of the picture in view. */
+/* A sheet between the camera row and the playback buttons leaves the middle of
+   the picture in view and every button within reach. */
 @media(max-width:620px) and (orientation:portrait){
-  #panel{left:12px;top:auto;bottom:max(12px,env(safe-area-inset-bottom));width:auto;max-height:45dvh;padding:0 16px 16px;scroll-padding-top:90px;background:#12171a}
+  main{--sheet:calc(max(14px,env(safe-area-inset-bottom)) + 57px)}
+  #panel{left:12px;top:auto;bottom:var(--sheet);width:auto;height:40dvh;max-height:none;padding:0 16px 16px;scroll-padding-top:90px;background:#12171a}
+  #panel:not([hidden])~footer :is(.playback,.orbit){transform:translateY(calc(-40dvh - 65px))}
+  #panel:not([hidden])~#flight{bottom:calc(var(--sheet) + 40dvh + 65px)}
   .panel-head,#panel .tabbar{position:sticky;z-index:1;margin:0 -16px;padding:0 16px;background:#12171a}
   .panel-head{top:0;height:46px}
   #panel .tabbar{top:46px}

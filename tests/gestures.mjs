@@ -113,3 +113,30 @@ for(const [i,list] of frames.entries()){
   assert(extent<.955,name+' hand or spell outside the safe area at release');
   console.log(name,'release at',peak.t.toFixed(2),'s, minimum margin',((1-extent)*50).toFixed(1)+'%');
 }
+
+// The opening view on an upright phone. All five start in frame, because a
+// visitor with reduced motion sees only that picture. The drift then shows the
+// two on the outside closer than the still view of the circle could.
+const bodies=people.map((_,i)=>[...new Set(indices.subarray(ranges[i],ranges[i+1]))].map(k=>k*10));
+for(const aspect of [9/19.5,390/844,320/568]){
+  const look=(t,shot={yaw:0,pitch:0,zoom:1})=>{
+    scene.frame(t);
+    scene.camera(0,shot.yaw,shot.pitch,shot.zoom,aspect,1,0);
+    const eye=vec(state,30),dir=norm(sub(vec(state,33),eye));
+    const right=norm(cross(dir,[0,1,0])),s=2/state[36];
+    return bodies.map((points,i)=>({
+      edge:points.reduce((most,k)=>{
+        const d=sub(vec(vertices,k),eye);
+        return Math.max(most,Math.abs(dot(d,right)*s/dot(d,dir)/aspect));
+      },0),
+      size:s/dot(sub(vec(heads,i*3),eye),dir)
+    }));
+  };
+  const first=look(0),film=look(0,camera.evaluate(0,'director',1/30,scene,0));
+  assert(first.every(p=>p.edge<1),'Someone is cut off at the start, '+first.map(p=>p.edge.toFixed(2)));
+  assert(film.every(p=>p.edge<1),'Someone is cut off at the start of Director, '+film.map(p=>p.edge.toFixed(2)));
+  const best=people.map(()=>0);
+  for(let t=0;t<52.4;t+=.5)look(t).forEach((p,i)=>{if(p.edge<1)best[i]=Math.max(best[i],p.size/first[i].size)});
+  assert(best[0]>1.15&&best[4]>1.15,'The drift never brings an outer performer closer, '+best.map(n=>n.toFixed(2)));
+  console.log('Upright opening',aspect.toFixed(3),'edges',first.map(p=>+p.edge.toFixed(2)),'closest',best.map(n=>+n.toFixed(2)));
+}

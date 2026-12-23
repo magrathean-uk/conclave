@@ -7,7 +7,7 @@ import {chromium} from 'playwright-core';
 const prefix='/conclave/';
 const types={jpg:'image/jpeg',webp:'image/webp',bin:'application/octet-stream'};
 const index=readFileSync('dist/site/index.html');
-const objects=readdirSync('dist/site/assets/objects').map(file=>'assets/objects/'+file);
+const objects=readdirSync('dist/site/assets/objects').filter(file=>file!=='.DS_Store').map(file=>'assets/objects/'+file);
 assert(objects.length>0,'No files in dist/site/assets/objects');
 const counts=Object.fromEntries(objects.map(file=>[file,0]));
 const errors=[];

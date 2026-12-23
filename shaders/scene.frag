@@ -125,7 +125,7 @@ void main(){
         N=normalize(N+.57*(bump.x*T+bump.y*cross(T,N)));
         rough=.54;
         ao=mix(.47,1.,smoothstep(-.02,.19,pos.y));
-    }else if(kind==3||kind==14){
+    }else if(kind==3||kind==14||kind==15){
         vec3 q=pos*vec3(23.,2.,23.);
         float flake=noise3(q)*.62+noise3(q*3.6)*.38;
         base*=.34+1.47*flake;

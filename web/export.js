@@ -123,7 +123,9 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
   if(!globalThis.VideoEncoder)throw Error('Video encoding is unavailable.');
   const config={codec:width>1920?'avc1.640033':'avc1.64002a',width,height,framerate:fps,
     bitrate:Math.round(width*height*6.8),avc:{format:'avc'},latencyMode:'realtime'};
-  if(!(await VideoEncoder.isConfigSupported(config)).supported)throw Error('H.264 unavailable at this size. Try a smaller resolution.');
+  const {supported}=await VideoEncoder.isConfigSupported(config);
+  cancelled();
+  if(!supported)throw Error('H.264 unavailable at this size. Try a smaller resolution.');
   const count=seconds*fps;
   const initial=activeView();
   const fixed=initial.pose?{...initial,pose:structuredClone(initial.pose)}:{...initial};
@@ -216,17 +218,11 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
     engine.clearShutter?.();engine.reset();
   }
 }
-// The last message written to the film panel, and the text it replaced.
-let filmMessage='',filmHint='';
-function showFilmMessage(text){
-  const hint=byId('film-hint');
-  filmHint=hint.textContent;filmMessage=hint.textContent=text;
-}
-function clearFilmMessage(){
-  const hint=byId('film-hint');
-  // The player may have written newer text since.
-  if(filmMessage&&hint.textContent===filmMessage)hint.textContent=filmHint;
-  filmMessage='';
+// Known once an export has asked the browser for its AAC support.
+let silent=false;
+function showFilmHint(message){
+  byId('film-hint').textContent=message??
+    '30 fps · '+(silent?'No sound in this browser':'Stereo')+' · Full sequence takes '+cinema.length+' s';
 }
 async function startExport(){
   if(!renderer||recording)return;
@@ -236,13 +232,12 @@ async function startExport(){
   recording=true;abortExport=false;paused=true;
   cancelAnimationFrame(pending);pending=0;
   panel.hidden=true;clean=true;update();syncSound();
-  clearFilmMessage();
   const overlay=byId('rendering');
   overlay.hidden=false;
   const blocked=[...overlay.parentElement.children].filter(el=>el!==overlay&&!el.inert);
   for(const el of blocked)el.inert=true;
   byId('stop-export').focus();
-  let error,silent=false;
+  let error;
   const progress=(amount,message)=>{
     byId('progress').value=amount;
     byId('export-label').textContent=message+(silent?' · no sound in this browser':'');
@@ -250,20 +245,21 @@ async function startExport(){
   progress(0,'Preparing film');
   try{
     silent=!await soundConfig();
+    showFilmHint();
     progress(0,'Preparing film');
     const result=await encodeMovie({width,view,seconds,start:view==='current'?sceneTime:undefined,speed:view==='path'||view==='ending'||(view==='director'&&seconds===cinema.length)?1:rate},progress,()=>{
       if(abortExport)throw new DOMException('Cancelled','AbortError');
     });
     download(result.blob,'The-Conclave-'+width+'.mp4');
     notify(result.stereo?'Film saved':'Film saved without audio');
-    if(!result.stereo)showFilmMessage('Film saved without sound. '+(silent?'This browser cannot encode AAC audio.':'The sound could not be mixed.'));
+    if(!result.stereo)showFilmHint('Film saved without sound. '+(silent?'This browser cannot encode AAC audio.':'The sound could not be mixed.'));
   }catch(e){
     if(e.name==='AbortError')notify('Export cancelled');
     else error=e.message;
   }finally{
     overlay.hidden=true;recording=false;clean=wasClean;paused=prior;prev=0;snap=true;
     for(const el of blocked)el.inert=false;
-    if(error){showFilmMessage(error);panel.hidden=false;clean=false}
+    if(error){showFilmHint(error);panel.hidden=false;clean=false}
     update();
     // This does nothing while the controls are hidden.
     byId('settings').focus();
