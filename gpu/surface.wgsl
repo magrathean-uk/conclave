@@ -115,7 +115,7 @@
         m.rough=0.86; m.aniso=0.53;
     }else if(kind==METAL){
         m.metal=0.87; m.rough=0.325; m.aniso=0.45;
-        m.base*=0.64+0.46*noise(pos*71.0);
+        m.base*=0.64+0.46*noise(a.rest*71.0);
     }else if(kind==LIGHT){
         return glowing(m.base*1.58,a);
     }else if(kind==CRYSTAL){
@@ -127,7 +127,7 @@
     }else if(kind==DERMIS||kind==NAIL){
         m.rough=select(.64,.39,kind==NAIL);
         m.scatter=.22;
-        m.base*=.59+.037*noise(pos*410.0);
+        m.base*=.59+.037*noise(a.rest*410.0);
     }else if(kind==PINE){
         m.base*=.63+.47*noise(pos*85.0);
         m.scatter=.23;
@@ -150,7 +150,8 @@
         let pile=kind==PLUSH;
         let yarn=kind==WOOL;
         let uv=a.colour.xy*vec2f(.963,.51);
-        let pt=select(pos,vec3f(uv,1.56),pile);
+        // World space would let the grain stream across whatever moves.
+        let pt=select(a.rest,vec3f(uv,1.56),pile);
         let detail=1.0-smoothstep(.00076,.00241,pixel);
         let coarse=noise(pt*233.0);
         let strand=noise(pt*654.0+vec3f(coarse,.73,3.4));
@@ -175,8 +176,8 @@
         emission=vec3f(.166,.221,.326)*pow(1.0-sat(dot(n,v)),4.7);
     }else if(kind==BEAK){
         m.rough=.73;m.scatter=.083;
-        m.base*=.80+.36*noise(pos*311.0);
-        let grain=vec3f(noise(pos*553.0),noise(pos*534.0+2.41),noise(pos*553.0-17.1))-.5;
+        m.base*=.80+.36*noise(a.rest*311.0);
+        let grain=vec3f(noise(a.rest*553.0),noise(a.rest*534.0+2.41),noise(a.rest*553.0-17.1))-.5;
         n=norm(n+grain*.34*(1.0-smoothstep(.00071,.00191,pixel)));
     }else if(kind==ALLOY){
         m.rough=.394;m.metal=.68;emission=m.base*.089;
@@ -185,7 +186,7 @@
     }else if(kind==LEATHER){
         m.rough=.49-.18*wet;
         m.aniso=.17;
-        m.base*=.72+.52*noise(pos*251.0);
+        m.base*=.72+.52*noise(a.rest*251.0);
     }else if(kind==CLIFF){
         let uv=vec2f(atan2(pos.x,pos.z)/tau*4.0,1.0-pos.y*0.046);
         let albedo=textureSampleLevel(crag,tiles,uv,1.0).rgb;

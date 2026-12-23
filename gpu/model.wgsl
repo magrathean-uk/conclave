@@ -13,11 +13,11 @@
 struct Model{
     @builtin(position) position:vec4f,
     @location(0) world:vec3f, @location(1) normal:vec3f, @location(2) colour:vec3f,
-    @location(3) @interpolate(flat) kind:f32, @location(4) old:vec4f
+    @location(3) @interpolate(flat) kind:f32, @location(4) old:vec4f, @location(5) rest:vec3f
 }
-@vertex fn scene(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) c:vec3f,@location(3) kind:f32,@location(4) previous:vec3f)->Model{
+@vertex fn scene(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) c:vec3f,@location(3) kind:f32,@location(4) previous:vec3f,@location(5) rest:vec3f)->Model{
     let position=displaced(p,kind);
-    return Model(project(position),position,n,c,kind,previousClip(displacedAt(previous,kind,f.prevAim.w)));
+    return Model(project(position),position,n,c,kind,previousClip(displacedAt(previous,kind,f.prevAim.w)),rest);
 }
 struct Material{
     base:vec3f, rough:f32, metal:f32, aniso:f32, scatter:f32

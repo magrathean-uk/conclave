@@ -15,6 +15,8 @@ layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec3 colour;
 layout(location=3) in float type;
+layout(location=4) in vec3 rest;
+out vec3 grain;
 #endif
 out vec3 pos,n,col;
 flat out int kind;
@@ -53,6 +55,7 @@ void main(){
     n=normal;
     col=colour;
     pos=position;
+    grain=rest;
     float treeDistance=min(length(position.xz-vec2(-4.19,-3.28)),length(position.xz-vec2(4.48,-3.95)));
     float tree=(1.-smoothstep(1.18,1.40,treeDistance))*smoothstep(.12,.55,position.y)*(1.-smoothstep(3.65,3.95,position.y));
     bool firPart=kind==BARK||kind==PINE||kind==BAUBLE||kind==LAMP||kind==METAL;

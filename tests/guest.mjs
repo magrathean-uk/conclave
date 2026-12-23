@@ -54,6 +54,7 @@ assert.equal(e.guestHairStart(),spans[6]-(9600+6100)*3);
 const vertices=new Float32Array(mem,vertexPtr+guestStart*40,(nv-guestStart)*10);
 const elements=new Uint32Array(mem,indexPtr+spans[5]*4,ni-spans[5]);
 const original=elements.slice();
+const dyes=()=>vertices.filter((_,j)=>j%10>5),painted=dyes();
 assert(elements.every(x=>x>=guestStart&&x<nv));
 const sub=(a,b)=>a.map((v,j)=>v-b[j]);
 const dot=(a,b)=>a.reduce((s,v,j)=>s+v*b[j],0);
@@ -111,6 +112,7 @@ for(let i=0;i<510;i++){
   assert.equal(e.baseVertices(),guestStart);
   if(i%15===0||i===509){
     assert.deepEqual(elements,original,'Index order changed at frame '+i);
+    assert.deepEqual(dyes(),painted,'Colours changed at frame '+i);
     assert(vertices.every(Number.isFinite),'Invalid geometry at frame '+i);
   }
   // Largest step per frame: 32.1 mm on foot, 183 mm in the hop and 10.9 mm

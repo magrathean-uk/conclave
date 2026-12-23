@@ -44,8 +44,8 @@ void sort(Mesh& m,U hearth){
     total=0;
     for(auto& b:ranges)if(b.count){
         // Keep the maximum wind displacement inside each bounding box.
-        b.lo=b.lo-V{.51f,.21f,.31f};
-        b.hi=b.hi+V{.51f,.21f,.31f};
+        b.lo=b.lo-V{.6f,.5f,.31f};
+        b.hi=b.hi+V{.6f,.5f,.31f};
         ranges[total++]=b;
     }
 }

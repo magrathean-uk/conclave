@@ -63,9 +63,9 @@ void animate(Mesh& m,F sceneTime){
     const Pose& a=pose;
     U first=m.nv;
     feet(m,a);
-    pile(m,a.torso,false);
+    coat(m,a.torso,false,false);
     m.oval(local(a.torso,{0,-.061f,-.151f},0,.41f),{.038f,.027f,.048f},black,FEATHER,14,9);
-    pile(m,a.skull,true);
+    coat(m,a.skull,false,true);
     face(m,a,time);
     scarf(m,a,time,sceneTime);
     wings(m,a,t);
@@ -78,8 +78,8 @@ void animate(Mesh& m,F sceneTime){
     for(U i=first;i<m.nv;i++)m.v[i].p=mix(bookPivot,m.v[i].p,toyScale);
     // The single hairs come last, so a small shadow map can leave them out.
     first=m.nv;hairs=m.ni;
-    strands(m,a.torso,false);
-    strands(m,a.skull,true);
+    coat(m,a.torso,true,false);
+    coat(m,a.skull,true,true);
     for(U i=first;i<m.nv;i++)m.v[i].p=mix(a.root,m.v[i].p,toyScale);
     pose.head=mix(a.root,a.head,toyScale);
     pose.eyes=mix(a.root,a.eyes,toyScale);

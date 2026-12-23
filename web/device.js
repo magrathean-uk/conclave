@@ -59,8 +59,10 @@ function gpuTools(device) {
       }
       return modules[name];
     };
-    const vertexLayout=[{arrayStride:40,attributes:[0,1,2,3].map(i=>({shaderLocation:i,offset:12*i,format:i===3?'float32':'float32x3'}))}];
-    const modelLayout=[...vertexLayout,{arrayStride:40,attributes:[{shaderLocation:4,offset:0,format:'float32x3'}]}];
+    const place=shaderLocation=>({arrayStride:12,attributes:[{shaderLocation,offset:0,format:'float32x3'}]});
+    const vertexLayout=[place(0),{arrayStride:16,attributes:[{shaderLocation:2,offset:0,format:'float32x3'},{shaderLocation:3,offset:12,format:'float32'}]}];
+    // The normals, the previous positions and the positions at rest.
+    const modelLayout=[...vertexLayout,{arrayStride:8,attributes:[{shaderLocation:1,offset:0,format:'snorm16x4'}]},place(4),place(5)];
     const skinLayout=[{arrayStride:32,attributes:[
       {shaderLocation:0,format:'snorm16x4',offset:0},{shaderLocation:1,format:'snorm8x4',offset:8},
       {shaderLocation:2,format:'unorm16x2',offset:12},{shaderLocation:3,format:'uint8x4',offset:16},
@@ -162,6 +164,7 @@ async function materials(device,engine,tools,data,track,check){
     if(bc&&colourKeys.has(key)&&w===h&&w<=2048&&(w&(w-1))===0){
       scratch.width=w;scratch.height=h;
       pixels.drawImage(image,0,0);
+      // These pixels overwrite the forest, which is on the GPU by now.
       new Uint8Array(mem,engine.texels(),w*h*4).set(pixels.getImageData(0,0,w,h).data);
       const bytes=engine.compress(w);
       const stream=new Uint8Array(mem,engine.blocks(),bytes);

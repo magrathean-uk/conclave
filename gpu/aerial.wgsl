@@ -78,11 +78,13 @@ fn volume(ray:vec3f,dist:f32,seed:f32)->vec4f{
         let extent=1.0+0.093*f.power.x+0.074*sin(t*5.7);
         let heat=0.47*chan.g+0.53*chan.a;
         let taper=0.326-0.262*h/extent;
-        let eddies=noise(flow*vec3f(1.74,0.65,1.74)+12.2);
+        let energy=smoothstep(0.04,0.36,heat)*smoothstep(0.113,0.274,h);
+        // Smoke without fire does not show the finest eddies.
+        var eddies=0.0;
+        if(energy>0.0){eddies=noise(flow*vec3f(1.74,0.65,1.74)+12.2);}
         let field=(taper-r)*0.94+(wisps-0.51)*0.79+0.32*heat-0.205+(eddies-0.5)*0.277;
         let front=1.0-smoothstep(0.003,0.071,abs(field-0.051));
         let folded=1.0-smoothstep(0.02,0.235,abs(eddies-0.46));
-        let energy=smoothstep(0.04,0.36,heat)*smoothstep(0.113,0.274,h);
         let sheet=smoothstep(-0.023,0.037,field)*energy*(0.125+front*0.49+folded*0.57);
         let soot=chan.b*smoothstep(0.17,0.81,wisps)*(1.0-sheet);
         let extinction=sheet*8.75+soot*1.24;

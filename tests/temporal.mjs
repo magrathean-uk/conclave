@@ -11,7 +11,7 @@ try{
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
   await page.goto(pathToFileURL(resolve('dist/index.html')).href+'?renderer=gpu');
   await page.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden,null,{timeout:25000});
-  assert(await page.locator('#failure').isHidden(),await page.locator('#failure').innerText());
+  assert(await page.locator('#failure').isHidden(),'The start failed: '+await page.textContent('#failure code'));
   const result=await page.evaluate(async()=>{
     recording=true;cancelAnimationFrame(pending);pending=0;
     renderer.resize(1280,720);renderer.reset();

@@ -36,7 +36,7 @@ try{
   });
   await page.goto(url);
   await page.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden,null,{timeout:25000});
-  assert(await page.locator('#failure').isHidden(),await page.locator('#failure').innerText());
+  assert(await page.locator('#failure').isHidden(),'The start failed: '+await page.textContent('#failure code'));
   assert.equal(await page.locator('#play').getAttribute('aria-label'),'Play');
   const check=async()=>{
     await page.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok()))));
@@ -389,7 +389,7 @@ try{
   moving.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
   await moving.goto(url);
   await moving.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden,null,{timeout:25000});
-  assert(await moving.locator('#failure').isHidden(),await moving.locator('#failure').innerText());
+  assert(await moving.locator('#failure').isHidden(),'The start failed: '+await moving.textContent('#failure code'));
   await moving.click('#welcome-film');
   await moving.waitForFunction(()=>mode==='director'&&!paused);
   assert.equal(await moving.getAttribute('#sound','aria-pressed'),'true');
