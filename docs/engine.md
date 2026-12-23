@@ -13,6 +13,11 @@ browser’s Cache Storage for each asset URL before fetching it, then decompress
 the binary streams. The files have content hashes so an unchanged texture can be
 reused across releases.
 
+The engine keeps its meshes in fixed memory, and `streams()` splits them into
+positions, normals and colours for the upload. The renderers upload the forest once.
+From then on the BC1 encoder uses that memory for its pixels, so `gpu.js` starts the
+textures after the forest.
+
 The [camera controller](../web/director.js) saves path positions and duration in
 local browser storage when available. Save a JSON copy before clearing browser data.
 The player has no account, telemetry or upload endpoint.
@@ -32,6 +37,11 @@ The player has no account, telemetry or upload endpoint.
   of the shot. The geometry keeps a fixed index list. His single guard hairs come
   last, from `guestHairStart()`, so that small shadow maps can leave them out.
   Hiding Ping skips the per-frame geometry work after the initial allocation.
+  His fur keeps its shape, so it is built once and then only turned with his body.
+- Each frame uploads only the positions and normals of the hands, the spells and Ping.
+  Colours and materials never change and go up once. So do the positions at time 0:
+  the grain of leather, metal, skin, wool, feathers and beak is read there, so it
+  moves with the surface.
 - `frame()` takes a 64-bit time and removes whole cycles from it before it changes
   to 32 bits. Motion stays smooth after the scene has run for days.
 - The camera controller measures the Director cuts in tenths of a second. With the
@@ -52,19 +62,26 @@ first and falls back to WebGL 2.
 ### Light and fire
 
 A SIMD grid stores light from the sky and fire reflected by nearby surfaces.
-WebGPU culls geometry from scene bounds. It samples normal and roughness maps,
+WebGPU culls the forest, each scanned pine and the needle sprays from their bounds.
+Ferns and grass are always drawn. It samples normal and roughness maps,
 soil parallax and directional reflections on materials. Light passes through
 leaves. Supported devices use BC1 compression for opaque colour maps.
 
 The renderer draws one shadow map for the moon, six around the fire and one per spell.
+Live playback fills the next moon map in five frames, a fifth of the triangles in each,
+with the cast last. Until then the old map stays in use, so there are two. Films, cuts
+and a stopped clock draw the whole map in one frame at the exact time.
 Samples that cross the edge of a fire shadow map use the neighbouring face.
 Each [spell](../gpu/spells.wgsl)
 uses a small volume, the performer’s hand position and the strength of the charge.
 The blue arcs and violet tendrils start at the index fingertips.
 
 [Combustion](../gpu/combustion.wgsl) moves fuel, heat, smoke and velocity through a
-3D grid at 30 Hz. Ten logs settle independently. Seeking rebuilds the nearby fire
-field, so stepping backwards can produce different flames.
+3D grid at 30 Hz. Then a [small pass](../gpu/bricks.wgsl) marks the parts of the grid
+that hold heat or smoke. The march through the fire skips the samples in the other
+parts and leaves the rest where they are, so the picture stays the same. Ten logs
+settle independently. Seeking rebuilds the nearby fire field, so stepping backwards
+can produce different flames.
 
 ### Wind and frame timing
 

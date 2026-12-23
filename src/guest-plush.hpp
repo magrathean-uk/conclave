@@ -24,12 +24,11 @@ V direction(F u,F v){
     F h=pi*(v-.5f)*.999f;
     return ring((u-.5f)*tau)*cs(h)+up*sn(h);
 }
-void pile(Mesh& m,Space s,bool head){
+void pile(Mesh& m,bool head){
     int w=head?104:66,h=head?65:39;
     U start=m.nv;
     m.surface(w,h,[&](F u,F v){
-        V d=direction(u,v);
-        return s.p+s.dir(shape(d,head));
+        return shape(direction(u,v),head);
     },{},PLUSH,false);
     for(U i=start;i<m.nv;i++){
         int k=i-start;
@@ -37,10 +36,10 @@ void pile(Mesh& m,Space s,bool head){
         V d=direction(u,v);
         m.v[i].c={u,v,whitePatch(d,head)};
         // Remove the seam from the normals at the duplicate meridian.
-        m.v[i].n=unit(s.dir(d*V{.926f,1,1.02f}));
+        m.v[i].n=unit(d*V{.926f,1,1.02f});
     }
 }
-void strands(Mesh& m,const Space& s,bool head){
+void strands(Mesh& m,bool head){
     // Short, curled guard hairs break the silhouette. The same seed and
     // strand count keep the pile anchored to the head as it turns.
     int count=head?9600:6100;
@@ -50,18 +49,40 @@ void strands(Mesh& m,const Space& s,bool head){
         F y=2.f*(F(i)+.5f)/count-1;
         F a=i*2.39996323f;
         V t=ring(a+pi*.5f),v=ring(a)*root(1-y*y)+up*y;
-        V d=shape(v,head),p=s.p+s.dir(d),n=s.dir(v);
+        V p=shape(v,head);
         F cover=whitePatch(v,head);
         F width=rnd(.00037f,.00102f);
         F size=rnd(.0021f,.0068f)*(head&&v.z>.62f?.69f:1.f);
-        V flat=s.dir(t)*width,down=s.dir(cross(t,v));
-        V tip=p+n*size+down*(size*rnd(.18f,.79f))+flat*rnd(-2.4f,2.4f);
+        V flat=t*width,down=cross(t,v);
+        V tip=p+v*size+down*(size*rnd(.18f,.79f))+flat*rnd(-2.4f,2.4f);
         V col=mix(black,fleece,cover)*rnd(.78f,1.116f);
         U first=m.nv;
-        m.v[m.nv++]={p-flat-n*.0004f,n,col*.76f,F(FEATHER)};
-        m.v[m.nv++]={p+flat-n*.0004f,n,col*.74f,F(FEATHER)};
-        m.v[m.nv++]={tip,unit(n+down*.37f),col,F(FEATHER)};
+        m.v[m.nv++]={p-flat-v*.0004f,v,col*.76f,F(FEATHER)};
+        m.v[m.nv++]={p+flat-v*.0004f,v,col*.74f,F(FEATHER)};
+        m.v[m.nv++]={tip,unit(v+down*.37f),col,F(FEATHER)};
         m.tri(first,first+1,first+2);
+    }
+}
+// The pile and the guard hairs keep their shape. Build each part once in its own
+// space. After that only turn it, because its colours and indices stay in the mesh.
+struct Fur {V p,n;} fur[56710];
+struct Part {U first,vertices,indices;} parts[4];
+void coat(Mesh& m,const Space& s,bool hairs,bool head){
+    Part& part=parts[hairs*2+head];
+    const U start=m.nv;
+    if(!part.vertices){
+        static U used=0;
+        const U index=m.ni;
+        if(hairs)strands(m,head);else pile(m,head);
+        part={used,m.nv-start,m.ni-index};
+        used+=part.vertices;
+        if(used>sizeof(fur)/sizeof(Fur))__builtin_trap();
+        for(U i=0;i<part.vertices;i++)fur[part.first+i]={m.v[start+i].p,m.v[start+i].n};
+    }else{m.nv+=part.vertices;m.ni+=part.indices;}
+    for(U i=0;i<part.vertices;i++){
+        const Fur& hair=fur[part.first+i];
+        m.v[start+i].p=s.p+s.dir(hair.p);
+        m.v[start+i].n=s.dir(hair.n);
     }
 }
 void face(Mesh& m,const Pose& a,double time){

@@ -48,26 +48,35 @@ async function makeWebGL(canvas, data, settings, progress) {
     const desc=new Uint32Array(mem,engine.buffers(dynamic),6);
     const vao=gl.createVertexArray();
     gl.bindVertexArray(vao);
-    const v=gl.createBuffer(),i=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,v);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,i);
-    for(let j=0;j<4;j++){
-      gl.enableVertexAttribArray(j);
-      gl.vertexAttribPointer(j,j===3?1:3,gl.FLOAT,false,40,12*j);
-    }
-    function upload(){
-      gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER,v);
-      const usage=dynamic?gl.STREAM_DRAW:gl.STATIC_DRAW;
-      const count=dynamic&&guest<0?engine.baseVertices():desc[4];
-      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mem,desc[0],count*10),usage);
-      if(!dynamic || !uploaded){
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(mem,desc[1],desc[5]),gl.STATIC_DRAW);
-        uploaded=true;
+    const stream=(bytes,usage,...lanes)=>{
+      const b=gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER,b);
+      gl.bufferData(gl.ARRAY_BUFFER,desc[4]*bytes,usage);
+      for(const [at,size,type,offset] of lanes){
+        gl.enableVertexAttribArray(at);
+        gl.vertexAttribPointer(at,size,type,type===gl.SHORT,bytes,offset);
       }
+      return b;
+    };
+    const moving=dynamic?gl.STREAM_DRAW:gl.STATIC_DRAW,at=(place,offset=0)=>[place,3,gl.FLOAT,offset];
+    // The grain sticks to the place where a point stands at the start of the clock.
+    const places=stream(12,moving,at(0),...dynamic?[]:[at(4)]),normals=stream(8,moving,[1,3,gl.SHORT,0]);
+    const dyes=stream(16,gl.STATIC_DRAW,at(2),[3,1,gl.FLOAT,12]),rest=dynamic&&stream(12,gl.STATIC_DRAW,at(4));
+    const fill=(b,offset,view)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferSubData(gl.ARRAY_BUFFER,offset,view)};
+    meshStreams(engine,dynamic,desc[4],true,(first,place,normal,dye)=>{
+      fill(places,first*12,place);fill(normals,first*8,normal);fill(dyes,first*16,dye);
+      if(rest)fill(rest,first*12,place);
+    });
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(mem,desc[1],desc[5]),gl.STATIC_DRAW);
+    // The cast fits in one batch. New storage for each frame spares the wait for the GPU.
+    function upload(){
+      meshStreams(engine,dynamic,guest<0?engine.baseVertices():desc[4],false,(_,place,normal)=>{
+        for(const [b,view] of [[places,place],[normals,normal]]){
+          gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,view,moving);
+        }
+      });
     }
-    let uploaded=false;
-    if(!dynamic)upload();
     const spans=new Uint32Array(mem,engine.spans(),7);
     const total=()=>dynamic&&guest<0?spans[5]:desc[5];
     return {upload,draw(start=0,count=total()-start){
@@ -84,6 +93,7 @@ async function makeWebGL(canvas, data, settings, progress) {
   // Sort the forest into sections before its indices are uploaded.
   const sections=engine.prepare();
   const bounds=new Float32Array(mem,engine.groups(),sections*12),ranges=new Uint32Array(mem,engine.groups(),sections*12);
+  engine.frame(0);
   const world=geometry(0),cast=geometry(1);
   // The same test as cull.wgsl. Neighbouring sections in view share one draw.
   function forest(){

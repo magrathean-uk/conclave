@@ -39,8 +39,6 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   check();
   const groups=engine.prepare();
   const memory=engine.memory.buffer;
-  const mapsPromise=materials(device,engine,tools,data,track,check);
-  mapsPromise.catch(()=>{});
   const {STORAGE,INDIRECT,UNIFORM,VERTEX,INDEX}=GPUBufferUsage;
   // Keep the strike points fixed. Only the local clock reveals the trail.
   const g=new Float32Array(100+26*4+10*4+4);
@@ -57,36 +55,52 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   const spectrum=Object.values(data.spells);
   const colours=spectrum.flatMap(s=>['dark','core','primary','secondary','filamentPrimary','filamentSecondary','filamentTertiary','sparkPrimary','sparkSecondary','bridge'].flatMap(part=>[...s[part],0]));
   const common=group(base,[uniforms,tiles,clampLinear,noise,buffer('Five original spell palettes',UNIFORM,new Float32Array(colours))]);
-  const boxes=buffer('Forest bounds',STORAGE,new Uint8Array(memory,engine.groups(),groups*48));
-  const draws=buffer('Visible section commands',INDIRECT|STORAGE,groups*20);
   let state=new Float32Array(memory,engine.frame(0),40);
   const spans=new Uint32Array(memory,engine.spans(),7);
   function mesh(dynamic){
     const info=new Uint32Array(memory,engine.buffers(dynamic),6);
-    const data=()=>new Float32Array(memory,info[0],info[4]*10);
     const name=dynamic?'Ensemble':'Forest';
-    const vbo=buffer(name+' vertices',VERTEX|GPUBufferUsage.COPY_SRC,data());
-    const prev=dynamic?buffer(name+' previous vertices',VERTEX,data()):vbo;
+    const places=buffer(name+' positions',VERTEX|GPUBufferUsage.COPY_SRC,info[4]*12);
+    const normals=buffer(name+' normals',VERTEX,info[4]*8);
+    const dyes=buffer(name+' colours and materials',VERTEX,info[4]*16);
+    const prev=dynamic?buffer(name+' previous positions',VERTEX,info[4]*12):places;
+    // Where every point stands at the start of the clock. The grain of a surface
+    // sticks to that place while the surface moves.
+    const rest=dynamic?buffer(name+' positions at rest',VERTEX,info[4]*12):places;
+    const send=(last,all)=>meshStreams(engine,dynamic,last,all,(first,place,normal,dye)=>{
+      queue.writeBuffer(places,first*12,place);
+      queue.writeBuffer(normals,first*8,normal);
+      if(!all)return;
+      queue.writeBuffer(dyes,first*16,dye);
+      if(dynamic)for(const copy of [prev,rest])queue.writeBuffer(copy,first*12,place);
+    });
+    send(info[4],true);
+    const visible=()=>guest>=0?info[4]:engine.baseVertices();
     const ibo=buffer(name+' topology',INDEX,new Uint32Array(memory,info[1],info[5]));
     return {
       vertices:info[4],count:info[5],
-      bind(pass){pass.setVertexBuffer(0,vbo);pass.setIndexBuffer(ibo,'uint32')},
-      bindMotion(pass){this.bind(pass);pass.setVertexBuffer(1,prev)},
-      upload(){queue.writeBuffer(vbo,0,data(),0,(guest>=0?info[4]:engine.baseVertices())*10)},
-      remember(encoder){encoder.copyBufferToBuffer(vbo,0,prev,0,(guest>=0?info[4]:engine.baseVertices())*40)}
+      bind(pass){[places,dyes].forEach((b,i)=>pass.setVertexBuffer(i,b));pass.setIndexBuffer(ibo,'uint32')},
+      bindMotion(pass){this.bind(pass);[normals,prev,rest].forEach((b,i)=>pass.setVertexBuffer(2+i,b))},
+      upload(){send(visible(),false)},
+      remember(encoder){encoder.copyBufferToBuffer(places,0,prev,0,visible()*12)}
     };
   }
   const forest=mesh(0),cast=mesh(1);
+  // The texture compression takes the memory of the forest, so it may only start here.
+  const mapsPromise=materials(device,engine,tools,data,track,check);
+  mapsPromise.catch(()=>{});
   const hearth=engine.hearthStart();
   const coarse=matchMedia('(pointer: coarse)').matches;
   const moonSize=coarse?1536:2048;
   const lightSize=coarse?256:384;
-  const sun=texture('Moon visibility','depth24plus',moonSize,moonSize);
+  // One map is in use while the next one fills.
+  const sun=[0,1].map(i=>texture('Moon visibility '+i,'depth24plus',moonSize,moonSize));
   const near=texture('Six hearth faces and five spell projections','depth24plus',lightSize,lightSize,11);
   const faces=Array.from({length:11},(_,i)=>near.layer(i));
   const grid=coarse?[32,48,32]:[48,72,48];
   const field=label=>[0,1].map(i=>texture(label+' '+i,'rgba8unorm',...grid,'field'));
   const gas=field('Fuel, heat, smoke and emission'),flow=field('Velocity and pressure');
+  const bricks=texture('Bricks with heat or smoke','rgba8unorm',...grid.map(n=>n/4),'field');
   const [pipelines,maps,plants,people]=await Promise.all([
     shaders,mapsPromise,plantMeshes(data,engine,tools,track),gpuActors(data,device,tools,engine,track)
   ]);
@@ -94,6 +108,11 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   await verify();
   watch();
   const actors=people.bind(pipelines,maps);
+  const sections=groups+plants.sections;
+  const boxes=buffer('Forest and plant bounds',STORAGE,sections*48);
+  queue.writeBuffer(boxes,0,new Uint8Array(memory,engine.groups(),groups*48));
+  queue.writeBuffer(boxes,groups*48,plants.bounds);
+  const draws=buffer('Visible section commands',INDIRECT|STORAGE,sections*20);
   const cull=pipelines.cull.bind(boxes,draws);
   const surfaces=['earth','soil','stone','rock','bark','fibre','ash','slag','terrain','coals','crag'].map(k=>maps[k]);
   const terrain=pipelines.surface.bind(...surfaces);
@@ -102,6 +121,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     const tick=buffer('Substep '+j,UNIFORM,16);
     return {tick,bind:[0,1].map(i=>pipelines.combustion.bind(gas[i],flow[i],gas[1-i],flow[1-i],tick))};
   });
+  const search=gas.map(field=>pipelines.bricks.bind(field,bricks));
   const rw='rgba8unorm';
   const bundle=device.createRenderBundleEncoder({colorFormats:surfaceFormats,depthStencilFormat:'depth24plus'});
   // The ground costs the most per pixel, so what stands on it comes first.
@@ -114,7 +134,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   for(let i=1;i<groups;i++)bundle.drawIndexedIndirect(draws,i*20);
   bundle.setPipeline(pipelines.ground.pipe);bundle.setBindGroup(1,soil);
   bundle.drawIndexedIndirect(draws,0);
-  plants(bundle,pipelines.botany,common,maps);
+  plants.draw(bundle,pipelines.botany,common,maps,draws,groups*20);
   const surface=bundle.finish({label:'Culled clearing and ensemble'});
   const cameo=device.createRenderBundleEncoder({colorFormats:surfaceFormats,depthStencilFormat:'depth24plus'});
   cameo.setPipeline(pipelines.surface.pipe);
@@ -122,9 +142,11 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   cast.bindMotion(cameo);
   cameo.drawIndexed(spans[6]-spans[5],1,spans[5]);
   const penguin=cameo.finish({label:'Penguin'});
-  const shadowPlants=device.createRenderBundleEncoder({colorFormats:[],depthStencilFormat:'depth24plus'});
-  plants(shadowPlants,pipelines.plantShadows,common,maps);
-  const foliageShadows=shadowPlants.finish();
+  const plantShadows=[0,1,2].map(part=>{
+    const encoder=device.createRenderBundleEncoder({colorFormats:[],depthStencilFormat:'depth24plus'});
+    plants.shadow(encoder,pipelines.plantShadows,common,maps,part);
+    return encoder.finish();
+  });
   await verify();
   // Claim the visible canvas only after every module and texture is ready.
   check();
@@ -134,7 +156,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   let guest=-1;
   let internalWidth=0,internalHeight=0;
   let waiting,wanted,box;
-  let buffers,bindings,previous,oldTime,oldWeather,oldBreeze,lastShot,lastEdit,moonTime,frame=0,index=0,simFrame=-1,fieldIndex=0;
+  let buffers,bindings,previous,oldTime,oldWeather,oldBreeze,lastShot,lastEdit,moonTime,moonMap=0,moonPart=0,frame=0,index=0,simFrame=-1,fieldIndex=0;
   const timer=gpuClock(device);
   const result={timings:timer?.metrics,kind:'WebGPU',adapter:adapter.info?.architecture||'hardware',compression:device.features.has('texture-compression-bc')?'BC1':'RGBA',groups,engine,
     errors,draw,resize,device,clearShutter,get internal(){return [internalWidth,internalHeight]},settle:()=>queue.onSubmittedWorkDone(),state:()=>state,
@@ -182,8 +204,8 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,velocity,ping,pong,small,soft}=buffers;
     const history=[ping,pong];
     bindings={
-      lighting:pipelines.lighting.bind(sun,compare,near,probe,albedo,shape,emit,params,z),
-      aerial:gas.map(field=>pipelines.aerial.bind(sun,compare,z,shape,field)),
+      lighting:sun.map(map=>pipelines.lighting.bind(map,compare,near,probe,albedo,shape,emit,params,z)),
+      aerial:sun.map(map=>gas.map(field=>pipelines.aerial.bind(map,compare,z,shape,field,bricks))),
       puddles:pipelines.puddles.bind(shade,z,shape,air,flame,maps.sky),
       atmosphere:pipelines.atmosphere.bind(shade,z,shape,air,flame,maps.sky,contact,buffers.gloss),
       history,temporal:history.map((_,i)=>pipelines.temporal.bind(lit,history[1-i],z,velocity)),
@@ -285,6 +307,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     const reset=simFrame<0||simFrame>target||target-simFrame>steps.length;
     // Warm the gas on a seek. Keep simulation independent of camera cuts.
     if(reset)simFrame=target-steps.length;
+    if(simFrame===target)return;
     for(let j=0;simFrame<target;j++){
       const step=steps[j];
       simFrame++;
@@ -292,29 +315,63 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
       dispatch(encoder,'combustion',step.bind[fieldIndex],...grid.map(n=>n/4));
       fieldIndex=1-fieldIndex;
     }
+    dispatch(encoder,'bricks',search[fieldIndex],...grid.map(n=>Math.ceil(n/16)));
   }
   const depth=(view,load='clear')=>({view,depthClearValue:1,depthLoadOp:load,depthStoreOp:'store'});
   const attachment=(target,load='clear')=>({view:target.view,loadOp:load,storeOp:'store',clearValue:[0,0,0,0]});
+  // The moon map has five parts of about the same number of triangles. The order
+  // cannot matter, because a depth map keeps the nearest surface.
+  const middle=Math.floor(forest.count/6)*3;
+  function moonShadow(encoder,map,first,last){
+    const pass=encoder.beginRenderPass({label:'Moon shadow',timestampWrites:timer?.mark('moon'),colorAttachments:[],depthStencilAttachment:depth(sun[map].view,first?'load':'clear')});
+    for(let part=first;part<=last;part++){
+      if(part<2){pass.executeBundles([plantShadows[part]]);continue}
+      pass.setPipeline(pipelines.shadows.pipe);pass.setBindGroup(0,common);
+      if(part<4){
+        const start=part===2?0:middle;
+        forest.bind(pass);
+        pass.drawIndexed((part===2?middle:forest.count)-start,1,start);
+        continue;
+      }
+      // The cast moves the most, so it comes last and its shadows are the newest.
+      cast.bind(pass);
+      pass.drawIndexed(guest>=0?spans[6]:spans[5]);
+      actors.shadow(pass,common,0);
+      pass.executeBundles([plantShadows[2]]);
+    }
+    pass.end();
+  }
+  // Live playback fills the next map in five frames. The plants that come first are
+  // then four frames older than the cast. At 60 fps they move by less than a texel in
+  // that time, and by two in the strongest storm.
+  // Films, cuts and a stopped clock need the exact time, all in one frame.
+  function moonlight(encoder,t,cut,sample){
+    if(cut||(t!==moonTime&&(sample>0||t===oldTime))){
+      moonShadow(encoder,moonMap,0,4);
+      moonTime=t;moonPart=0;
+    }else if(t!==moonTime){
+      moonShadow(encoder,1-moonMap,moonPart,moonPart);
+      moonPart=(moonPart+1)%5;
+      if(!moonPart){moonMap=1-moonMap;moonTime=undefined}
+    }
+  }
   function shadow(encoder,view,face){
-    const pass=encoder.beginRenderPass({label:'Shadow '+face,timestampWrites:timer?.mark(face===0?'moon':'shadow'),colorAttachments:[],depthStencilAttachment:depth(view)});
+    const pass=encoder.beginRenderPass({label:'Shadow '+face,timestampWrites:timer?.mark('shadow'),colorAttachments:[],depthStencilAttachment:depth(view)});
     pass.setPipeline(pipelines.shadows.pipe);pass.setBindGroup(0,common);
     if(face<=6){
       forest.bind(pass);
-      const start=face===0?0:hearth;
-      pass.drawIndexed(forest.count-start,1,start,0,face);
+      pass.drawIndexed(forest.count-hearth,1,hearth,0,face);
     }
     cast.bind(pass);
-    if(face===0)pass.drawIndexed(guest>=0?spans[6]:spans[5]);
-    else for(let i=0;i<5;i++){
+    for(let i=0;i<5;i++){
       // Caster bounds are expanded to include all extremities throughout the cycle.
       if(!castsInto(face,i))continue;
       pass.drawIndexed(spans[i+1]-spans[i],1,spans[i],0,face);
     }
     // By 12.67 s he sits on Sam's shoulder, so only the faces Sam reaches can see him.
     // Single guard hairs are finer than a texel of these maps.
-    if(guest>=0&&face!==0&&(guest<12.67||castsInto(face,3)))pass.drawIndexed(engine.guestHairStart()-spans[5],1,spans[5],0,face);
+    if(guest>=0&&(guest<12.67||castsInto(face,3)))pass.drawIndexed(engine.guestHairStart()-spans[5],1,spans[5],0,face);
     actors.shadow(pass,common,face);
-    if(face===0)pass.executeBundles([foliageShadows]);
     pass.end();
   }
   function screen(encoder,stage,target,bind){
@@ -334,16 +391,15 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     }
     const encoder=device.createCommandEncoder({label:'Clearing '+frame});
     timer?.begin(frame%24===0||frame===8||settings.profile);
-    dispatch(encoder,'cull',cull,Math.ceil(groups/64));
+    dispatch(encoder,'cull',cull,Math.ceil(sections/64));
     simulate(encoder,t);
-    // Live playback spreads the cost. Films and a stopped clock need the exact time.
-    if(cut||(t!==moonTime&&(sample>0||t===oldTime||frame%5===0))){shadow(encoder,sun.view,0);moonTime=t}
+    moonlight(encoder,t,cut,sample);
     if(t!==oldTime||changed||cut)for(let j=0;j<11;j++)shadow(encoder,faces[j],j+1);
     const {shade,shape,albedo,params,emit,z,air,flame,contact,lit,velocity,small,soft}=buffers;
     const pass=encoder.beginRenderPass({label:'PBR surfaces',timestampWrites:timer?.mark('materials'),colorAttachments:[attachment(albedo),attachment(shape),attachment(emit),attachment(params),attachment(velocity)],depthStencilAttachment:depth(z.view)});
     actors.draw(pass,common,state,canvas.width/canvas.height);pass.executeBundles(guest>=0?[penguin,surface]:[surface]);pass.end();
-    screen(encoder,'lighting',shade,bindings.lighting);
-    screen(encoder,'aerial',[air,flame,contact],bindings.aerial[fieldIndex]);
+    screen(encoder,'lighting',shade,bindings.lighting[moonMap]);
+    screen(encoder,'aerial',[air,flame,contact],bindings.aerial[moonMap][fieldIndex]);
     if(g[44])screen(encoder,'puddles',buffers.gloss,bindings.puddles);
     screen(encoder,'atmosphere',lit,bindings.atmosphere);
     const sparks=encoder.beginRenderPass({label:'Particles and spells',timestampWrites:timer?.mark('particles'),colorAttachments:[attachment(lit,'load')],depthStencilAttachment:depth(z.view,'load')});

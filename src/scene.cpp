@@ -152,9 +152,10 @@ API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend,F det
 
 #include "spatial.hpp"
 #include "compress.hpp"
-// The block encoder reuses the temporary sort space after prepare().
-U textureBytes[bc::edge*bc::edge];
-U* bc::pixels=textureBytes;
+// Both renderers upload the forest once and never read it again. The block encoder
+// then takes its memory for the pixels and the temporary sort space for the blocks.
+static_assert(sizeof(worldData.v)>=bc::edge*bc::edge*sizeof(U));
+U* bc::pixels=reinterpret_cast<U*>(worldData.v);
 U* bc::output=spatial::scratch;
 API(prepare) U prepare(){
     spatial::sort(world,wood::hearthOffset);
@@ -166,6 +167,32 @@ API(probes) unsigned char* probes(){return spatial::baked;}
 API(texels) U* texels(){return bc::pixels;}
 API(compress) U compress(U n){return bc::encode(n);}
 API(blocks) U* blocks(){return bc::output;}
+// Vertices from first to last as the renderers upload them, with what moves apart
+// from the colours, which never change. They borrow the sort space too, so a batch
+// lasts until the next call of streams() or compress(). The cast fits in one batch.
+struct Dye {V c; F mat;};
+struct Streams {V* p; short* n; Dye* dye; U count;} streamed;
+API(streams) Streams* streams(int dynamic,U first,U last,bool dyes){
+    using Lanes=F __attribute__((ext_vector_type(4),aligned(4)));
+    using Whole=int __attribute__((ext_vector_type(4)));
+    using Packed=short __attribute__((ext_vector_type(4)));
+    constexpr U batch=sizeof(castData.v)/sizeof(Vertex);
+    static_assert(sizeof(spatial::scratch)>=batch*(sizeof(V)+sizeof(Packed)+sizeof(Dye)));
+    U* room=spatial::scratch;
+    streamed={reinterpret_cast<V*>(room),reinterpret_cast<short*>(room+3*batch),
+        reinterpret_cast<Dye*>(room+5*batch),last-first<batch?last-first:batch};
+    const Vertex* v=(dynamic?cast:world).v+first;
+    auto* n=reinterpret_cast<Packed*>(streamed.n);
+    for(U i=0;i<streamed.count;i++){
+        streamed.p[i]=v[i].p;
+        // The fourth lane is part of the colour, and no shader reads it. A normal of a
+        // very small face can be longer than 1 by rounding, and must not wrap round.
+        const Whole four=__builtin_convertvector(*reinterpret_cast<const Lanes*>(&v[i].n)*32767.f,Whole);
+        n[i]=__builtin_convertvector(__builtin_elementwise_min(__builtin_elementwise_max(four,Whole(-32767)),Whole(32767)),Packed);
+    }
+    if(dyes)for(U i=0;i<streamed.count;i++)streamed.dye[i]={v[i].c,v[i].mat};
+    return &streamed;
+}
 API(spans) U* spans(){return actorRanges;}
 API(conditions) air::Conditions* conditions(double t,int weather,double since,F wet,F snow,F dawn,F wind,F rain0,F flake0,F drive0){
     return air::evaluate(t,weather,since,wet,snow,dawn,wind,rain0,flake0,drive0);
