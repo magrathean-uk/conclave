@@ -190,6 +190,9 @@ try{
         return draw(t,shot,blend,quality,sample);
       };
       await encodeMovie({width:1280,seconds:1,view:'path'});
+      // A Current view film can also start just before he is due.
+      sceneTime=9.5;
+      await encodeMovie({width:1280,seconds:1,view:'current',start:sceneTime});
       return frames;
     }finally{
       renderer.draw=draw;visitStart=null;
@@ -197,7 +200,12 @@ try{
       recording=false;
     }
   });
-  assert.equal(guests.length,30);
+  assert.equal(guests.length,60);
+  for(const [i,[id,t]] of guests.splice(30).entries()){
+    assert.equal(id,5);
+    if(i===15)continue; // Rounding decides this frame.
+    assert(i<15?t===undefined:Math.abs(t+.5-i/30)<1e-7,'Late visit at frame '+i);
+  }
   for(const [i,[id,t]] of guests.entries()){
     assert.equal(id,10);
     assert(Math.abs(t-4.5-i/30)<1e-7,'Visit clock at frame '+i);

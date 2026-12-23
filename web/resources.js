@@ -5,26 +5,46 @@ function assetError(source,problem){
   console.error('Could not load '+source,problem);
   return Object.assign(Error('A scene file could not be loaded. Check the connection and reload.'),{asset:true});
 }
+// The file name is the SHA-256 of the content. Without a secure context there
+// is no digest, and only the decoder can tell.
+async function intact(source,bytes){
+  const name=/([a-f0-9]{64})\.\w+$/.exec(source)?.[1];
+  if(!name||!globalThis.crypto?.subtle)return true;
+  const sum=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+  return Array.from(sum,x=>x.toString(16).padStart(2,'0')).join('')===name;
+}
 async function loadAsset(source,fresh=false){
   const path=new URL(source,document.baseURI).href;
   const store=await globalThis.caches?.open('conclave-materials-v2').catch(()=>null);
-  if(fresh)await store?.delete(path).catch(()=>{});
-  const cached=fresh?null:await store?.match(path).catch(()=>null);
-  if(cached)return cached;
-  let response,problem;
+  const answer=(bytes,type)=>new Response(bytes,{headers:type?{'Content-Type':type}:{}});
+  const cached=await store?.match(path).catch(()=>null);
+  if(cached){
+    const bytes=fresh?null:await cached.arrayBuffer().catch(()=>null);
+    if(bytes&&await intact(source,bytes))return answer(bytes,cached.headers.get('Content-Type'));
+    fresh=true;
+    await store.delete(path).catch(()=>{});
+  }
+  let problem;
   for(const wait of [300,900,0]){
     try{
-      response=await fetch(path,fresh?{cache:'reload'}:{});
-      if(response.status<500)break;
+      const response=await fetch(path,fresh?{cache:'reload'}:{});
       problem='HTTP '+response.status;
+      if(response.ok){
+        // Read it all here, so that a broken connection counts as a failed try.
+        const bytes=await response.arrayBuffer(),type=response.headers.get('Content-Type');
+        if(await intact(source,bytes)){
+          store?.put(path,answer(bytes,type)).catch(()=>{});
+          return answer(bytes,type);
+        }
+        problem='Wrong content';fresh=true;
+      }else if(response.status<500)break;
     }catch(e){problem=e}
     if(wait)await new Promise(done=>setTimeout(done,wait));
   }
-  if(!response?.ok)throw assetError(source,problem??'HTTP '+response.status);
-  if(store)store.put(path,response.clone()).catch(()=>{});
-  return response;
+  throw assetError(source,problem);
 }
-// A damaged or wrong file may sit in a cache. Replace it once before giving up.
+// What cannot be decoded may still be a bad copy. Fetch it once more, past every
+// cache, before giving up.
 async function decodeAsset(source,decode){
   try{return await decode(await loadAsset(source))}
   catch(problem){

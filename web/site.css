@@ -145,10 +145,10 @@ progress{accent-color:#edd09a;width:min(300px,75vw)}
 /* A sheet between the camera row and the playback buttons leaves the middle of
    the picture in view and every button within reach. */
 @media(max-width:620px) and (orientation:portrait){
-  main{--sheet:calc(max(14px,env(safe-area-inset-bottom)) + 57px)}
-  #panel{left:12px;top:auto;bottom:var(--sheet);width:auto;height:40dvh;max-height:none;padding:0 16px 16px;scroll-padding-top:90px;background:#12171a}
-  #panel:not([hidden])~footer :is(.playback,.orbit){transform:translateY(calc(-40dvh - 65px))}
-  #panel:not([hidden])~#flight{bottom:calc(var(--sheet) + 40dvh + 65px)}
+  main{--sheet:calc(max(14px,env(safe-area-inset-bottom)) + 57px);--sheet-height:max(150px,50dvh - var(--sheet) - 8px)}
+  #panel{left:12px;top:auto;bottom:var(--sheet);width:auto;height:var(--sheet-height);max-height:none;padding:0 16px 16px;scroll-padding-top:90px;background:#12171a}
+  #panel:not([hidden])~footer :is(.playback,.orbit){transform:translateY(calc(-65px - var(--sheet-height)))}
+  #panel:not([hidden])~#flight{bottom:calc(var(--sheet) + var(--sheet-height) + 65px)}
   .panel-head,#panel .tabbar{position:sticky;z-index:1;margin:0 -16px;padding:0 16px;background:#12171a}
   .panel-head{top:0;height:46px}
   #panel .tabbar{top:46px}

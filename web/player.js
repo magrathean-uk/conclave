@@ -332,7 +332,7 @@ canvas.addEventListener('webglcontextlost',e=>{
 canvas.addEventListener('webglcontextrestored',()=>{clearTimeout(contextTimer);start()});
 const parameters=new URLSearchParams(location.search);
 let forceGL=parameters.get('renderer')==='gl';
-let losses=0;
+let losses=0,lastLoss=0;
 // A canvas that has shown WebGPU can never give a WebGL context.
 let claimed=false,reloadGL=false;
 function deviceGone(){
@@ -344,6 +344,10 @@ async function recover(reason){
   cancelAnimationFrame(pending);pending=0;prev=0;starts++;
   renderer?.dispose?.();renderer=null;
   delete document.body.dataset.ready;
+  // Only losses in quick succession show that the device cannot carry the scene.
+  const now=performance.now();
+  if(now-lastLoss>60000)losses=0;
+  lastLoss=now;
   if(++losses>2){fail(deviceGone());return}
   byId('loader').hidden=false;
   byId('loader').textContent='Restoring the clearing';
@@ -389,9 +393,8 @@ function readyTools(){
   const supported=renderer.kind==='WebGPU';
   byId('compatibility').hidden=supported;
   for(const el of document.querySelectorAll('[data-weather],#light,#wind,#focus,#aperture,#motion,#exposure'))el.disabled=!supported;
-  const video=typeof VideoEncoder!=='undefined'&&typeof VideoFrame!=='undefined';
-  byId('record').disabled=!video;
-  if(!video)showFilmHint('Video encoding is unavailable in this browser.');
+  byId('record').disabled=!canFilm();
+  if(!canFilm())showFilmHint();
   resetFocal();
   pathControls();
 }

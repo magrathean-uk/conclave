@@ -129,8 +129,9 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
   const count=seconds*fps;
   const initial=activeView();
   const fixed=initial.pose?{...initial,pose:structuredClone(initial.pose)}:{...initial};
-  // A saved path starts at scene time 0, but keeps a visit already under way.
-  const visit=view==='path'&&visitStart!=null&&sceneTime>=visitStart?sceneTime-visitStart:null;
+  // A saved path starts at scene time 0 and the current view may start before
+  // the visit does. Both keep the live distance to it, below 0 while it waits.
+  const visit=visitStart!=null&&(view==='path'||view==='current'&&!fixed.followGuest)?sceneTime-visitStart:null;
   const path=[];
   const video=outputTrack();
   const encoder=new VideoEncoder({output:video.output,error:video.errorHandler});
@@ -154,7 +155,7 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
       shot=fixed.followGuest?{...fixed,...cinema.follow(at)}:{...fixed,guest:at};
     }
     if(!shot)throw Error('Save at least two positions first.');
-    if(visit!=null)shot={...shot,guest:visit+elapsed*speed};
+    if(visit!=null&&visit+elapsed*speed>=0)shot={...shot,guest:visit+elapsed*speed};
     // The lens belongs to the live camera, so another mode must not pass it on.
     if(view==='director'&&mode==='director'&&settings.focal)shot={...shot,focal:settings.focal};
     return {t,shot};
@@ -220,9 +221,10 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
 }
 // Known once an export has asked the browser for its AAC support.
 let silent=false;
+const canFilm=()=>typeof VideoEncoder!=='undefined'&&typeof VideoFrame!=='undefined';
 function showFilmHint(message){
-  byId('film-hint').textContent=message??
-    '30 fps · '+(silent?'No sound in this browser':'Stereo')+' · Full sequence takes '+cinema.length+' s';
+  byId('film-hint').textContent=message??(!canFilm()?'Video encoding is unavailable in this browser.':
+    '30 fps · '+(silent?'No sound in this browser':'Stereo')+' · Full sequence takes '+cinema.length+' s');
 }
 async function startExport(){
   if(!renderer||recording)return;

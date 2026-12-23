@@ -86,10 +86,17 @@ try{
   assert.equal(await gone.evaluate(()=>renderer.kind),'WebGL 2');
   const unavailable=await browser.newPage({reducedMotion:'reduce'});
   watch(unavailable);
-  await unavailable.addInitScript(()=>Object.defineProperty(navigator,'gpu',{value:undefined}));
+  await unavailable.addInitScript(()=>{
+    Object.defineProperty(navigator,'gpu',{value:undefined});
+    delete window.VideoEncoder;
+  });
   await unavailable.goto(url);
   await unavailable.waitForFunction(()=>document.body.dataset.ready);
   assert.equal(await unavailable.evaluate(()=>renderer.kind),'WebGL 2');
+  // Switching the penguin must not replace the reason why Export is off.
+  await unavailable.evaluate(()=>{byId('guest-toggle').click();byId('guest-toggle').click()});
+  assert.match(await unavailable.textContent('#film-hint'),/^Video encoding is unavailable/);
+  assert(await unavailable.evaluate(()=>byId('record').disabled));
   const fallback=await browser.newPage();
   await fallback.addInitScript(()=>{HTMLCanvasElement.prototype.getContext=()=>null;});
   await fallback.goto(url+'?renderer=gl');
