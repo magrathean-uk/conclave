@@ -1,5 +1,7 @@
 // Prepare the five user-supplied glTF exports. No input models go in Git.
 // Run once with npm run cast -- /path/to/Conclave-original-cast.zip.
+// Everything is written to build/cast first. assets/cast changes only after the
+// whole set has passed the cast test.
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import {resolve} from 'node:path';
@@ -21,19 +23,28 @@ function bake(raw,indices){
   for(let i=0;i<count;i++)raw[i*32+11]=ao[i];
 }
 
-const zip=resolve(process.argv[2]||'Conclave-original-cast.zip');
-const destination='assets/cast/';
+const args=process.argv.slice(2);
+const zip=resolve(args.find(arg=>!arg.startsWith('--'))||'Conclave-original-cast.zip');
+const stage='build/cast/',destination=stage+'assets/cast/';
 const readEntry=path=>execFileSync('unzip',['-p',zip,path],{maxBuffer:160*1024*1024});
 const names=['elon','mark','jensen','sam','dario'];
 const clamp=v=>Math.max(-1,Math.min(1,v));
 const digest=raw=>createHash('sha256').update(raw).digest('hex');
+// The hashes in the manifest come from the archive itself. This one does not. It
+// is also in CREDITS.md.
+const original='96f87dec8dcff0b35e234f98d730c8ed7def42b8a5553af17435bf9f9915a9a6';
+const archive=digest(fs.readFileSync(zip));
+if(archive!==original){
+  assert(args.includes('--new-archive'),'Unknown archive '+archive+'. Pass --new-archive only for a source you changed on purpose');
+  console.warn('New archive. Record its checksum in CREDITS.md and tools/cast.mjs:',archive);
+}
 const manifest=JSON.parse(readEntry('manifest.json'));
 assert.deepEqual(manifest.order,names);
 assert.equal(manifest.sourceRevision,'7841564981aa6c528471f2fefd693690adaaa440');
 assert.deepEqual(JSON.parse(readEntry('spells.json')),JSON.parse(fs.readFileSync('assets/spells.json')));
+fs.rmSync(stage,{recursive:true,force:true});
 fs.mkdirSync(destination,{recursive:true});
 const write=(file,data)=>fs.writeFileSync(destination+file,data);
-fs.rmSync(destination+'brocade.webp',{force:true});
 write('NOTICE.md',readEntry('NOTICE.md'));
 write('LICENSE',readEntry('LICENSE'));
 
@@ -72,7 +83,6 @@ function textureMaps({json:g,view},name){
   map('skin',b.metallicRoughnessTexture,768,84);
   const plate='references/plates/'+name+'.png';
   execFileSync('cwebp',['-quiet','-q','96','-m','5','-sharp_yuv','-o',destination+name+'portrait.webp',plate]);
-  fs.rmSync(destination+name+'pores.webp',{force:true});
 }
 
 // The hand surfaces are rebuilt in C++. Keep the wrist seam and the neck.
@@ -226,8 +236,9 @@ function geometry({json:g,read},name,{start,origin}){
 await Promise.all([encoder.ready,simplifier.ready]);
 const rig=createRig();
 const cast=[];
-for(const name of names){
-  const model=open(name);
+const models=names.map(open);
+for(const [i,name] of names.entries()){
+  const model=models[i];
   const bind=rig.add(model,name);
   textureMaps(model,name);
   const groups=geometry(model,name,bind);
@@ -235,3 +246,8 @@ for(const name of names){
 }
 write('performance.bin.gz',rig.save());
 write('index.json',JSON.stringify(cast,null,2)+'\n');
+// The test reads assets/ below the folder it runs in.
+fs.copyFileSync('assets/spells.json',stage+'assets/spells.json');
+execFileSync(process.execPath,[resolve('tests/cast.mjs')],{cwd:stage,stdio:'inherit'});
+fs.cpSync(destination,'assets/cast',{recursive:true});
+for(const file of ['brocade',...names.map(name=>name+'pores')])fs.rmSync('assets/cast/'+file+'.webp',{force:true});

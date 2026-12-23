@@ -37,16 +37,38 @@ The five head projections in `references/casts/` preserve the original geometry 
 
 The owner supplied three screenshots of a penguin on 16 December 2026. The private guide keeps those images in `references/penguin/` as `front.png`, `back.png` and `face.png`. The penguin, laptop, stickers, red scarf, Christmas decorations and their motion are built in the C++ source. The screenshots and any audio from the original clip are absent from the website. The footsteps, flight, landing, laptop tap and bells are synthesised locally.
 
-The fifteen files in `references/renders/` are captures of the player made with [the still camera](tools/stills.mjs). It sets custom portrait framing and draws the WebGPU scene. The original casts, reference photographs, source prompts and comparison guide are kept separately from the website assets.
+The fifteen files in `references/renders/` are captures of the player made with [the still camera](tools/stills.mjs). It sets custom portrait framing and draws the WebGPU scene. The picture behind the loading screen and the preview for shared links, `assets/opening.webp` and `assets/preview.jpg`, are captures of the player too. The original casts, reference photographs, source prompts and comparison guide are kept separately from the website assets.
 
 ## Optional regeneration
 
 For the character models and the comparison guide, see [Preparing the cast and artwork](docs/artwork.md).
 
-The ready-to-build environment materials are checked in. To regenerate them from the older environment archive, first unpack that project's texture files and reconstruct the split GLBs according to its manifest. The input directory must contain the original v8, v9, v11, material-realism, generated-woodland, sky and optimized directories. Run these commands with ImageMagick and Node.js installed. They replace the corresponding files in assets.
+The ready-to-build environment materials are checked in. The inputs are in `assets/world` at commit `80b9c2709360d0e1b0e47178439d01af7e70be2a`, which only the branch `legacy/vps-main` holds. Without that branch the woodland cannot be rebuilt. The download is about 600 MB. Unpack the inputs into `build/woodland` from the root of the checkout.
 
 ```sh
-sh tools/materials.sh /path/to/assets/world
-node tools/botany.mjs /path/to/assets/world
+git fetch --depth 1 origin 80b9c2709360d0e1b0e47178439d01af7e70be2a
+mkdir -p build/woodland
+git archive 80b9c2709360d0e1b0e47178439d01af7e70be2a asset-manifest.json assets/world | tar -xf - -C build/woodland
+```
+
+The conifer, fern and grass models are split into parts. The joined parts of a model are one gzip stream, which the manifest does not say. Join and unpack them, then compare them with the SHA-256 values under `originals` in `asset-manifest.json`. All three lines must end with `OK`.
+
+```sh
+cd build/woodland
+for name in conifer fern grass; do
+  file=assets/world/optimized/$name-balanced-v1.glb
+  cat $file.part-*.bin | gunzip > $file
+done
+node -p 'const {originals}=JSON.parse(fs.readFileSync("asset-manifest.json"));
+  ["conifer","fern","grass"].map(name=>"world/optimized/"+name+"-balanced-v1.glb")
+    .map(file=>originals[file].sha256+"  assets/"+file).join("\n")' | shasum -a 256 -c
+cd ../..
+```
+
+Run these commands with ImageMagick and Node.js installed. They replace the corresponding files in assets.
+
+```sh
+sh tools/materials.sh build/woodland/assets/world
+node tools/botany.mjs build/woodland/assets/world
 npm run build
 ```

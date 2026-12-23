@@ -25,7 +25,7 @@ export function healHead(q,actor){
     const size=Math.hypot(...delta)*180/pi;
     if(size>2)repairs.push({i,size,delta});
   }
-  // The source rig revision is pinned by the manifest. A different set of
+  // The source archive is pinned by its checksum. A different set of
   // cuts merits a fresh look instead of smoothing a new performance blindly.
   assert.equal(repairs.length,7,'Recheck head transitions for this source');
   for(const [k,{i,size,delta}] of repairs.entries()){

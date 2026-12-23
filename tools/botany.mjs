@@ -10,7 +10,8 @@ fs.mkdirSync('build/plants',{recursive:true});
 const manifest=[];
 const bytes=[];
 function model(name){
-  const data=fs.readFileSync(join(world,'optimized',name+'-balanced-v1.glb'));
+  const file=join(world,'optimized',name+'-balanced-v1.glb'),data=fs.readFileSync(file);
+  if(data.readUInt32LE(0)!==0x46546c67)throw Error(file+' is not a GLB. Join and unpack its parts as in CREDITS.md');
   const length=data.readUInt32LE(12);
   const glb=JSON.parse(data.subarray(20,20+length));
   function view(id){
