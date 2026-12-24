@@ -68,9 +68,11 @@ Open `dist/index.html` to play the local build.
 
 ## Licence
 
+The Conclave. Copyright © 2026 MAGRATHEAN UK LTD. All rights reserved.
 [The package manifest](package.json) marks the current source as `UNLICENSED`.
-The [original software](assets/cast/LICENSE) and [spell palette](assets/SPELLS-LICENSE.txt)
-carry MIT notices. See the [cast notice](assets/cast/NOTICE.md) and
+The [original software](assets/cast/LICENSE) of the earlier scene and the
+[spell palettes](assets/SPELLS-LICENSE.txt) carried over from it have MIT notices.
+See the [notice](assets/NOTICE.md) and
 [photograph credits](PHOTO-CREDITS.md) for artwork and likeness terms.
 
 ## Credits

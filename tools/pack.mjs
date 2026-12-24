@@ -28,7 +28,7 @@ const notice=text=>text.trim().split(/\n\s*\n/).map(block=>{
   if(block.startsWith('- '))return '<ul>'+block.slice(2).split('\n- ').map(item=>'<li>'+inline(item)+'</li>').join('')+'</ul>';
   return '<p>'+inline(block)+'</p>';
 }).join('\n');
-const credits=[read('PHOTO-CREDITS.md'),'# Original palette and character asset notices',read('assets/SPELLS-LICENSE.txt'),read('assets/cast/NOTICE.md'),
+const credits=[read('PHOTO-CREDITS.md'),'# Original palette and character asset notices',read('assets/SPELLS-LICENSE.txt'),read('assets/NOTICE.md'),
   '# Meshoptimizer',read('node_modules/meshoptimizer/LICENSE.md')].map(notice).join('\n');
 const template=read('web/index.html'),style=read('web/site.css');
 for(const mark of ['/*STYLE*/','<title>','<!--CREDITS-->','/*APP*/'])once(template,mark);
