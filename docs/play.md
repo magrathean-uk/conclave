@@ -4,6 +4,9 @@ Open [The Conclave](https://magrathean.uk/conclave/) in Chrome or Safari. To pla
 offline, download the standalone HTML file from the [latest release](https://github.com/magrathean-uk/conclave/releases/latest).
 Open that file directly. It contains the scene, sound and controls.
 
+The figures are computer-made. The people they resemble did not take part and do not endorse this scene.
+Every saved frame and film carries this line in its comment field.
+
 ## First minute
 
 When the scene is ready, select **Play the film**. It starts Director with sound. Select

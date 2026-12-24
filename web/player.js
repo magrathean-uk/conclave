@@ -334,8 +334,9 @@ byId('snapshot').onclick=()=>{
   if(!renderer||recording)return;
   // Draw and read in one task, before the browser discards the back buffer.
   renderer.draw(sceneTime,activeView(),1,54);
-  canvas.toBlob(blob=>{
+  canvas.toBlob(async blob=>{
     if(!blob){notify('Capture failed');return}
+    blob=await pngWithComment(blob,byId('figures').textContent);
     const link=document.createElement('a');
     link.href=URL.createObjectURL(blob);link.download='Conclave-'+shot.id+'-'+Math.round(sceneTime*1000)+'.png';
     link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);

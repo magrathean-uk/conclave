@@ -1,0 +1,1 @@
+The five characters are made from the project owner's own Meshy models. This player adds their rigs, motion, clothes and detail levels. Ground, rock and plants are made from Poly Haven assets (CC0): Forest Ground 05, Forrest Ground 03, Burned Ground 01, Dead Tree Trunk 02, Boulder 01, Stone Fire Pit, Pine Sapling Medium, Grass Medium 02 and Fern 02.

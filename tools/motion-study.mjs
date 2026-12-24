@@ -114,7 +114,8 @@ try{
     }
     await encoder.flush();encoder.close();
     if(track.samples.length!==count)throw Error('Dropped frames');
-    window.study=next.movieFile(track,{samples:[]},width,height,fps,count/fps);
+    window.study=next.movieFile(track,{samples:[]},width,height,fps,count/fps,
+      next.document.getElementById('figures').textContent);
     return {bytes:study.size,frames:count,seconds:count/fps};
   },labels);
   const parts=[];

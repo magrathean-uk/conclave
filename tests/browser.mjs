@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import fs from 'node:fs';
+import {crc32} from 'node:zlib';
 const name=process.argv[2]||'chrome';
 const engine={chrome:chromium,webkit}[name];
 const browser=await engine.launch({headless:true,...(name==='chrome'?{channel:'chrome'}:{})});
@@ -157,6 +158,11 @@ try{
     const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#snapshot').click()]);
     const png=fs.readFileSync(await download.path());
     assert(png.length>50000 && png.readUInt32BE(16)===1280);
+    const line=await page.textContent('#figures'),size=png.readUInt32BE(33);
+    assert.match(line,/^The figures are computer-made\./);
+    assert.equal(png.toString('latin1',37,41+size),'tEXtComment\0'+line);
+    assert.equal(png.readUInt32BE(41+size),crc32(png.subarray(37,41+size)),'Checksum of the PNG comment');
+    assert((await page.textContent('#credits')).includes(line),'The credits leave out the line about the figures');
   }
   await page.keyboard.press('Escape');
   await page.locator('#restart').click();
