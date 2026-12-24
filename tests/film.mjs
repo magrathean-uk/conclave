@@ -91,6 +91,10 @@ try{
   const bytes=readFileSync('build/'+name+'-download.mp4');
   assert(bytes.length>500000);
   same(bytes.toString('ascii',4,8),'ftyp','bytes.toString("ascii",4,8)');
+  const line=await page.textContent('#figures');
+  const comment=bytes.indexOf(Buffer.from([169,...Buffer.from('cmt')]));
+  assert(comment>0&&comment<bytes.indexOf('mdat'),'The film has no comment');
+  same(bytes.toString('utf8',comment+20,comment-4+bytes.readUInt32BE(comment-4)),line,'The comment of the film');
   for(const type of ['avcC','mp4a','moov','mdat'])assert(bytes.includes(Buffer.from(type)));
   same(bytes.readUInt32BE(bytes.indexOf('stsz')+12),6*30,'bytes.readUInt32BE(bytes.indexOf("stsz")+12)');
   assert(bytes.subarray(bytes.indexOf('esds'),bytes.indexOf('esds')+34).includes(Buffer.from([5,2,0x11,0x90])),

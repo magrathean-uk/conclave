@@ -1,7 +1,7 @@
 // ISO BMFF writer for two finite WebCodecs tracks. Picture and sound alternate
 // in chunks of about half a second, so one read from the start can play the film.
 // Fast start metadata, fixed simulation timestamps and no dependency on real time.
-function movieFile(video,audio,width,height,fps,seconds){
+function movieFile(video,audio,width,height,fps,seconds,comment){
   const u8=(...v)=>Uint8Array.from(v),u16=v=>u8(v>>>8,v),u32=v=>u8(v>>>24,v>>>16,v>>>8,v);
   const zeros=n=>new Uint8Array(n);
   const text=s=>new TextEncoder().encode(s);
@@ -73,6 +73,11 @@ function movieFile(video,audio,width,height,fps,seconds){
     }
     return box('trak',header,edits,box('mdia',mdhd,hdlr,box('minf',mh,dinf,box('stbl',...table))));
   }
+  // The comment in the metadata list that players and file managers read. The
+  // first letter of its type is the single byte 169, which UTF-8 cannot give.
+  const words=box('data',u32(1),u32(0),text(comment));
+  const entry=concat(u32(8+words.length),u8(169),text('cmt'),words);
+  const udta=box('udta',full('meta',0,0,full('hdlr',0,0,u32(0),text('mdirappl'),zeros(9)),box('ilst',entry)));
   const half=Math.round(fps/2),packets=24;
   const picture=chunks(video,half,1/fps),sound=chunks(audio,packets,1024/48000);
   const order=[...picture,...sound].sort((a,b)=>a.time-b.time);
@@ -80,10 +85,25 @@ function movieFile(video,audio,width,height,fps,seconds){
   if(mediaSize>=4290000000)throw Error('Shorten this film to keep it under 4 GB.');
   function moov(offset){
     for(const chunk of order){chunk.offset=offset;offset+=chunk.bytes}
-    return box('moov',mvhd,track(video,half,picture,true),...(sound.length?[track(audio,packets,sound,false)]:[]));
+    return box('moov',mvhd,track(video,half,picture,true),...(sound.length?[track(audio,packets,sound,false)]:[]),udta);
   }
   const offset=ftyp.length+moov(0).length+8;
   return new Blob([ftyp,moov(offset),u32(mediaSize),text('mdat'),...order.map(chunk=>chunk.data)],{type:'video/mp4'});
+}
+// Add a comment to a PNG. Text chunks may follow the header, which always ends
+// at byte 33. The comment must be Latin-1, and the page's line is plain ASCII.
+async function pngWithComment(blob,comment){
+  const body=Uint8Array.from('tEXtComment\0'+comment,c=>c.charCodeAt(0));
+  let crc=-1;
+  for(const byte of body){
+    crc^=byte;
+    for(let k=0;k<8;k++)crc=crc>>>1^(crc&1?0xedb88320:0);
+  }
+  const chunk=new DataView(new ArrayBuffer(body.length+8));
+  chunk.setUint32(0,body.length-4);
+  new Uint8Array(chunk.buffer).set(body,4);
+  chunk.setUint32(body.length+4,~crc);
+  return new Blob([blob.slice(0,33),chunk,blob.slice(33)],{type:'image/png'});
 }
 function outputTrack(){
   const result={samples:[],parts:[],description:null,error:null};
@@ -236,7 +256,7 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
     }
     cancelled();
     progress(.99,'Writing film');
-    const blob=movieFile(video,audio,width,height,fps,seconds);
+    const blob=movieFile(video,audio,width,height,fps,seconds,byId('figures').textContent);
     progress(1,'Film ready');
     return {blob,stereo:audio.samples.length>0,frames:video.samples.length};
   }finally{

@@ -6,6 +6,8 @@
 
 <p align="center">A winter woodland scene you can explore and film in your browser.</p>
 
+<p align="center">The figures are computer-made. The people they resemble did not take part and do not endorse this scene.</p>
+
 <p align="center">
   <a href="https://magrathean.uk/conclave/">Website</a> ·
   <a href="https://github.com/magrathean-uk/conclave/tree/main/docs">Documentation</a> ·
