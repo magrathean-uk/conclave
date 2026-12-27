@@ -65,7 +65,7 @@ console.log('Five complete rigs and portrait materials ·',points,'skinned verti
 
 // The two renderers share the same visibility and detail decisions. The
 // head positions move in place, including while the camera stands still.
-const levels=runInNewContext(readFileSync('web/cast.js','utf8')+'\ncastLevels');
+const levels=runInNewContext(readFileSync(new URL('../web/cast.js',import.meta.url),'utf8')+'\ncastLevels');
 const heads=new Float32Array([0,.75,-1, 0,.75,-6, 5,.75,-6, 0,.75,2, 0,6,-1]);
 const decide=levels({memory:heads,headCentres:()=>0},5);
 const view=new Float32Array(40);
