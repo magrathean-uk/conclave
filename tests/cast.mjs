@@ -1,5 +1,6 @@
 // Validate the actual private mesh and motion package, not a fixture.
 import assert from 'node:assert/strict';
+import {runInNewContext} from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {MeshoptDecoder} from 'meshoptimizer';
@@ -61,3 +62,17 @@ for(const [id,actor] of cast.entries()){
   assert.equal(offset,data.length);
 }
 console.log('Five complete rigs and portrait materials ·',points,'skinned vertices ·',tris.join(' / '),'close, wide and shadow triangles');
+
+// The two renderers share the same visibility and detail decisions. The
+// head positions move in place, including while the camera stands still.
+const levels=runInNewContext(readFileSync('web/cast.js','utf8')+'\ncastLevels');
+const heads=new Float32Array([0,.75,-1, 0,.75,-6, 5,.75,-6, 0,.75,2, 0,6,-1]);
+const decide=levels({memory:heads,headCentres:()=>0},5);
+const view=new Float32Array(40);
+view.set([0,0,0,0,0,-1,1],30);
+assert.deepEqual([...decide(view,1)],[0,1,-1,-1,-1]);
+assert.deepEqual([...decide(view,2)],[0,1,1,-1,-1]);
+heads[2]=-3;
+assert.equal(decide(view,1)[0],1);
+view.set([0,1,0],33);
+assert.deepEqual([...decide(view,1)],[-1,-1,-1,-1,1]);
