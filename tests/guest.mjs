@@ -4,13 +4,8 @@ import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
 import {MeshoptDecoder} from 'meshoptimizer';
 
-const {instance:{exports:e}}=await WebAssembly.instantiate(readFileSync('build/scene.wasm'));
-e.__wasm_call_ctors();
-e.init();
-const mem=e.memory.buffer;
-const rig=gunzipSync(readFileSync('assets/cast/performance.bin.gz'));
-new Uint8Array(mem,e.rigBuffer(),rig.length).set(rig);
-assert(e.bindRig(rig.length));
+import {loadScene} from './scene.mjs';
+const {scene:e,ram:mem}=await loadScene(0);
 const state=new Float32Array(mem,e.frame(52.8),40);
 const palette=new Float32Array(mem,e.jointPalette(),210*12+20);
 const plain=palette.slice();

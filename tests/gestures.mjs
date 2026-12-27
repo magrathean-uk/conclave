@@ -3,13 +3,8 @@
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {gunzipSync} from 'node:zlib';
-const {instance:{exports:scene}}=await WebAssembly.instantiate(readFileSync('build/scene.wasm'));
-scene.__wasm_call_ctors();scene.init(1);
-const ram=scene.memory.buffer;
-const data=gunzipSync(readFileSync('assets/cast/performance.bin.gz'));
-new Uint8Array(ram,scene.rigBuffer(),data.length).set(data);
-assert(scene.bindRig(data.length));
+import {loadScene} from './scene.mjs';
+const {scene,ram,data}=await loadScene(1);
 const state=new Float32Array(ram,scene.frame(0),40);
 const [vp,ip,,,nv,ni]=new Uint32Array(ram,scene.buffers(1),6);
 const vertices=new Float32Array(ram,vp,nv*10);
