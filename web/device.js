@@ -45,9 +45,8 @@ function gpuTools(device) {
     return device.createBindGroupLayout({label,entries});
   }
   const base=layout('Common uniforms and noise',['uniform','sampler','sampler','volume','uniform'],VERTEX|FRAGMENT|COMPUTE);
-  const input=(types=[])=>types.map(t=>t==='map'?'2d':t);
   const headers={
-    surface:['model','spells'],ground:['model'],lighting:['light'],aerial:['light'],horizontal:[],vertical:[]
+    surface:['model','spells'],ground:['model'],lighting:['light'],aerial:['light']
   };
   async function compile(data,format){
     const src=name=>data.shaders[name+'.wgsl'];
@@ -75,7 +74,7 @@ function gpuTools(device) {
     const rgba='rgba8unorm';
     async function stage(name,types,options={}){
       const {vertex='plane',frag=name,compute=false,depth=false,mesh=false,targets=[rgba],additive=false,shaderName=name}=options;
-      const extra=types.length?layout(name,input(types),compute?COMPUTE:mesh==='skin'?VERTEX|FRAGMENT:FRAGMENT):null;
+      const extra=types.length?layout(name,types,compute?COMPUTE:mesh==='skin'?VERTEX|FRAGMENT:FRAGMENT):null;
       const pipeLayout=device.createPipelineLayout({label:name,bindGroupLayouts:extra?[base,extra]:[base]});
       const module=shader(shaderName);
       let pipe;
