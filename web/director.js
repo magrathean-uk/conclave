@@ -148,7 +148,6 @@ function cinemaCamera(){
     get length(){return total+(settings.penguin?17:0)},
     get startedAt(){return routeStart},
     get endingStart(){return total},
-    get freeLens(){return free?free.lens*widening(free.fit,shown.aspect):.685},
     get count(){return marks.length},get duration(){return routeDuration},
     // A path that is playing stays where it is and goes on at the new pace.
     setDuration(seconds,now){

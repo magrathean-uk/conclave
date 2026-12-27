@@ -78,7 +78,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
     const visible=()=>guest>=0?info[4]:engine.baseVertices();
     const ibo=buffer(name+' topology',INDEX,new Uint32Array(memory,info[1],info[5]));
     return {
-      vertices:info[4],count:info[5],
+      count:info[5],
       bind(pass){[places,dyes].forEach((b,i)=>pass.setVertexBuffer(i,b));pass.setIndexBuffer(ibo,'uint32')},
       bindMotion(pass){this.bind(pass);[normals,prev,rest].forEach((b,i)=>pass.setVertexBuffer(2+i,b))},
       upload(){send(visible(),false)},
@@ -156,7 +156,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   let waiting,wanted,box;
   let buffers,bindings,previous,oldTime,oldWeather,oldBreeze,lastShot,lastEdit,moonTime,moonMap=0,moonPart=0,frame=0,index=0,simFrame=-1,fieldIndex=0;
   const timer=gpuClock(device);
-  const result={timings:timer?.metrics,kind:'WebGPU',adapter:adapter.info?.architecture||'hardware',compression:device.features.has('texture-compression-bc')?'BC1':'RGBA',groups,engine,
+  const result={timings:timer?.metrics,kind:'WebGPU',adapter:adapter.info?.architecture||'hardware',compression:device.features.has('texture-compression-bc')?'BC1':'RGBA',engine,
     errors,draw,resize,device,clearShutter,get internal(){return [internalWidth,internalHeight]},settle:()=>queue.onSubmittedWorkDone(),state:()=>state,
     reset(){previous=null;oldTime=moonTime=undefined;simFrame=-1;frame=0;index=0;fieldIndex=0},
     dispose(){released=true;clearTimeout(waiting);context.unconfigure();device.destroy()}

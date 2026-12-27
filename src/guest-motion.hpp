@@ -30,7 +30,7 @@ struct Pose {
     Space torso,skull,laptop;
     V leg[2];
     F turn[2];
-    F yawAngle,walk,bounce,warm,leap,ride,look,relax,flap,reach,lay,shiver,smile,blink;
+    F walk,bounce,warm,leap,ride,look,relax,flap,reach,lay,shiver,smile,blink;
     F resting,glance;
 } pose;
 constexpr V hearthSpot={1.313f,0,.178f};
@@ -126,7 +126,6 @@ void perform(double time){
     V root=mix(track(t),a.seat,smooth(jump));
     root.y=(1-jump)*track(t).y+jump*a.seat.y+3.46f*jump*(1-jump);
     a.root=root;
-    a.yawAngle=direction;
     F inhale=sn(angleAt(time,2.04f)+.26f*wave(.71f));
     a.bounce=walkBob-.048f*crouch-.029f*land-.013f*settle+.003f*mix(sn(3.4f*t),inhale,a.resting);
     Space b=yaw(root,direction);
