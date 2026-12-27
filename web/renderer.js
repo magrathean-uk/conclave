@@ -91,7 +91,7 @@ async function makeWebGL(canvas, data, settings, progress) {
     }};
   }
   // Sort the forest into sections before its indices are uploaded.
-  const sections=engine.prepare();
+  const sections=engine.sortWorld();
   const bounds=new Float32Array(mem,engine.groups(),sections*12),ranges=new Uint32Array(mem,engine.groups(),sections*12);
   engine.frame(0);
   const world=geometry(0),cast=geometry(1);
