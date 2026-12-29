@@ -1,31 +1,31 @@
 // Prepare the five user-supplied glTF exports. No input models go in Git.
 // Run once with npm run cast -- /path/to/Conclave-original-cast.zip.
-// Everything is written to build/cast first. assets/cast changes only after the
+// Everything is staged under build. assets/cast changes only after the
 // whole set has passed the cast test.
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
-import {resolve} from 'node:path';
+import {join,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
 import {MeshoptEncoder as encoder,MeshoptSimplifier as simplifier} from 'meshoptimizer';
 import {resculpt} from './sculpt.mjs';
 import {createRig} from './rig.mjs';
+import {compileEngine} from './engine-build.mjs';
+import {installCast} from './install-cast.mjs';
+import {withStage} from './staging.mjs';
 
-fs.mkdirSync('build',{recursive:true});
-execFileSync(process.env.CXX||'c++',['-std=c++17','-O3','tools/occlusion.cpp','-o','build/occlusion']);
-function bake(raw,indices){
+function bake(occlusion,raw,indices){
   const count=raw.length/32;
   const stream=Buffer.concat([Buffer.from(new Uint32Array([count,indices.length]).buffer),
     raw,Buffer.from(indices.buffer,indices.byteOffset,indices.byteLength)]);
-  const ao=execFileSync('build/occlusion',[],{input:stream});
+  const ao=execFileSync(occlusion,[],{input:stream});
   assert.equal(ao.length,count);
   for(let i=0;i<count;i++)raw[i*32+11]=ao[i];
 }
 
 const args=process.argv.slice(2);
 const zip=resolve(args.find(arg=>!arg.startsWith('--'))||'Conclave-original-cast.zip');
-const stage='build/cast/',destination=stage+'assets/cast/';
 const readEntry=path=>execFileSync('unzip',['-p',zip,path],{maxBuffer:160*1024*1024});
 const names=['elon','mark','jensen','sam','dario'];
 const clamp=v=>Math.max(-1,Math.min(1,v));
@@ -42,11 +42,6 @@ const manifest=JSON.parse(readEntry('manifest.json'));
 assert.deepEqual(manifest.order,names);
 assert.equal(manifest.sourceRevision,'7841564981aa6c528471f2fefd693690adaaa440');
 assert.deepEqual(JSON.parse(readEntry('spells.json')),JSON.parse(fs.readFileSync('assets/spells.json')));
-fs.rmSync(stage,{recursive:true,force:true});
-fs.mkdirSync(destination,{recursive:true});
-const write=(file,data)=>fs.writeFileSync(destination+file,data);
-write('NOTICE.md',readEntry('NOTICE.md'));
-write('LICENSE',readEntry('LICENSE'));
 
 function open(name){
   const path='cast/'+name+'/'+name+'-runtime-'+(name==='dario'?'qhd':'v17-director')+'.glb';
@@ -69,10 +64,10 @@ function open(name){
   return {json,view,read,source:manifest.files[path].sha256};
 }
 
-function textureMaps({json:g,view},name){
+function textureMaps({json:g,view},name,destination){
   function map(suffix,info,side,quality){
     const image=g.images[g.textures[info.index].source];
-    const options=['-quiet','-resize',String(side),String(side),'-q',String(quality),'-m','4','-sharp_yuv','-o',destination+name+suffix+'.webp','--','-'];
+    const options=['-quiet','-resize',String(side),String(side),'-q',String(quality),'-m','4','-sharp_yuv','-o',join(destination,name+suffix+'.webp'),'--','-'];
     execFileSync('cwebp',options,{input:view(image.bufferView)});
   }
   const [body,head]=g.materials;
@@ -82,12 +77,12 @@ function textureMaps({json:g,view},name){
   map('face',b.baseColorTexture,1536,90);
   map('skin',b.metallicRoughnessTexture,768,84);
   const plate='references/plates/'+name+'.png';
-  execFileSync('cwebp',['-quiet','-q','96','-m','5','-sharp_yuv','-o',destination+name+'portrait.webp',plate]);
+  execFileSync('cwebp',['-quiet','-q','96','-m','5','-sharp_yuv','-o',join(destination,name+'portrait.webp'),plate]);
 }
 
 // The hand surfaces are rebuilt in C++. Keep the wrist seam and the neck.
 // A third, position-welded index list is used for depth.
-function geometry({json:g,read},name,{start,origin}){
+function geometry({json:g,read},name,{start,origin},occlusion){
   const groups=[];
   const blocks=[];
   for(const [part,mesh] of g.meshes.entries()){
@@ -208,7 +203,7 @@ function geometry({json:g,read},name,{start,origin}){
       // changing camera. The topology is fixed for the entire performance.
       return join([list,Uint32Array.from(face.tri[lod],i=>i+count)],Uint32Array);
     });
-    bake(raw,lists[0]);
+    bake(occlusion,raw,lists[0]);
     if(face){
       for(let i=0;i<vertexCount;i++){
         const x=shorts[i*16]/32767,y=shorts[i*16+1]/32767,z=shorts[i*16+2]/32767;
@@ -229,25 +224,31 @@ function geometry({json:g,read},name,{start,origin}){
     console.log(name,part?'head':'body',vertexCount,'vertices',levels.map(l=>l.indices/3),'triangles');
     groups.push({count:vertexCount,bytes:packed.byteLength,levels});
   }
-  write(name+'.bin.gz',gzipSync(Buffer.concat(blocks),{level:9}));
-  return groups;
+  return {groups,mesh:gzipSync(Buffer.concat(blocks),{level:9})};
 }
 
 await Promise.all([encoder.ready,simplifier.ready]);
-const rig=createRig();
-const cast=[];
-const models=names.map(open);
-for(const [i,name] of names.entries()){
-  const model=models[i];
-  const bind=rig.add(model,name);
-  textureMaps(model,name);
-  const groups=geometry(model,name,bind);
-  cast.push({name,source:model.source,groups});
-}
-write('performance.bin.gz',rig.save());
-write('index.json',JSON.stringify(cast,null,2)+'\n');
-// The test reads assets/ below the folder it runs in.
-fs.copyFileSync('assets/spells.json',stage+'assets/spells.json');
-execFileSync(process.execPath,[resolve('tests/cast.mjs')],{cwd:stage,stdio:'inherit'});
-fs.cpSync(destination,'assets/cast',{recursive:true});
-for(const file of ['brocade',...names.map(name=>name+'pores')])fs.rmSync('assets/cast/'+file+'.webp',{force:true});
+await withStage('build','cast',stage=>{
+  const destination=join(stage,'assets/cast'),occlusion=join(stage,'occlusion');
+  fs.mkdirSync(destination,{recursive:true});
+  execFileSync(process.env.CXX||'c++',['-std=c++17','-O3','tools/occlusion.cpp','-o',occlusion]);
+  const write=(file,data)=>fs.writeFileSync(join(destination,file),data);
+  write('NOTICE.md',readEntry('NOTICE.md'));
+  write('LICENSE',readEntry('LICENSE'));
+  const rig=createRig();
+  const cast=[];
+  const models=names.map(open);
+  for(const [i,name] of names.entries()){
+    const model=models[i];
+    const bind=rig.add(model,name);
+    textureMaps(model,name,destination);
+    const {groups,mesh}=geometry(model,name,bind,occlusion);
+    write(name+'.bin.gz',mesh);
+    cast.push({name,source:model.source,groups});
+  }
+  write('performance.bin.gz',rig.save());
+  write('index.json',JSON.stringify(cast,null,2)+'\n');
+  const engine=join(stage,'scene.wasm');
+  compileEngine(engine);
+  installCast(stage,engine);
+});

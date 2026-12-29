@@ -1,13 +1,33 @@
 // Record actual player frames for the reference guide. No compositor,
 // facial correction or retouching is applied to the browser captures.
 import {chromium} from 'playwright-core';
-import {cpSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
-import {resolve} from 'node:path';
+import assert from 'node:assert/strict';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {galleryOutputs,readGuide} from './reference-guide.mjs';
 import {requireCurrentBuild} from './inputs.mjs';
+import {replaceSet,withStage} from './staging.mjs';
 requireCurrentBuild();
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try{
+const guide=readGuide({capture:true});
+await withStage('build','stills',async stage=>{
+  const browser=await chromium.launch({headless:true,channel:'chrome'});
+  try{await capture(browser,guide,stage)}finally{await browser.close()}
+  const current=readGuide({capture:true});
+  assert.deepEqual(current,guide,'Reference inputs changed during capture');
+  const moves=guide.files.filter(file=>file.startsWith('renders/')).map(file=>[
+    join(stage,file.slice('renders/'.length)),join('references',file)
+  ]);
+  mkdirSync('dist',{recursive:true});
+  for(const [file,text] of Object.entries(galleryOutputs(guide,stage))){
+    const staged=join(stage,file.replaceAll('/','-'));
+    writeFileSync(staged,text);
+    moves.push([staged,file]);
+  }
+  replaceSet(stage,moves);
+});
+
+async function capture(browser,{actors},out){
   const page=await browser.newPage({reducedMotion:'reduce',viewport:{width:1280,height:720}});
   page.on('pageerror',e=>{throw e});
   await page.goto(pathToFileURL(resolve('dist/index.html')).href+'?renderer=gpu');
@@ -15,11 +35,6 @@ try{
   const error=await page.textContent('#failure p');
   if(error)throw Error(error.slice(0,400));
   await page.evaluate(()=>{recording=true;cancelAnimationFrame(pending);pending=0});
-  // The tracked images change only once the whole set is there.
-  const out='build/stills/';
-  rmSync(out,{recursive:true,force:true});
-  mkdirSync(out,{recursive:true});
-  const refs=JSON.parse(readFileSync('references/photos.json'));
   const take=async(name,params)=>{
     const jpeg=await page.evaluate(async({t,az,id,width,height,lens,pitch})=>{
       const e=renderer.engine;
@@ -45,12 +60,18 @@ try{
         if(j%3===2)await renderer.settle();
       }
       if(renderer.errors.length||state.some(x=>!Number.isFinite(x)))throw Error('Invalid render');
-      return canvas.toDataURL('image/jpeg',.974).split(',')[1];
+      const url=canvas.toDataURL('image/jpeg',.974);
+      if(!url.startsWith('data:image/jpeg;base64,'))throw Error('Invalid JPEG capture');
+      const image=new Image();
+      image.src=url;
+      await image.decode();
+      if(image.naturalWidth!==width||image.naturalHeight!==height)throw Error('Invalid capture dimensions');
+      return url.split(',')[1];
     },params);
-    writeFileSync(out+name+'.jpg',Buffer.from(jpeg,'base64'));
+    writeFileSync(join(out,name+'.jpg'),Buffer.from(jpeg,'base64'));
     console.log(name);
   };
-  for(const [id,{key}] of refs.entries()){
+  for(const [id,{key}] of actors.entries()){
     const t=[6.08,12.58,17.5,26.08,30.58][id];
     const az=[-.221,-.181,.22,.122,.176][id];
     const settings={id,width:1120,height:1400,t,lens:.442,pitch:0};
@@ -62,5 +83,4 @@ try{
     const width=name==='landing'?3840:2560;
     await take(name,{id:-3,width,height:width*9/16,t:39+t});
   }
-  cpSync(out,'references/renders',{recursive:true});
-}finally{await browser.close()}
+}

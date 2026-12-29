@@ -4,7 +4,17 @@ import {runInNewContext} from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {MeshoptDecoder} from 'meshoptimizer';
+import {checkImage} from '../tools/image-check.mjs';
 const read=path=>readFileSync('assets/cast/'+path);
+const [stagedEngine]=process.argv.slice(2);
+if(stagedEngine){
+  const raw=gunzipSync(read('performance.bin.gz'));
+  const {instance:{exports:e}}=await WebAssembly.instantiate(readFileSync(stagedEngine));
+  e.__wasm_call_ctors();
+  assert(raw.length<=e.rigCapacity(),'Staged motion stream exceeds engine capacity');
+  new Uint8Array(e.memory.buffer,e.rigBuffer(),raw.length).set(raw);
+  assert(e.bindRig(raw.length),'Incompatible staged motion stream');
+}
 const cast=JSON.parse(read('index.json'));
 const spells=JSON.parse(readFileSync('assets/spells.json'));
 assert.deepEqual(cast.map(a=>a.name),Object.keys(spells));
@@ -15,10 +25,12 @@ const tris=[0,0,0];
 for(const [id,actor] of cast.entries()){
   assert.match(actor.source,/^[a-f0-9]{64}$/);
   assert.equal(actor.groups.length,2);
-  for(const material of ['coat','cloth','face','skin','portrait']){
-    const webp=read(actor.name+material+'.webp');
+  for(const [material,side] of Object.entries({coat:1536,cloth:768,face:1536,skin:768,portrait:1254})){
+    const name=actor.name+material+'.webp';
+    const webp=read(name);
     assert.equal(webp.toString('ascii',8,12),'WEBP');
     assert.equal(webp.readUInt32LE(4)+8,webp.length);
+    if(stagedEngine)checkImage('assets/cast/'+name,'WEBP',side,side);
   }
   const data=gunzipSync(read(actor.name+'.bin.gz'));
   let offset=0;

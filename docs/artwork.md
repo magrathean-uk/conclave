@@ -32,7 +32,7 @@ the reference collection private.
 ## Rebuild the cast
 
 Start with the [build dependencies](build-and-capture.md#build-the-player). Also
-install `unzip`, a C++17 compiler and `cwebp` from libwebp. Set `CXX` to select the
+install `unzip`, a C++17 compiler, `cwebp` from libwebp and ImageMagick. Set `CXX` to select the
 compiler. The preparation step replaces files in `assets/cast/` at the end, so save any
 local edits first.
 
@@ -48,9 +48,9 @@ that you changed on purpose, add `--new-archive` and record the new checksum in 
 and in the credits. It then checks the revision, model hashes, cast order and spell
 definitions.
 
-The tool writes to `build/cast/` and runs the cast test there. It copies the set into
-`assets/cast/` only when everything has succeeded. `git restore assets/cast` brings back
-the committed files.
+The tool stages the cast under `build/`. It compiles a matching engine to validate
+the motion and decodes every texture before replacing the cast files. If replacement fails,
+it restores the previous files. `git restore assets/cast` brings back the committed files.
 
 The tool rebuilds the geometry, bakes occlusion and encodes close, wide and shadow detail
 levels. The five performances share a compressed four-minute motion stream.
@@ -64,8 +64,9 @@ metal zips over a black T-shirt. The build uses the supplied textures offline.
 
 Run `npm run gallery` to reuse the existing stills. Run `npm run stills` after a
 player build to replace all 15 stills in installed Chrome with WebGPU and rebuild
-the guide. The new stills wait in `build/stills/` until the whole set is there. Both
-commands write the folder guide, its checksums and the standalone `dist/cast.html`.
+the guide. The command checks reference order and original checksums before opening
+Chrome. It stages all 15 stills, both guides and the new checksums under `build/` and
+restores the previous set if replacement fails.
 
 The photographs, portraits, casts, plates and penguin pictures are originals that no
 command makes. If one of them is new or differs from its recorded checksum, the command

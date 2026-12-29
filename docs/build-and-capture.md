@@ -135,11 +135,12 @@ npm run film -- build/scene-4k.mp4 3840 56
 ENDING=1 npm run film -- build/penguin-4k.mp4 3840 17
 ```
 
-Set `BROWSER=webkit` for Playwright WebKit, `CAMERA_PATH` to a saved JSON file or
+Set `BROWSER=webkit` for Playwright WebKit or `BROWSER=chrome` for Chrome, `CAMERA_PATH` to a saved JSON file or
 `WEATHER` to `0` for clear, `1` for rain, `2` for storm or `3` for snow. Other values are
 refused. A saved path is filmed over the length stored in its file, so leave out the last
 argument. `CAMERA_PATH` and `ENDING=1` cannot be combined.
 
-The command checks the frame count and requires stereo audio. Until the film is complete
-it is called `<name>.partial`. `npm run film`, `npm run stills` and `npm run study` stop
+The command checks the frame count and requires stereo audio. It reserves `<name>.partial`
+during capture and saves the completed film only if the final filename is still available.
+`npm run film`, `npm run stills` and `npm run study` stop
 if `dist/index.html` was not built from the current files. Then run `npm run build` first.

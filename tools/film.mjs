@@ -2,24 +2,36 @@ import {chromium,webkit} from 'playwright-core';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import fs from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {requireCurrentBuild} from './inputs.mjs';
 
 const output=resolve(process.argv[2]||'build/conclave.mp4');
 const ending=process.env.ENDING==='1';
-const browserName=process.env.BROWSER||'chrome';
+const browserName=process.env.BROWSER??'chrome';
+if(browserName!=='chrome'&&browserName!=='webkit')throw Error('BROWSER must be chrome or webkit');
 const weather=['0','1','2','3'].indexOf(process.env.WEATHER??'3');
 if(weather<0)throw Error('WEATHER must be 0, 1, 2 or 3');
-const path=process.env.CAMERA_PATH?fs.readFileSync(process.env.CAMERA_PATH,'utf8'):null;
-if(path&&ending)throw Error('Use either CAMERA_PATH or ENDING=1');
+const pathFile=process.env.CAMERA_PATH;
+if(pathFile!==undefined&&ending)throw Error('Use either CAMERA_PATH or ENDING=1');
+const path=pathFile===undefined?null:fs.readFileSync(pathFile,'utf8');
 // Any other length would cut a saved path off or send it back again.
-const length=path?JSON.parse(path).seconds:null;
+let length=null;
+if(path!==null){
+  const director=fs.readFileSync(new URL('../web/director.js',import.meta.url),'utf8');
+  length=runInNewContext(director+`
+    const camera=cinemaCamera();
+    camera.load(path);
+    if(camera.count<2)throw Error('A camera path needs at least two positions');
+    camera.duration;
+  `,{path,localStorage:{getItem:()=>null,setItem(){}}});
+}
 const width=Number(process.argv[3]||3840),seconds=Number(process.argv[4]||length||(ending?17:56));
-if(path&&seconds!==length)throw Error('This camera path takes '+length+' seconds');
+if(path!==null&&seconds!==length)throw Error('This camera path takes '+length+' seconds');
 if(fs.existsSync(output))throw Error('Choose a new output filename');
 requireCurrentBuild();
 // Open the file now, so that a wrong folder does not cost a whole render. It gets
 // its real name once it is complete.
-const partial=output+'.partial',file=fs.openSync(partial,'w');
+const partial=output+'.partial',file=fs.openSync(partial,'wx');
 let browser;
 try{
   browser=await (browserName==='webkit'?webkit:chromium).launch({headless:true,...browserName==='chrome'?{channel:'chrome'}:{}});
@@ -52,10 +64,13 @@ try{
     fs.writeFileSync(file,Buffer.from(data,'base64'));
   }
   if(fs.fstatSync(file).size!==report.bytes)throw Error('Incomplete file transfer');
-  fs.renameSync(partial,output);
+  // Opening the partial reserves it. Linking the complete file reserves the
+  // final name atomically, even if another process created it during capture.
+  fs.linkSync(partial,output);
   console.log('Saved',output,report);
 }finally{
-  fs.closeSync(file);
-  fs.rmSync(partial,{force:true});
-  await browser?.close();
+  try{
+    fs.closeSync(file);
+    fs.rmSync(partial,{force:true});
+  }finally{await browser?.close()}
 }

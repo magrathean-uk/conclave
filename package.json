@@ -15,7 +15,7 @@
     "bench": "node tests/bench.mjs",
     "film": "node tools/film.mjs",
     "cast": "node tools/cast.mjs",
-    "stills": "node tools/stills.mjs && node tools/gallery.mjs",
+    "stills": "node tools/stills.mjs",
     "gallery": "node tools/gallery.mjs",
     "test:gallery": "node tools/gallery.mjs --check && node tests/gallery.mjs",
     "test:guest": "node tests/guest.mjs",
