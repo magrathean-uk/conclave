@@ -4,12 +4,8 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
 
-const {instance:{exports:scene}}=await WebAssembly.instantiate(readFileSync('build/scene.wasm'));
-scene.__wasm_call_ctors();scene.init(1);
-const ram=scene.memory.buffer;
-const data=gunzipSync(readFileSync('assets/cast/performance.bin.gz'));
-new Uint8Array(ram,scene.rigBuffer(),data.length).set(data);
-assert(scene.bindRig(data.length));
+import {loadScene} from './scene.mjs';
+const {scene,ram,data}=await loadScene(1);
 const palette=new Float32Array(ram,scene.jointPalette(),210*12+20);
 const tips=new Float32Array(ram,scene.spellFingers(),40);
 const starts=Array.from({length:5},(_,i)=>data.readUInt32LE(8+i*112));
