@@ -117,7 +117,16 @@ for(let i=0;i<packed.length;i+=32){
 assert(counts.mounted&&counts.sheltered&&counts.forest>10000);
 console.log('Fixed and wind weighted sections',counts);
 console.log('Pine sprays',crowns,'· full scene triangles',full.ni/3);
+// WebGL sorts its own forest without filling the WebGPU lighting grid.
+const glCount=e.sortWorld();
+const glRanges=new Uint32Array(memory,e.groups(),glCount*12).slice();
+assert(new Uint8Array(memory,e.probes(),48*24*48*4).every(v=>v===0));
+const glMesh=mesh(0);
+e.init(1);
 const total=e.prepare();
+assert.equal(total,glCount);
+assert.deepEqual(new Uint32Array(memory,e.groups(),total*12),glRanges);
+assert.deepEqual(mesh(0),glMesh);
 const data=new Uint32Array(memory,e.buffers(0),6);
 const bounds=new Float32Array(memory,e.groups(),total*12);
 const boxes=new Uint32Array(memory,e.groups(),total*12);

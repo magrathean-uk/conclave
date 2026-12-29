@@ -157,10 +157,15 @@ API(camera) State* camera(int mode,F orbit,F pitch,F zoom,F aspect,F blend,F det
 static_assert(sizeof(worldData.v)>=bc::edge*bc::edge*sizeof(U));
 U* bc::pixels=reinterpret_cast<U*>(worldData.v);
 U* bc::output=spatial::scratch;
-API(prepare) U prepare(){
+// WebGL needs the same draw ranges, but has no probe texture.
+API(sortWorld) U sortWorld(){
     spatial::sort(world,wood::hearthOffset);
-    spatial::bake(world);
     return spatial::total;
+}
+API(prepare) U prepare(){
+    U count=sortWorld();
+    spatial::bake(world);
+    return count;
 }
 API(groups) spatial::Range* groups(){return spatial::ranges;}
 API(probes) unsigned char* probes(){return spatial::baked;}
