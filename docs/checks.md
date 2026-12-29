@@ -48,6 +48,33 @@ the version in its page, or with the filename if the page has none. The last 23 
 sample 120 poses per second and show them at 30 fps so you can inspect a turn or a
 release.
 
+## Compare WebGL cast texture sampling
+
+Build the player and generate the cast shader study. It compares the current shader
+with a version that selects just the clothing or head textures and skips the portrait
+sample where its weight is zero. Open the generated page on the desktop or phone you
+want to measure and select **Run WebGL cast study**.
+
+```sh
+npm run build
+node tests/cast-shader.mjs
+python3 -m http.server 8300 --bind 0.0.0.0 --directory build/cast-shader-study
+```
+
+To test a phone, open the build machine’s local network address at port 8300 from the
+phone. Use the same `height`, `samples` and `pairs` query values for each comparison.
+The defaults are 480 lines on the short side, 30 frames per run and three pairs.
+Use `view=wide` or `view=portrait` to choose the timing sequence. Keep the page in
+the foreground during each run.
+
+The report compares every RGBA byte in wide, upright, moving and close-eye frames.
+It also compares each baseline with a repeat of itself. When all pairs match, it
+reports cast-pass timings from the WebGL timer extension where available and frame
+intervals from separate runs without timer queries. Each pair repeats the same
+sequence and alternates the order. Measure on at least one physical desktop and one
+mobile adapter. Save the reports with the device and browser details. Keep the current
+shader if pixels differ or timing is inconclusive.
+
 ## Measure playback and rendering
 
 Use the pacing test for the frame intervals a viewer sees. Run one browser at a time.
