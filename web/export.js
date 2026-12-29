@@ -120,45 +120,62 @@ function outputTrack(){
   result.errorHandler=e=>{result.error=e};
   return result;
 }
+// Browser codec and audio promises cannot be stopped directly. Release their
+// callers on cancellation so the encoders close before the player is restored.
+function waitForExport(promise,signal){
+  if(!signal)return promise;
+  let abort;
+  const stopped=new Promise((_,reject)=>{
+    abort=()=>reject(signal.reason);
+    signal.addEventListener('abort',abort,{once:true});
+    if(signal.aborted)abort();
+  });
+  return Promise.race([promise,stopped]).finally(()=>signal.removeEventListener('abort',abort));
+}
 // The AAC settings, or null when this browser cannot encode them.
-async function soundConfig(){
+async function soundConfig(signal){
+  signal?.throwIfAborted();
   const config={codec:'mp4a.40.2',numberOfChannels:2,sampleRate:48000,bitrate:192000};
   if(!globalThis.AudioEncoder)return null;
-  const support=await AudioEncoder.isConfigSupported(config).catch(()=>null);
+  const support=await waitForExport(AudioEncoder.isConfigSupported(config).catch(()=>null),signal);
+  signal?.throwIfAborted();
   return support?.supported?config:null;
 }
-async function audioTrack(seconds,path,cancelled){
+async function audioTrack(seconds,path,signal){
   const track=outputTrack();
-  const config=await soundConfig();
+  const config=await soundConfig(signal);
+  signal?.throwIfAborted();
   if(!config)return track;
-  const sound=await renderScore(seconds,path);
+  const sound=await waitForExport(renderScore(seconds,path),signal);
+  signal?.throwIfAborted();
   const encoder=new AudioEncoder({output:track.output,error:track.errorHandler});
   try{
     encoder.configure(config);
     const left=sound.getChannelData(0),right=sound.getChannelData(1);
     for(let i=0;i<sound.length;i+=4096){
-      cancelled();
+      signal?.throwIfAborted();
       const n=Math.min(4096,sound.length-i);
       const planes=new Float32Array(2*n);
       planes.set(left.subarray(i,i+n));planes.set(right.subarray(i,i+n),n);
       const chunk=new AudioData({format:'f32-planar',numberOfChannels:2,sampleRate:48000,numberOfFrames:n,
         timestamp:Math.round(i*1e6/48000),data:planes});
-      encoder.encode(chunk);chunk.close();
+      try{encoder.encode(chunk)}finally{chunk.close()}
       while(encoder.encodeQueueSize>24){
-        cancelled();
+        signal?.throwIfAborted();
         if(track.error)throw track.error;
         await new Promise(done=>setTimeout(done,4));
       }
       if(track.error)throw track.error;
     }
-    await encoder.flush();
+    signal?.throwIfAborted();
+    await waitForExport(encoder.flush(),signal);
     if(track.error)throw track.error;
   }finally{if(encoder.state!=='closed')encoder.close()}
   return track;
 }
 // The width names the size of the wide film. An upright film has the same
 // pixels turned, and a square one keeps the shorter side.
-async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
+async function encodeMovie(options,progress=()=>{},signal){
   const {seconds,view,shape='wide',start=view==='ending'?cinema.endingStart:0,speed=1}=options;
   const long=options.width,short=long*9/16,fps=30;
   const width=shape==='wide'?long:short,height=shape==='upright'?long:short;
@@ -166,8 +183,9 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
   if(!globalThis.VideoEncoder)throw Error('Video encoding is unavailable.');
   const config={codec:long>1920?'avc1.640033':'avc1.64002a',width,height,framerate:fps,
     bitrate:Math.round(width*height*6.8),avc:{format:'avc'},latencyMode:'quality'};
-  const {supported}=await VideoEncoder.isConfigSupported(config);
-  cancelled();
+  signal?.throwIfAborted();
+  const {supported}=await waitForExport(VideoEncoder.isConfigSupported(config),signal);
+  signal?.throwIfAborted();
   if(!supported)throw Error('H.264 unavailable at this size. Try a smaller resolution.');
   const count=seconds*fps;
   const initial=activeView();
@@ -181,7 +199,7 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
   const engine=renderer;
   const previous={...settings};
   const check=()=>{
-    cancelled();
+    signal?.throwIfAborted();
     if(video.error)throw video.error;
     if(renderer!==engine||engine.errors.length)throw Error('Rendering interrupted.');
   };
@@ -225,7 +243,7 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
       settings.drive=-1;
     }
     for(let k=0;k<5;k++)sample(0);
-    await engine.settle();
+    await waitForExport(engine.settle(),signal);
     const begun=performance.now();
     for(let i=0;i<count;i++){
       check();
@@ -238,23 +256,24 @@ async function encodeMovie(options,progress=()=>{},cancelled=()=>{}){
       if(i%3===2){
         const spent=(performance.now()-begun)/1000;
         progress(.92*(i+1)/count,'Rendering '+(i+1)+' / '+count,spent>1?spent*(count-i-1)/(i+1):undefined);
-        await engine.settle();
+        await waitForExport(engine.settle(),signal);
         await new Promise(resolve=>setTimeout(resolve,0));
       }
       while(encoder.encodeQueueSize>9){check();await new Promise(resolve=>setTimeout(resolve,4))}
     }
-    await encoder.flush();check();
+    check();
+    await waitForExport(encoder.flush(),signal);check();
     if(!video.description||video.samples.length!==count)throw Error('The video encoder dropped frames. Try a smaller size.');
     progress(.94,'Mixing stereo sound');
     // The picture is complete. From here only a cancel may discard it.
     let audio;
-    try{audio=await audioTrack(seconds,path,cancelled)}
+    try{audio=await audioTrack(seconds,path,signal)}
     catch(e){
-      cancelled();
+      signal?.throwIfAborted();
       console.warn('Film sound failed',e);
       audio=outputTrack();
     }
-    cancelled();
+    signal?.throwIfAborted();
     progress(.99,'Writing film');
     const blob=movieFile(video,audio,width,height,fps,seconds,byId('figures').textContent);
     progress(1,'Film ready');
@@ -282,12 +301,15 @@ function offerFilm(file){
   });
   return !button.hidden;
 }
+let exportController;
+function cancelExport(){exportController?.abort()}
 async function startExport(){
   if(!renderer||recording)return;
   const width=+byId('movie-size').value,view=byId('movie-camera').value,shape=byId('movie-shape').value;
   const seconds=view==='path'?cinema.duration:view==='ending'?17:+byId('movie-time').value;
   const wasClean=clean,prior=paused;
-  recording=true;abortExport=false;paused=true;
+  const {signal}=exportController=new AbortController();
+  recording=true;paused=true;
   cancelAnimationFrame(pending);pending=0;
   panel.hidden=true;clean=true;update();syncSound();
   const overlay=byId('rendering');
@@ -304,21 +326,23 @@ async function startExport(){
   };
   progress(0,'Preparing film');
   try{
-    silent=!await soundConfig();
+    const config=await soundConfig(signal);
+    signal.throwIfAborted();
+    silent=!config;
     showFilmHint();
     progress(0,'Preparing film');
-    const result=await encodeMovie({width,shape,view,seconds,start:view==='current'?sceneTime:undefined,speed:view==='path'||view==='ending'||(view==='director'&&seconds===cinema.length)?1:rate},progress,()=>{
-      if(abortExport)throw new DOMException('Cancelled','AbortError');
-    });
+    const result=await encodeMovie({width,shape,view,seconds,start:view==='current'?sceneTime:undefined,speed:view==='path'||view==='ending'||(view==='director'&&seconds===cinema.length)?1:rate},progress,signal);
+    signal.throwIfAborted();
     const name='The-Conclave-'+width+(shape==='wide'?'':'-'+shape)+'.mp4';
     download(result.blob,name);
     shared=offerFilm(new File([result.blob],name,{type:'video/mp4'}));
     notify(result.stereo?'Film saved':'Film saved without audio');
     if(!result.stereo)showFilmHint('Film saved without sound. '+(silent?'This browser cannot encode AAC audio.':'The sound could not be mixed.'));
   }catch(e){
-    if(e.name==='AbortError')notify('Export cancelled');
+    if(signal.aborted)notify('Export cancelled');
     else error=e.message;
   }finally{
+    exportController=undefined;
     overlay.hidden=true;recording=false;clean=wasClean;paused=prior;prev=0;snap=true;
     for(const el of blocked)el.inert=false;
     if(error)showFilmHint(error);

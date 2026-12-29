@@ -153,7 +153,8 @@ function cinemaCamera(){
     setDuration(seconds,now){
       const next=limit(seconds,2,120);
       if(mode==='path')routeStart=now-(now-routeStart)*next/routeDuration;
-      routeDuration=next;save();
+      routeDuration=next;
+      return save();
     },
     start(t){keys.clear();routeStart=t},
     resetFreeLens(lens){if(free)free.lens=lens},
@@ -162,7 +163,7 @@ function cinemaCamera(){
       marks.push(pose(state,focus));
       return save();
     },
-    remove(){marks.pop();save()},
-    load(raw){decode(raw);save()}
+    remove(){marks.pop();return save()},
+    load(raw){decode(raw);return save()}
   };
 }

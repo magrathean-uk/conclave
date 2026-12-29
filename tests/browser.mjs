@@ -215,6 +215,29 @@ try{
   await page.evaluate(()=>{sceneTime=cinema.startedAt+20});
   await page.click('#restart');
   await page.waitForFunction(()=>mode==='director'&&!paused&&activeView().edit===0,null,{timeout:4000});
+  const drift=await page.evaluate(()=>{
+    const saved=[sceneTime,cinema.startedAt],mismatches=[];
+    togglePause();
+    const last=cinema.length*30;
+    for(const start of [0,32]){
+      cinema.start(start);
+      for(const direction of [1,-1]){
+        // Start each run independently on a frame at either end.
+        if(direction<0){togglePause();togglePause()}
+        const first=direction>0?0:last;
+        sceneTime=start+first/30;
+        for(let n=1;n<=last;n++){
+          step(direction);
+          const frame=first+n*direction,actual=activeView();
+          const wanted=cinema.evaluate(frame/30,'director',0,renderer.engine,0);
+          if(actual.edit!==wanted.edit||actual.guest!==wanted.guest)mismatches.push({start,direction,frame});
+        }
+      }
+    }
+    sceneTime=saved[0];cinema.start(saved[1]);togglePause();
+    return mismatches;
+  });
+  assert.deepEqual(drift,[],'Frame stepping missed Director or guest cuts');
   const cut=await page.evaluate(()=>{
     togglePause();
     sceneTime=cinema.startedAt+38.975;
@@ -332,6 +355,50 @@ try{
   // The switch is for Director, so a visit called from the header goes on.
   await page.evaluate(()=>{togglePause();byId('guest-toggle').click()});
   assert(await page.evaluate(()=>mode==='path'&&!settings.penguin&&activeView().guest>=24));
+  const pathAt=await page.evaluate(()=>{
+    sceneTime=cinema.startedAt+5;redraw();
+    return sceneTime;
+  });
+  await check();
+  await page.evaluate(()=>{
+    window.storageWrite=Storage.prototype.setItem;
+    Storage.prototype.setItem=()=>{throw new DOMException('Storage is full','QuotaExceededError')};
+  });
+  const stored=()=>page.evaluate(()=>localStorage.getItem('conclave.track.v2'));
+  const livePath=()=>page.evaluate(()=>cinema.serialise());
+  const shownPath=async()=>{
+    // Read a live frame without forcing a draw after the edit.
+    await page.waitForFunction(()=>Math.abs(renderer.state()[30]-activeView().pose.eye[0])<1e-4);
+    assert.equal(await page.evaluate(()=>sceneTime),pathAt);
+    return page.evaluate(()=>renderer.state()[30]);
+  };
+  const oldEye=await shownPath();
+  const warning='. Could not save in the browser. Use Save to keep a copy';
+  const pathNotice=message=>page.waitForFunction(text=>byId('notice').textContent===text,message);
+  const replacement=JSON.stringify({version:2,seconds:10,marks:[-5,0,5].map(x=>({eye:[x,7,10],aim:[0,2,0],lens:1,focus:12}))});
+  await loadPath(replacement);
+  await pathNotice('Camera path loaded'+warning);
+  const importedEye=await shownPath();
+  assert.notEqual(importedEye,oldEye);
+  assert.equal(await stored(),path);
+  const imported=await livePath();
+  await loadPath('{bad path');
+  await pathNotice('Invalid camera path');
+  assert.equal(await livePath(),imported);
+  assert.equal(await stored(),path);
+  await page.evaluate(()=>byId('remove-mark').click());
+  await pathNotice('Position removed'+warning);
+  assert.notEqual(await shownPath(),importedEye);
+  await page.evaluate(()=>{byId('duration').value='12';byId('duration').oninput()});
+  await pathNotice('Path length changed'+warning);
+  await shownPath();
+  assert.equal(JSON.parse(await livePath()).seconds,12);
+  assert.equal(await stored(),path);
+  await page.evaluate(()=>{Storage.prototype.setItem=window.storageWrite;delete window.storageWrite});
+  await loadPath(path);
+  await pathNotice('Camera path loaded');
+  assert.equal(await livePath(),path);
+  assert.equal(await stored(),path);
   // The path survives a reload, and a link opens the view it names.
   await page.evaluate(()=>{choose(0);location.hash='view=dario&weather=rain&light=dawn'});
   await page.reload();await page.waitForFunction(()=>document.body.dataset.ready&&shot.id===6);

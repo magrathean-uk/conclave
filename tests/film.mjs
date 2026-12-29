@@ -312,20 +312,60 @@ try{
     await page.evaluate(()=>{byId('guest-toggle').click();byId('guest-toggle').click()});
     same(await hint(),'30 fps · No sound in this browser · Full sequence takes 56 s','Hint');
   });
-  // A cancel while the browser still checks its encoders draws no frame.
-  await page.click('#settings');
-  await page.evaluate(()=>{
-    window.supportCheck=AudioEncoder.isConfigSupported;window.drawn=0;
-    window.liveDraw=renderer.draw;
-    renderer.draw=(...args)=>{if(recording)drawn++;return liveDraw(...args)};
-    AudioEncoder.isConfigSupported=config=>new Promise(done=>{window.answer=()=>done(supportCheck.call(AudioEncoder,config))});
-  });
-  await page.click('#record');
-  await page.click('#stop-export');
-  await page.evaluate(()=>{AudioEncoder.isConfigSupported=supportCheck;answer()});
-  await page.waitForFunction(()=>!recording);
-  assert.deepEqual(await page.evaluate(()=>[drawn,byId('notice').textContent]),[0,'Export cancelled']);
-  await page.evaluate(()=>{renderer.draw=liveDraw});
+  const small=async shape=>{
+    await page.selectOption('#movie-shape',shape);
+    await page.evaluate(()=>{
+      for(const [id,value] of [['movie-size','1280'],['movie-time','1']])
+        if(![...byId(id).options].some(option=>option.value===value))byId(id).add(new Option(value,value));
+    });
+    await page.selectOption('#movie-size','1280');
+    await page.selectOption('#movie-time','1');
+  };
+  let lateDownloads=0;
+  const countLateDownload=()=>lateDownloads++;
+  page.on('download',countLateDownload);
+  for(const [phase,escape] of [['audio support',false],['video support',true],['video flush',false],['mix',true],['audio flush',false]]){
+    await page.click('#settings');
+    await small('wide');
+    await page.evaluate(phase=>{
+      const undo=[];
+      function patch(target,name,replacement){
+        const original=target[name];
+        target[name]=replacement;
+        undo.push(()=>{target[name]=original});
+      }
+      window.stall={waiting:false,drawn:0,videoChecks:0,reset:()=>undo.forEach(restore=>restore())};
+      const hold=()=>new Promise(done=>{stall.waiting=true;stall.answer=done});
+      const draw=renderer.draw;
+      patch(renderer,'draw',(...args)=>{if(recording)stall.drawn++;return draw(...args)});
+      const support=VideoEncoder.isConfigSupported;
+      patch(VideoEncoder,'isConfigSupported',config=>{
+        stall.videoChecks++;
+        return phase==='video support'?hold():support.call(VideoEncoder,config);
+      });
+      if(phase==='audio support')patch(AudioEncoder,'isConfigSupported',hold);
+      if(phase==='mix')patch(window,'renderScore',hold);
+      if(phase.endsWith('flush'))patch((phase==='video flush'?VideoEncoder:AudioEncoder).prototype,'flush',function(){
+        stall.encoder=this;
+        return hold();
+      });
+    },phase);
+    await page.click('#record');
+    await page.waitForFunction(()=>stall.waiting);
+    if(escape)await page.keyboard.press('Escape');
+    else await page.click('#stop-export');
+    await page.waitForFunction(()=>!recording,null,{timeout:3000});
+    same(await restored(),live,'After cancellation during '+phase);
+    assert(await page.evaluate(()=>byId('notice').textContent==='Export cancelled'&&!document.querySelector('[inert]')));
+    if(phase.endsWith('support'))assert.equal(await page.evaluate(()=>stall.drawn),0);
+    if(phase.endsWith('flush'))assert.equal(await page.evaluate(()=>stall.encoder.state),'closed');
+    await page.evaluate(()=>{stall.answer({supported:true})});
+    await page.evaluate(()=>new Promise(requestAnimationFrame));
+    if(phase==='audio support')assert.equal(await page.evaluate(()=>stall.videoChecks),0);
+    assert.equal(lateDownloads,0,'A late reply caused a download after '+phase);
+    await page.evaluate(()=>{stall.reset();delete window.stall});
+  }
+  page.off('download',countLateDownload);
   // Only the overlay takes the keyboard during an export. Escape cancels it.
   await page.click('#settings');
   await page.click('#record');
@@ -342,15 +382,6 @@ try{
   // A second of upright film. Choose the shape first, because it can bring its
   // own size and duration. The two small choices exist only here.
   await page.click('#settings');
-  const small=async shape=>{
-    await page.selectOption('#movie-shape',shape);
-    await page.evaluate(()=>{
-      for(const [id,value] of [['movie-size','1280'],['movie-time','1']])
-        if(![...byId(id).options].some(option=>option.value===value))byId(id).add(new Option(value,value));
-    });
-    await page.selectOption('#movie-size','1280');
-    await page.selectOption('#movie-time','1');
-  };
   await small('upright');
   const [clip]=await Promise.all([page.waitForEvent('download',{timeout:90000}),page.click('#record')]);
   await page.waitForFunction(()=>!recording);

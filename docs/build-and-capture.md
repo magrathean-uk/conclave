@@ -97,10 +97,12 @@ player does not use.
    stronger background blur of close-ups and of Ping's shots stays with those cameras.
 3. Set **Path length** between 2 and 120 seconds. **Play path** travels there and
    back. **Save** downloads a JSON copy. Use **Load** to restore it in another
-   browser or after clearing local storage.
+   browser or after clearing local storage. If the browser cannot save a change,
+   the edited path stays available on the current page. Use **Save** to keep a copy.
 4. Choose **Saved path**, select the shape of the picture and 1080p, 1440p or 4K, then
    press **Export MP4**. A film can be wide, upright at 9:16 or square. The film makes
-   one trip. Use **Cancel** or **Escape** to return to the scene.
+   one trip. Use **Cancel** or **Escape** to return to the scene during preparation,
+   rendering or audio mixing.
 
 | Film | What the export contains |
 | --- | --- |

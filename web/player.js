@@ -1,6 +1,6 @@
 const settings=makeInitialSettings();
 const cinema=cinemaCamera();
-let mode='orbit',rate=1,recording=false,abortExport=false,diagnostics=false;
+let mode='orbit',rate=1,recording=false,diagnostics=false;
 let sampleTime=0,smoothGPU=0,lastSample=-1,settling=0;
 const mobile=matchMedia('(pointer: coarse)').matches;
 const byId=id=>document.getElementById(id);
@@ -10,6 +10,7 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const shot={id:0,yaw:0,pitch:0,zoom:1,portrait:0};
 let paused=reduced.matches, sound=false, clean=false, audio, renderer;
 let sceneTime=0,prev=0,pending=0,moveUntil=0,snap=true,noticeTimer;
+let stepClock;
 // The guest's clock survives a switch to an independent camera.
 let visitStart=null;
 // Set while the visitor adds camera positions, so that the path bar shows.
@@ -238,7 +239,12 @@ async function firstFrame(built){
   }catch(e){if(renderer===built)fail(e)}
 }
 function activeView(dt=0){
-  const view=cinema.evaluate(sceneTime,mode,dt,renderer.engine)??shot;
+  const start=cinema.startedAt;
+  // Keep the frame offset relative to the camera start as well as the scene
+  // clock. Adding and then subtracting a nonzero start can miss an exact cut.
+  const elapsed=paused&&stepClock?.time===sceneTime?
+    frameTime(stepClock.start-start,stepClock.frames):sceneTime-start;
+  const view=cinema.evaluate(elapsed,mode,dt,renderer.engine,0)??shot;
   const current={...view,focal:mode==='path'?0:settings.focal};
   if(visitStart!=null&&mode!=='director'&&!view.followGuest&&sceneTime>=visitStart){
     current.guest=sceneTime-visitStart;
@@ -279,7 +285,7 @@ function syncSound(){
   if(audio)audio.set(sound&&!paused&&!document.hidden&&!recording&&!!renderer&&!failed).catch(()=>{sound=false;update();notify('Sound unavailable')});
 }
 function togglePause(){
-  paused=!paused;prev=0;statsStart=performance.now();frames=0;
+  paused=!paused;prev=0;stepClock=undefined;statsStart=performance.now();frames=0;
   update();syncSound();request();
 }
 byId('welcome-film').onclick=()=>{
@@ -296,7 +302,7 @@ function toggleClean(){
   notify(clean?'Controls hidden. '+(mobile?'Double-tap':'Press H')+' to bring them back':'',true);
 }
 function reset(){
-  visitStart=mode==='ending'?0:null;sceneTime=0;prev=0;snap=true;
+  visitStart=mode==='ending'?0:null;sceneTime=0;prev=0;snap=true;stepClock=undefined;
   Object.assign(settings,{since:0,wet:0,snow:settings.weather===3?.95:0,drive:-1});
   renderer?.reset();
   // A film, a visit or a path starts again. Any other view returns to the circle.
@@ -346,7 +352,7 @@ byId('snapshot').onclick=()=>{
 // reports another character than its press.
 const flying=new Map();
 document.addEventListener('keydown',e=>{
-  if(recording){if(e.key==='Escape')abortExport=true;return}
+  if(recording){if(e.key==='Escape')cancelExport();return}
   // The Escape key closes a dialog by itself.
   if(document.querySelector('dialog[open]'))return;
   // macOS may not report the release of a key while Command is down.
@@ -421,13 +427,16 @@ function showLoader(text){
 }
 let contextTimer;
 canvas.addEventListener('webglcontextlost',e=>{
-  e.preventDefault();cancelAnimationFrame(pending);pending=0;renderer=null;starts++;syncSound();
+  e.preventDefault();cancelAnimationFrame(pending);pending=0;prev=0;renderer=null;starts++;syncSound();
   delete document.body.dataset.ready;
   showLoader('Restoring the clearing');
   clearTimeout(contextTimer);
   contextTimer=setTimeout(()=>fail(Error('The graphics context did not come back. Please reload the scene.')),10000);
 });
-canvas.addEventListener('webglcontextrestored',()=>{clearTimeout(contextTimer);start()});
+canvas.addEventListener('webglcontextrestored',()=>{
+  // The restored canvas already owns a WebGL context, even after automatic fallback.
+  forceGL=true;clearTimeout(contextTimer);start();
+});
 const parameters=new URLSearchParams(location.search);
 let forceGL=parameters.get('renderer')==='gl';
 let losses=0,lastLoss=0;
@@ -559,10 +568,20 @@ function redraw(){
   if(paused&&renderer?.kind==='WebGPU')settling=5;
   request();
 }
+function frameTime(start,frames){
+  const frame=Math.round(start*30);
+  // Add whole frames as integers and keep the original subframe offset.
+  return (frame+frames)/30+(start-frame/30);
+}
 function step(direction){
   if(!paused)togglePause();
-  const time=sceneTime+direction/30;
-  sceneTime=Math.max(mode==='ending'?cinema.startedAt:0,time);
+  if(stepClock?.time!==sceneTime)stepClock={start:sceneTime,frames:0,time:sceneTime};
+  stepClock.frames+=direction;
+  const first=mode==='ending'?cinema.startedAt:0;
+  const time=frameTime(stepClock.start,stepClock.frames);
+  if(time<=first)stepClock={start:first,frames:0,time:first};
+  else stepClock.time=time;
+  sceneTime=stepClock.time;
   prev=0;
   snap=true;settling=5;request();notify(sceneTime.toFixed(3)+' s');
 }
@@ -626,7 +645,12 @@ slider('aperture',v=>{settings.aperture=v/100;return v?v+'%':'Off'});
 slider('motion',v=>{settings.motion=v/100;return v?v+'%':'Off'});
 slider('wind',v=>{settings.breeze=v/100;return v+'%'});
 slider('exposure',v=>{settings.exposure=modes.exposure*2**(v/10);return (v>0?'+':'')+v/10+' EV'});
-slider('duration',v=>{cinema.setDuration(v,sceneTime);pathControls();return v+' s'});
+slider('duration',v=>{
+  const saved=cinema.setDuration(v,sceneTime);
+  pathControls();
+  if(!saved)pathNotice('Path length changed',saved);
+  return v+' s';
+});
 byId('director').onclick=byId('auto-director').onclick=direct;
 byId('free').onclick=flight;
 byId('step-next').onclick=()=>step(1);
@@ -650,17 +674,25 @@ byId('watch-guest').onclick=()=>{
 };
 byId('light').onchange=e=>{settings.dawn=+e.target.value;redraw()};
 byId('play-path').onclick=()=>playMode('path');
+function pathNotice(message,saved){
+  const warning='. Could not save in the browser'+(cinema.count?'. Use Save to keep a copy':'');
+  notify(saved?message:message+warning);
+}
 function addMark(){
   if(!renderer)return;
   try{
     const kept=cinema.add(renderer.state(),settings.focus);
     marking=true;pathControls();update();
-    notify('Position '+cinema.count+(kept?' saved':' added. Use Save to keep this path'));
+    if(mode==='path')redraw();
+    pathNotice('Position '+cinema.count+(kept?' saved':' added'),kept);
   }catch(error){notify(error.message)}
 }
 byId('add-mark').onclick=byId('path-add').onclick=addMark;
 byId('remove-mark').onclick=byId('path-undo').onclick=()=>{
-  cinema.remove();marking&&=cinema.count>0;pathControls();update();
+  const saved=cinema.remove();
+  marking&&=cinema.count>0;pathControls();update();
+  if(mode==='path')redraw();
+  if(!saved)pathNotice('Position removed',saved);
 };
 byId('path-done').onclick=()=>{marking=false;update()};
 byId('movie-camera').onchange=()=>{pathControls();showFilmHint()};
@@ -686,7 +718,10 @@ byId('path-file').onchange=async e=>{
   try{
     const file=e.target.files[0];if(!file)return;
     if(file.size>65536)throw Error('Path file too large');
-    cinema.load(await file.text());pathControls();notify('Camera path loaded');
+    const saved=cinema.load(await file.text());
+    pathControls();
+    if(mode==='path')redraw();
+    pathNotice('Camera path loaded',saved);
   }catch{notify('Invalid camera path')}
   finally{e.target.value=''}
 };
@@ -736,6 +771,6 @@ for(const b of document.querySelectorAll('[data-fly]')){
   };
   b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>cinema.keys.delete(b.dataset.fly);
 }
-byId('stop-export').onclick=()=>{abortExport=true};
+byId('stop-export').onclick=cancelExport;
 byId('record').onclick=()=>startExport();
 start();
