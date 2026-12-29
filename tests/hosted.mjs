@@ -97,7 +97,8 @@ async function test(){
     if(!texture||!animation)throw Error('Missing cached cast or textures');
     await w.loadImage({external:true,images:{test:texture.url}},'test');
     const rig=await w.unpackAsset({external:true,binary:{test:animation.url}},'test');
-    if(new DataView(rig.buffer).getUint32(0,true)!==0x52494731)throw Error('Cached rig failed');
+    const format=new DataView(rig.buffer).getUint32(0,true);
+    if(format!==0x52494731&&format!==0x52494732)throw Error('Cached rig failed');
   }
   progress('preview');
   click('#watch-guest');

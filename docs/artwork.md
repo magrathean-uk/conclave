@@ -56,6 +56,13 @@ The tool rebuilds the geometry, bakes occlusion and encodes close, wide and shad
 levels one model at a time. The five performances share a compressed four-minute motion
 stream.
 
+The standard cast build writes `RIG1` motion. An experimental rebuild can use
+`npm run cast -- --compact-motion /path/to/Conclave-original-cast.zip` to write `RIG2`.
+It keeps the first position of each palm anchor and omits its animated samples. Build
+the player again to use it. Current engines read both versions. Older engines that
+read `RIG1` alone reject `RIG2`. Keep distributed cast files on `RIG1` until playback
+and film output have been verified in both renderers with the compact stream.
+
 The face studies supply skin and hair detail. The models have separate eyes and
 eyelids. Jensen and Dario wear individually fitted spectacles. All five performers
 wear jeans and different black leather jackets. Jensen’s has a raised collar and

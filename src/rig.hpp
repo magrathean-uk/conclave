@@ -6,6 +6,7 @@
 namespace ensemble {
 using Sample=unsigned short;
 constexpr U jointCount=205, maxKeys=8*1024*1024;
+constexpr U fullRig=0x52494731, compactRig=0x52494732;
 constexpr F seconds=240;
 struct Q { F x,y,z,w; };
 struct Channel {
@@ -65,13 +66,16 @@ bool Channel::expand(U dims,U& cursor,U end)const{
 }
 bool unpack(U bytes){
     ready=false;
-    if(motion.tag!=0x52494731||motion.keys>maxKeys||
+    const bool compact=motion.tag==compactRig;
+    if((!compact&&motion.tag!=fullRig)||motion.keys>maxKeys||
        bytes!=sizeof(Motion)-sizeof(motion.sample)+motion.keys*2)return false;
     U index=0,cursor=0;
     for(const auto& p:motion.people){
         if(p.first!=index||(p.count!=53&&p.count!=23)||index+p.count>jointCount)return false;
         if(!p.orb.expand(3,cursor,motion.keys))return false;
-        for(const auto& h:p.palm)if(!h.expand(3,cursor,motion.keys))return false;
+        for(const auto& h:p.palm){
+            if((compact&&(h.hz||h.step!=0.f))||!h.expand(3,cursor,motion.keys))return false;
+        }
         for(U k=0;k<p.count;k++,index++){
             const auto& b=motion.bone[index];
             if(b.parent!=0xffffffffu&&(b.parent<p.first||b.parent>=index))return false;

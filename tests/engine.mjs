@@ -6,6 +6,51 @@ const {instance:{exports:e}}=await WebAssembly.instantiate(fs.readFileSync('buil
 e.__wasm_call_ctors();
 assert(e.init()>100000);
 const memory=e.memory.buffer;
+const fullRig=0x52494731,compactRig=0x52494732;
+function motionFixture(tag,animatePalm){
+  const counts=[53,23,23,53,53],keys=animatePalm?(240*24+1)*3:0;
+  const header=8,personSize=112,jointSize=108;
+  const joints=header+counts.length*personSize;
+  const raw=Buffer.alloc(joints+205*jointSize+keys*2);
+  raw.writeUInt32LE(tag,0);
+  raw.writeUInt32LE(keys,4);
+  let first=0,cursor=0;
+  for(const [i,count] of counts.entries()){
+    const actor=header+i*personSize;
+    raw.writeUInt32LE(first,actor);
+    raw.writeUInt32LE(count,actor+4);
+    raw.writeUInt32LE(cursor,actor+48); // Orb sample offset.
+    raw.writeUInt32LE(cursor,actor+76); // First palm sample offset.
+    if(i===0&&animatePalm){
+      raw.writeFloatLE(1,actor+72);
+      raw.writeUInt32LE(24,actor+80);
+      cursor=keys;
+    }
+    raw.writeUInt32LE(cursor,actor+104); // Second palm sample offset.
+    for(let j=first;j<first+count;j++){
+      const joint=joints+j*jointSize;
+      raw.writeUInt32LE(0xffffffff,joint);
+      raw.writeUInt32LE(cursor,joint+72); // Translation sample offset.
+      raw.writeUInt32LE(cursor,joint+100); // Rotation sample offset.
+    }
+    first+=count;
+  }
+  return raw;
+}
+function bindFixture(raw){
+  new Uint8Array(memory,e.rigBuffer(),raw.length).set(raw);
+  return Boolean(e.bindRig(raw.length));
+}
+assert(bindFixture(motionFixture(fullRig,true)),'RIG1 accepts animated palms');
+assert(!bindFixture(motionFixture(compactRig,true)),'RIG2 rejects animated palms');
+const compact=motionFixture(compactRig,false);
+assert(bindFixture(compact),'RIG2 accepts static palms');
+compact.writeFloatLE(1,80); // First actor's first palm step.
+assert(!bindFixture(compact),'RIG2 rejects a nonzero step on a static palm');
+compact.writeFloatLE(0,80);
+compact.writeUInt32LE(1,84); // First actor's first palm sample offset.
+assert(!bindFixture(compact),'RIG2 still validates sample offsets');
+assert(!bindFixture(motionFixture(0x52494733,false)),'Unknown motion format rejected');
 const rawRig=gunzipSync(fs.readFileSync('assets/cast/performance.bin.gz'));
 assert(rawRig.length<=e.rigCapacity());
 const rig=new Uint8Array(memory,e.rigBuffer(),rawRig.length);

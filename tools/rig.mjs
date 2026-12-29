@@ -8,7 +8,7 @@ import {gzipSync} from 'node:zlib';
 const bytes=a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength);
 const floats=values=>bytes(new Float32Array(values));
 const uints=values=>bytes(new Uint32Array(values));
-export function createRig(){
+export function createRig({compactMotion=false}={}){
   const joints=[],actors=[],tracks=[];
   let cursor=0;
   function channel(initial,keys,dim){
@@ -60,7 +60,8 @@ export function createRig(){
       const node=g.nodes.findIndex(n=>n.name===id);
       const keys=bindings.get(node+':translation');
       assert(keys);
-      parts.push(channel(null,keys,3));
+      const staticPalm=compactMotion&&id!=='OrbAnchor';
+      parts.push(staticPalm?channel(keys.subarray(0,3),null,3):channel(null,keys,3));
     }
     actors.push(Buffer.concat(parts));
     for(const [i,nodeId] of indices.entries()){
@@ -85,7 +86,8 @@ export function createRig(){
   }
   function save(){
     assert(actors.length===5&&joints.length===205&&cursor<=8*1024*1024);
-    const raw=Buffer.concat([uints([0x52494731,cursor]),...actors,...joints,...tracks]);
+    const tag=compactMotion?0x52494732:0x52494731;
+    const raw=Buffer.concat([uints([tag,cursor]),...actors,...joints,...tracks]);
     assert.equal(raw.length,8+112*5+108*205+cursor*2);
     console.log('Motion stream',cursor,'samples');
     return gzipSync(raw,{level:9});

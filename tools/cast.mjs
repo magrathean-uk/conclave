@@ -235,7 +235,7 @@ await withStage('build','cast',stage=>{
   const write=(file,data)=>fs.writeFileSync(join(destination,file),data);
   write('NOTICE.md',readEntry('NOTICE.md'));
   write('LICENSE',readEntry('LICENSE'));
-  const rig=createRig();
+  const rig=createRig({compactMotion:args.includes('--compact-motion')});
   const cast=[];
   // The recorded archive checksum already covers every model. For a new archive,
   // reject a bad model before conversion, releasing each source after checking it.
