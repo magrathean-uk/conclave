@@ -53,7 +53,8 @@ the motion and decodes every texture before replacing the cast files. If replace
 it restores the previous files. `git restore assets/cast` brings back the committed files.
 
 The tool rebuilds the geometry, bakes occlusion and encodes close, wide and shadow detail
-levels. The five performances share a compressed four-minute motion stream.
+levels one model at a time. The five performances share a compressed four-minute motion
+stream.
 
 The face studies supply skin and hair detail. The models have separate eyes and
 eyelids. Jensen and Dario wear individually fitted spectacles. All five performers

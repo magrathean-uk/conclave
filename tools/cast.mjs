@@ -237,9 +237,11 @@ await withStage('build','cast',stage=>{
   write('LICENSE',readEntry('LICENSE'));
   const rig=createRig();
   const cast=[];
-  const models=names.map(open);
-  for(const [i,name] of names.entries()){
-    const model=models[i];
+  // The recorded archive checksum already covers every model. For a new archive,
+  // reject a bad model before conversion, releasing each source after checking it.
+  if(archive!==original)for(const name of names)open(name);
+  for(const name of names){
+    const model=open(name);
     const bind=rig.add(model,name);
     textureMaps(model,name,destination);
     const {groups,mesh}=geometry(model,name,bind,occlusion);
