@@ -67,7 +67,7 @@ gap and the scene time at which it ended. Each of these runs has its own folder,
 `build/pacing/chrome-1620/`.
 
 Use the benchmark for rendering throughput. It draws 15 warm-up frames and waits for
-each group of three GPU submissions. Display refresh, window size and browser
+each group of up to three GPU submissions. `SAMPLES` takes a positive integer. Display refresh, window size and browser
 scheduling also affect live playback.
 
 On a 4K display, automatic quality steps through 2160, 1800, 1620 and 1440 lines. In

@@ -4,6 +4,8 @@ import {chromium,webkit} from 'playwright-core';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const name=process.argv[2]||'chrome',chrome=name==='chrome';
+const count=Number(process.env.SAMPLES??150);
+if(!Number.isSafeInteger(count)||count<=0)throw Error('SAMPLES must be a positive integer');
 const browser=await (chrome?chromium:webkit).launch({headless:true,...chrome?{channel:'chrome'}:{}});
 try{
  const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'no-preference'});
@@ -49,18 +51,18 @@ try{
      };
      const start=now();
      for(let i=0;i<count;i+=3){
-       const t=now();
-       for(let j=0;j<3;j++){
+       const t=now(),size=Math.min(3,count-i);
+       for(let j=0;j<size;j++){
          const p=now();frame(i+j+15);submitted.push(now()-p);
        }
-       await renderer.settle();batches.push((now()-t)/3);collect();
+       await renderer.settle();batches.push((now()-t)/size);collect();
      }
      const end=now();
      const p95=data=>+data.sort((a,b)=>a-b)[Math.floor(.95*data.length)].toFixed(2);
      return {width,height:output,internal:renderer.internal,weather,view:view||(ending?'ending':'wide'),frames:submitted.length,completedFPS:+(submitted.length*1e3/(end-start)).toFixed(1),submissionP95:p95(submitted),batchP95:p95(batches),errors:renderer.errors,
        ...profile?{gpuPasses:readings?Object.fromEntries(Object.entries(passes).sort(([,a],[,b])=>b.sum-a.sum)
          .map(([name,{sum,longest}])=>[name,[sum/readings,longest].map(ms=>+ms.toFixed(3))])):'No GPU clock reading',readings}:{}};
-   },{height,output:Number(process.env.OUTPUT_HEIGHT||height),view:process.env.VIEW,count:Number(process.env.SAMPLES||150),weather:Number(process.env.WEATHER||0),ending:process.env.ENDING==='1',scale,profile:process.env.PROFILE==='1'});
+   },{height,output:Number(process.env.OUTPUT_HEIGHT||height),view:process.env.VIEW,count,weather:Number(process.env.WEATHER||0),ending:process.env.ENDING==='1',scale,profile:process.env.PROFILE==='1'});
    console.log(JSON.stringify(result));
    if(result.errors.length||!(result.completedFPS>0))throw Error('Benchmark renderer failed');
  }
