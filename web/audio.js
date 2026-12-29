@@ -47,7 +47,6 @@ function hearthAudio(ctx=new AudioContext({sampleRate:48000})){
     s.buffer=buf;s.loop=true;
     filter.type='bandpass';filter.frequency.value=hz;filter.Q.value=q;
     s.connect(filter).connect(out);s.start(0,offset);
-    return filter.frequency;
   }
   function tone(dest,hz,amp,type='sine',vibrato=0,speed=.7){
     const s=ctx.createOscillator();s.type=type;s.frequency.value=hz;
