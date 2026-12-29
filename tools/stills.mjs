@@ -3,16 +3,18 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {galleryOutputs,readGuide} from './reference-guide.mjs';
 import {requireCurrentBuild} from './inputs.mjs';
 import {replaceSet,withStage} from './staging.mjs';
-requireCurrentBuild();
+const html=requireCurrentBuild();
 const guide=readGuide({capture:true});
 await withStage('build','stills',async stage=>{
+  const player=join(stage,'index.html');
+  writeFileSync(player,html);
   const browser=await chromium.launch({headless:true,channel:'chrome'});
-  try{await capture(browser,guide,stage)}finally{await browser.close()}
+  try{await capture(browser,guide,stage,player)}finally{await browser.close()}
   const current=readGuide({capture:true});
   assert.deepEqual(current,guide,'Reference inputs changed during capture');
   const moves=guide.files.filter(file=>file.startsWith('renders/')).map(file=>[
@@ -27,10 +29,10 @@ await withStage('build','stills',async stage=>{
   replaceSet(stage,moves);
 });
 
-async function capture(browser,{actors},out){
+async function capture(browser,{actors},out,player){
   const page=await browser.newPage({reducedMotion:'reduce',viewport:{width:1280,height:720}});
   page.on('pageerror',e=>{throw e});
-  await page.goto(pathToFileURL(resolve('dist/index.html')).href+'?renderer=gpu');
+  await page.goto(pathToFileURL(player).href+'?renderer=gpu');
   await page.waitForFunction(()=>document.body.dataset.ready||!document.querySelector('#failure').hidden);
   const error=await page.textContent('#failure p');
   if(error)throw Error(error.slice(0,400));

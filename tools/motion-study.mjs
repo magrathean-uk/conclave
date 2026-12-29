@@ -11,9 +11,9 @@ import {requireCurrentBuild} from './inputs.mjs';
 const [, ,before,output='build/motion-study.mp4']=process.argv;
 assert(before&&!existsSync(output),'Pass the previous standalone player and a new output filename');
 assert(existsSync(dirname(output)),'No folder '+dirname(output));
-requireCurrentBuild();
+const current=requireCurrentBuild();
 const root='/'+randomUUID()+'/';
-const files=['before','after'].map((key,i)=>readFileSync(i?'dist/index.html':before));
+const files=[readFileSync(before),current];
 const server=createServer((req,res)=>{
   const index=['before','after'].indexOf(req.url.slice(root.length));
   if(!req.url.startsWith(root)||(req.url!==root&&index<0)){res.writeHead(404);res.end();return}
