@@ -140,6 +140,31 @@ try{
   await gone.waitForURL(/[?&]renderer=gl/);
   await gone.waitForFunction(()=>document.body.dataset.ready);
   assert.equal(await gone.evaluate(()=>renderer.kind),'WebGL 2');
+  const configureFailure=await browser.newPage({reducedMotion:'reduce'});
+  watch(configureFailure);
+  await configureFailure.addInitScript(()=>{
+    if(new URLSearchParams(location.search).get('renderer')==='gl')return;
+    const configure=GPUCanvasContext.prototype.configure,destroy=GPUDevice.prototype.destroy;
+    window.configuredDevice=null;window.destroyedDevices=0;
+    GPUCanvasContext.prototype.configure=function(options){
+      configure.call(this,options);
+      window.configuredDevice=options.device;
+      throw Error('Test failure after claiming the WebGPU canvas');
+    };
+    GPUDevice.prototype.destroy=function(){
+      if(this===window.configuredDevice)window.destroyedDevices++;
+      return destroy.call(this);
+    };
+  });
+  await configureFailure.goto(url);
+  await configureFailure.waitForSelector('#failure');
+  assert.match(await configureFailure.textContent('#failure'),/Reload to continue with the simpler WebGL scene/);
+  assert.equal(await configureFailure.evaluate(()=>window.destroyedDevices),1);
+  await configureFailure.click('#retry');
+  await configureFailure.waitForURL(/[?&]renderer=gl/);
+  await configureFailure.waitForFunction(()=>document.body.dataset.ready);
+  assert.equal(await configureFailure.evaluate(()=>renderer.kind),'WebGL 2');
+  await visible(configureFailure,'after a canvas configuration failure');
   const unavailable=await browser.newPage({reducedMotion:'reduce'});
   watch(unavailable);
   await unavailable.addInitScript(()=>{

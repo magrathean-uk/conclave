@@ -484,8 +484,7 @@ async function build(turn){
     if(!forceGL){
       try{
         platform=await openGPU();
-        built=await makeWebGPU(canvas,bundle,platform,settings,(reason,memory)=>{if(!stale())recover(reason,memory)},progress);
-        claimed=true;
+        built=await makeWebGPU(canvas,bundle,platform,settings,(reason,memory)=>{if(!stale())recover(reason,memory)},progress,()=>{claimed=true});
       }catch(problem){
         platform?.device.destroy();
         if(stale())return;

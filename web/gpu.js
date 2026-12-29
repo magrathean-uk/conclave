@@ -1,4 +1,4 @@
-async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
+async function makeWebGPU(canvas,data,platform,settings,onLoss,progress,onClaim){
   const {device,adapter,format}=platform;
   const {queue}=device;
   const errors=[];
@@ -150,6 +150,7 @@ async function makeWebGPU(canvas,data,platform,settings,onLoss,progress){
   check();
   const context=canvas.getContext('webgpu');
   if(!context)throw Error('Cannot create a WebGPU canvas');
+  onClaim();
   context.configure({device,format,alphaMode:'opaque',colorSpace:'srgb'});
   let guest=-1;
   let internalWidth=0,internalHeight=0;
