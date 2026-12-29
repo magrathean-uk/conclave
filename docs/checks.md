@@ -20,7 +20,8 @@ EXPORT_WIDTH=3840 npm run test:hosted
 | `npm run test:gestures` | Finger clearance over 14,400 poses per actor. Checks framing for 25 frames around each spell release in four aspect ratios |
 | `npm run test:gallery` | Compares the guide and its images with the recorded checksums, writes `dist/cast.html` and checks both editions at desktop and phone widths in Chrome and WebKit |
 | `npm run test:hosted` | Serves the website in a local subdirectory, loads the assets and exports a one-second clip in Chrome and WebKit |
-| `npm run check:live` | Compares the published page with this checkout: policy, version, build digest and the content of every asset. It only reads. See [Publishing](publishing.md) |
+| `npm run check:live` | Compares the published page with this checkout and its current build, including policy, build digest, engine bytes and every content-addressed asset. It only reads. See [Publishing](publishing.md) |
+| `npm run test:build` | Exercises concurrent and interrupted builds, output rollback and stale inputs in a disposable checkout copy. Run `npm run build` first. |
 
 On a Mac, `EXPORT_WIDTH=3840 npm run test:safari` opens a temporary page on the
 loopback interface in Safari. The page controls its own copy of the scene and returns

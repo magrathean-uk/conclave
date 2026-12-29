@@ -5,7 +5,8 @@
 The `main` branch includes the prepared cast, motion, lighting and textures. Cloning
 just this branch skips the older scene and its large source assets. The tested Mac
 toolchain is Node.js 26.15 and Zig 0.14.1. Zig 0.17.1 gives the same forest, cast and
-weather to the last bit. Zig compiles C++20 to WebAssembly.
+weather to the last bit. Zig compiles C++20 to WebAssembly. Python 3 coordinates
+builds that share a checkout.
 
 ```sh
 git clone --single-branch --branch main https://github.com/magrathean-uk/conclave.git
@@ -27,8 +28,14 @@ npm run build
 | Output | Use |
 | --- | --- |
 | `build/scene.wasm` | Compiled scene used by the player and engine tests |
+| `build/scene.json` | Source and engine digests used by the freshness checks |
 | `dist/index.html` | Open directly in Chrome or Safari, including offline |
 | `dist/site/` | Serve this directory over HTTPS |
+
+Builds in one checkout run in sequence. Both editions are staged and replaced
+together. If a build is interrupted during replacement, the next build recovers
+the previous output before continuing. If an input changes during the build,
+rerun the build after the edit finishes.
 
 The normal build needs no source ZIP. To change a face, rig or animation, see
 [Preparing the cast and artwork](artwork.md). For the browser and engine tests,

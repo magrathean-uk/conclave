@@ -4,9 +4,10 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
+import {requireCurrentBuild} from '../tools/inputs.mjs';
 const prefix='/conclave/';
 const types={jpg:'image/jpeg',webp:'image/webp',bin:'application/octet-stream'};
-const index=readFileSync('dist/site/index.html','utf8');
+const index=requireCurrentBuild('dist/site/index.html');
 const published=readdirSync('dist/site/assets/objects').filter(file=>file!=='.DS_Store').map(file=>'assets/objects/'+file);
 // The scene loads every file but the preview, which is for links to the page.
 const preview=/<meta property="og:image" content="https:\/\/[^"]*?(assets\/objects\/[a-f0-9]{64}\.jpg)"/.exec(index)?.[1];

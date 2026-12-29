@@ -1,9 +1,9 @@
 // Compare a published page with this checkout. It only reads.
 // npm run check:live -- https://magrathean.uk/conclave/
-import fs from 'node:fs';
-import {createHash} from 'node:crypto';
-import {version,inputDigest,buildOf} from './inputs.mjs';
+import {gunzipSync} from 'node:zlib';
+import {projectInputs,readEngine,versionOf,inputDigest,buildOf,hash} from './inputs.mjs';
 const address=process.argv[2]||'https://magrathean.uk/conclave/';
+const inputs=projectInputs(),engine=readEngine(inputs);
 const problems=[],settings=[];
 const expect=(found,wanted,name)=>{if(found!==wanted)problems.push(name+' is '+(found||'missing')+', expected '+wanted)};
 const get=async(url,headers={})=>{
@@ -20,12 +20,13 @@ const page=await get(address);
 if(!page.response.ok)throw Error(address+' answered with HTTP '+page.response.status);
 const html=page.bytes.toString();
 const policy=text=>/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(text)?.[1];
-expect(policy(html),policy(fs.readFileSync('web/index.html','utf8')).replace("connect-src 'none'","connect-src 'self'"),'Policy');
-expect(/<meta name="version" content="([^"]+)">/.exec(html)?.[1],version,'Version');
-expect(buildOf(html),inputDigest(),'Build');
+expect(policy(html),policy(inputs.get('web/index.html').toString('utf8')).replace("connect-src 'none'","connect-src 'self'"),'Policy');
+expect(/<meta name="version" content="([^"]+)">/.exec(html)?.[1],versionOf(inputs),'Version');
+expect(buildOf(html),inputDigest(inputs,engine),'Build');
 const marker='const bundle=',start=html.indexOf(marker);
 if(start<0)throw Error('No player at '+address);
 const {images,binary}=JSON.parse(html.slice(start+marker.length,html.indexOf(';\n',start)));
+if(!binary.engine)problems.push('No compiled engine is named');
 const preview=/<meta property="og:image" content="[^"]*\/(assets\/objects\/[^"/]+)">/.exec(html)?.[1];
 if(!preview)problems.push('No preview picture is named');
 const files=[...new Set([...Object.values(images),...Object.values(binary),...preview?[preview]:[]])];
@@ -36,7 +37,8 @@ for(let i=0;i<files.length;i+=6)await Promise.all(files.slice(i,i+6).map(async f
   try{
     const answer=await get(new URL(file,page.response.url));
     if(!answer.response.ok)return problems.push(file+' answered with HTTP '+answer.response.status);
-    if(createHash('sha256').update(answer.bytes).digest('hex')!==digest)problems.push(file+' has the wrong content');
+    if(hash(answer.bytes)!==digest)problems.push(file+' has the wrong content');
+    if(file===binary.engine&&!gunzipSync(answer.bytes).equals(engine))problems.push(file+' differs from the current compiled engine');
     header(answer,'content-type',types[ext],'.'+ext);
     header(answer,'cache-control',/max-age=31536000.*immutable/,'.'+ext);
   }catch(e){problems.push(file+' could not be read: '+(e.cause?.message||e.message))}

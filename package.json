@@ -5,9 +5,10 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "build": "sh tools/compile.sh && node tools/pack.mjs",
+    "build": "node tools/pack.mjs --compile",
     "test": "npm run build && node tests/cast.mjs && node tests/engine.mjs && node tests/guest.mjs && node tests/motion.mjs && node tests/gestures.mjs && node tests/site.mjs && node tests/browser.mjs chrome && node tests/temporal.mjs chrome && node tests/resilience.mjs && node tests/film.mjs chrome",
     "test:engines": "node tests/browser.mjs webkit && node tests/temporal.mjs webkit && node tests/film.mjs webkit && MODE=gl node tests/browser.mjs chrome && MODE=gl node tests/browser.mjs webkit",
+    "test:build": "node tests/build.mjs",
     "test:site": "node tests/site.mjs",
     "test:hosted": "node tests/hosted.mjs chrome && node tests/hosted.mjs webkit",
     "test:safari": "node tests/hosted.mjs safari",

@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
+import {readEngine} from '../tools/inputs.mjs';
 
 export async function loadScene(plants){
-  const {instance:{exports:scene}}=await WebAssembly.instantiate(readFileSync('build/scene.wasm'));
+  const {instance:{exports:scene}}=await WebAssembly.instantiate(readEngine());
   scene.__wasm_call_ctors();
   scene.init(plants);
   const ram=scene.memory.buffer;
