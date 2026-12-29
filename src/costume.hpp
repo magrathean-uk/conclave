@@ -59,7 +59,7 @@ F rounded(F c,F square){return c/root(square+(1-square)*c*c);}
 V finger(Mesh& m,const Space& palm,V base,F length,F radius,F spread,F initial,
             F curl,V skin,bool ringFinger,V alloy,bool thumb){
     constexpr int levels=15;
-    V path[levels+1],across[levels+1],out[levels+1];
+    V path[levels+1],out[levels+1];
     F radii[levels+1];
     V forward=unit(palm.y*cs(spread)+palm.x*sn(spread));
     V width=unit(palm.x*cs(spread)-palm.y*sn(spread));
@@ -70,7 +70,6 @@ V finger(Mesh& m,const Space& palm,V base,F length,F radius,F spread,F initial,
         V d=forward*cs(bend)+palm.z*sn(bend);
         if(j)p=p+d*(length/levels);
         path[j]=p;
-        across[j]=width;
         out[j]=palm.z*cs(bend)-forward*sn(bend);
         F joints=.092f*sq(sat(1-absf(u-.41f)*8))+.064f*sq(sat(1-absf(u-.74f)*9));
         F tip=root(1-sq(sat((u-.842f)/.158f)));
@@ -79,7 +78,7 @@ V finger(Mesh& m,const Space& palm,V base,F length,F radius,F spread,F initial,
     U start=m.nv;
     m.surface(10,levels,[&](F t,F u){
         int j=int(levels*u+.5f);
-        return path[j]+(across[j]*sn(t*tau)+out[j]*cs(t*tau)*.91f)*radii[j];
+        return path[j]+(width*sn(t*tau)+out[j]*cs(t*tau)*.91f)*radii[j];
     },skin,DERMIS);
     for(U i=start;i<m.nv;i++){
         F u=F((i-start)/10)/levels;
