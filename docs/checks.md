@@ -123,9 +123,9 @@ finger clearance, film formats and the unresolved pause in one 1620p run.
 
 ## BC1 startup profiling
 
-After `npm run build`, run `node tests/startup-profile.mjs` and serve
-`build/startup-profile/` on loopback. The generated standalone and hosted pages
-use the current build and keep the probe outside `dist/site/`.
+After `npm run build`, run `node tests/startup-profile.mjs` and serve the directory
+it prints under `build/startup-profile/` on loopback. The generated standalone
+and hosted pages use the same build and keep the probe outside `dist/site/`.
 
 Open `/standalone.html?renderer=gpu&variant=bc` or
 `/hosted/?renderer=gpu&variant=bc` on a BC-capable WebGPU device. The `bc` variant

@@ -10,6 +10,40 @@ The engine check sampled 420 consecutive frames starting at 17 seconds, both sid
 
 Hosted playback ran past the old stop in Chrome, Playwright WebKit and installed Safari. Each browser loaded all 47 assets and exported a one-second 4K clip with stereo sound.
 
+## Compact motion and texture experiments
+
+On Linux Cloud with Node.js 26.15.1 and Zig 0.17.1, both cast builds regenerated
+from the recorded archive. The default RIG1 motion matched the decoded tracked
+stream. Every other cast file matched byte for byte between the builds. Both
+formats produced identical cast, engine, guest, motion and gesture test logs,
+and identical sampled scene state, joint palettes, ranges and geometry across
+120 poses in the current engine. The earlier palm-reading engine accepted the
+regenerated RIG1 and rejected the versioned RIG2.
+
+| Compact motion output | Bytes saved |
+|---|---:|
+| Decoded motion stream | 345,660 |
+| Gzip motion stream | 122,619 |
+| Standalone HTML | 163,492 |
+| Hosted folder | 122,619 |
+
+Two alternating bind trials on the same Cloud AMD EPYC machine used four warm-up
+calls and 16 measured calls per format in each trial. The RIG1 and RIG2 medians
+were 4.99 and 4.43 ms in the first trial, then 4.13 and 3.96 ms. File reads,
+inflation and copying into WebAssembly memory were outside these timings.
+SwiftShader WebGL matched ten standalone frames and three frames supplied to
+the H.264 encoder. RIG1 remains the default for shipped builds.
+
+The [BC1 startup probe](docs/checks.md#bc1-startup-profiling) passed simulated
+full-size and resized uploads, including the RGBA control, compressed byte
+checks, stopping queued work on failure and closing owned bitmaps. Timing to
+the first usable frame remains open on BC-capable hardware.
+
+The [WebGL cast study](docs/checks.md#compare-webgl-cast-texture-sampling) matched
+all six full-frame comparisons and baseline repeats in Chromium 156 using
+SwiftShader. The study also exercised cast-pass timer queries and separate
+frame-cadence runs. Physical desktop and mobile shader timing remains open.
+
 ## Earlier 2.2 release measurements
 
 Checked on 16 December 2026 with an Apple M3 Pro Mac, 36 GB of unified memory and macOS 27.2. The build used Node.js 26.15.0 and Zig 0.14.1. The player and films use standard dynamic range.

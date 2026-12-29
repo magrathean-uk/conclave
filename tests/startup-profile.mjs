@@ -61,7 +61,7 @@ ${upload}`);
   return html;
 }
 
-const path='build/startup-profile';
+const path='build/startup-profile/'+buildOf(hosted).slice(0,12);
 const pages=[profile(standalone),profile(hosted)];
 const marker='const bundle=',at=hosted.indexOf(marker);
 assert(at>=0,'Missing hosted bundle');
