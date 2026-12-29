@@ -138,8 +138,6 @@ async function materials(device,engine,tools,data,track,check){
   const bc=device.features.has('texture-compression-bc');
   const maps={};
   const keys=Object.keys(data.images);
-  const scratch=document.createElement('canvas');
-  const pixels=scratch.getContext('2d',{willReadFrequently:true});
   const mem=engine.memory.buffer;
   const module=device.createShaderModule({label:'Mip filter',code:`
     @group(0) @binding(0) var src:texture_2d<f32>;
@@ -152,6 +150,8 @@ async function materials(device,engine,tools,data,track,check){
     @fragment fn pixel(v:V)->@location(0) vec4f{return textureSample(src,bilinear,v.uv);}`});
   const pipe=await device.createRenderPipelineAsync({label:'Mipmaps',layout:'auto',vertex:{module,entryPoint:'vertex'},fragment:{module,entryPoint:'pixel',targets:[{format:'rgba8unorm'}]}});
   const sampler=device.createSampler({minFilter:'linear',magFilter:'linear'});
+  const scratch=document.createElement('canvas');
+  const pixels=scratch.getContext('2d',{willReadFrequently:true});
   // Half the width and height take a quarter of the memory, and a phone has
   // too few pixels to show the difference.
   const phone=matchMedia('(pointer: coarse)').matches;
@@ -193,19 +193,32 @@ async function materials(device,engine,tools,data,track,check){
     return target;
   }
   // Limit decode concurrency to bound transient memory on phones.
-  let pointer=0;
+  let pointer=0,stopped=false;
   async function next(){
-    while(pointer<keys.length){
-      const key=keys[pointer++];
-      const image=await fit(await track(loadImage(data,key)));
-      // After a failed start, leave the network and decoder to the next one.
-      check();
-      maps[key]=upload(key,image);
-      image.close?.();
+    try{
+      while(!stopped&&pointer<keys.length){
+        check();
+        const key=keys[pointer++];
+        const source=await track(loadImage(data,key));
+        if(stopped)return;
+        check();
+        const image=await fit(source);
+        try{
+          if(stopped)return;
+          check();
+          maps[key]=upload(key,image);
+        }finally{
+          if(image!==source)image.close();
+        }
+      }
+    }catch(problem){
+      if(stopped)return;
+      stopped=true;
+      throw problem;
     }
   }
-  await Promise.all([next(),next(),next()]);
-  scratch.width=scratch.height=1;
+  try{await Promise.all([next(),next(),next()])}
+  finally{scratch.width=scratch.height=1}
   return maps;
 }
 
