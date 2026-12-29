@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {isDeepStrictEqual} from 'node:util';
 import {galleryOutputs,readGuide} from './reference-guide.mjs';
 import {requireCurrentBuild} from './inputs.mjs';
 import {replaceSet,withStage} from './staging.mjs';
@@ -16,7 +17,7 @@ await withStage('build','stills',async stage=>{
   const browser=await chromium.launch({headless:true,channel:'chrome'});
   try{await capture(browser,guide,stage,player)}finally{await browser.close()}
   const current=readGuide({capture:true});
-  assert.deepEqual(current,guide,'Reference inputs changed during capture');
+  assert(isDeepStrictEqual(current,guide),'Reference inputs changed during capture');
   const moves=guide.files.filter(file=>file.startsWith('renders/')).map(file=>[
     join(stage,file.slice('renders/'.length)),join('references',file)
   ]);
