@@ -72,6 +72,7 @@ Live playback fills the next moon map in five frames, a fifth of the triangles i
 with the cast last. Until then the old map stays in use, so there are two. Films, cuts
 and a stopped clock draw the whole map in one frame at the exact time.
 Samples that cross the edge of a fire shadow map use the neighbouring face.
+WebGL draws its moon map once at the starting foliage pose and keeps it through seeks and films.
 Each [spell](../gpu/spells.wgsl)
 uses a small volume, the performer’s hand position and the strength of the charge.
 The blue arcs and violet tendrils start at the index fingertips.

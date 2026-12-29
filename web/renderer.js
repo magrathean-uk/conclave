@@ -95,13 +95,20 @@ async function makeWebGL(canvas, data, settings, progress) {
   const bounds=new Float32Array(mem,engine.groups(),sections*12),ranges=new Uint32Array(mem,engine.groups(),sections*12);
   engine.frame(0);
   const world=geometry(0),cast=geometry(1);
-  // The same test as cull.wgsl. Neighbouring sections in view share one draw.
+  // Neighbouring sections in view share one draw.
   function forest(){
     const eye=state.subarray(30,33),aspect=base.w/base.h;
     const ahead=[0,1,2].map(i=>state[33+i]-eye[i]);
-    const long=Math.hypot(...ahead),flat=Math.hypot(ahead[0],ahead[2])||1;
-    const [fx,fy,fz]=ahead.map(x=>x/long),rx=-ahead[2]/flat,rz=ahead[0]/flat;
-    const right=[rx,0,rz],above=[-rz*fy,rz*fx-rx*fz,rx*fy],front=[fx,fy,fz];
+    const long=Math.hypot(...ahead);
+    if(!long){world.draw();return}
+    const front=ahead.map(x=>x/long),[fx,fy,fz]=front;
+    // Match basis() in common.glsl. Near the switch, float rounding may
+    // give the shader either basis, so keep the depth test only.
+    const vertical=Math.abs(fy),sideCull=Math.abs(vertical-.99999)>1e-6;
+    const across=vertical>.99999?[fy,-fx,0]:[-fz,0,fx];
+    const span=Math.hypot(...across);
+    const right=across.map(x=>x/span),[rx,ry,rz]=right;
+    const above=[ry*fz-rz*fy,rz*fx-rx*fz,rx*fy-ry*fx];
     let start=0,count=0,reach=0;
     const middle=(axis,at)=>{
       let sum=reach=0;
@@ -116,7 +123,7 @@ async function makeWebGL(canvas, data, settings, progress) {
       const at=i*12;
       const z=middle(front,at),far=z+reach,limit=far*.505*state[36];
       if(far<=.045||z-reach>=82)continue;
-      if(Math.abs(middle(right,at))-reach>limit*aspect||Math.abs(middle(above,at))-reach>limit)continue;
+      if(sideCull&&(Math.abs(middle(right,at))-reach>limit*aspect||Math.abs(middle(above,at))-reach>limit))continue;
       if(ranges[at+8]!==start+count){
         if(count)world.draw(start,count);
         start=ranges[at+8];count=0;
@@ -175,7 +182,7 @@ async function makeWebGL(canvas, data, settings, progress) {
   gl.bindFramebuffer(gl.FRAMEBUFFER,fireMap.f);
   gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
   const hearthStart=engine.hearthStart();
-  let base,half,lit,small,soft,state,lastTime;
+  let base,half,lit,small,soft,state,lastTime,moonReady=false;
   function resize(w,h){
     if(soft && base.w===w && base.h===h)return;
     for(const buf of [base,half,lit,small,soft])buf?.free();
@@ -221,9 +228,13 @@ async function makeWebGL(canvas, data, settings, progress) {
     }
     updateCamera(engine,state,shot,base.w/base.h,blend);
     gl.enable(gl.DEPTH_TEST);
-    if(lastTime===undefined){
-      pass(shadow,sun);gl.clear(gl.DEPTH_BUFFER_BIT);
+    if(!moonReady){
+      const {clockTime}=pass(shadow,sun);
+      // The WebGL moon map is static. Use the same foliage pose for every
+      // renderer, regardless of the view's starting time or a film reset.
+      gl.uniform1f(clockTime,0);gl.clear(gl.DEPTH_BUFFER_BIT);
       world.draw();
+      moonReady=true;
     }
     if(moved){
       for(let side=0;side<6;side++){
