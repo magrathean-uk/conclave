@@ -57,30 +57,35 @@ for(const [dir,names] of Object.entries(pictures)){
 }
 fs.rmSync(site,{recursive:true,force:true});
 fs.mkdirSync(site+'/assets/objects',{recursive:true});
+function publish(raw,ext){
+  const hash=createHash('sha256').update(raw).digest('hex');
+  const file='assets/objects/'+hash+'.'+ext;
+  fs.writeFileSync(site+'/'+file,raw);
+  return file;
+}
+const offline={images:{},binary:{}},hosted={images:{},binary:{}};
+// Both editions use the same bytes. Read each payload once after validation.
+function asset(kind,key,raw,ext){
+  offline[kind][key]=raw.toString('base64');
+  hosted[kind][key]=publish(raw,ext);
+}
+for(const [dir,names] of Object.entries(pictures)){
+  for(const file of names){
+    const [key,ext]=file.split('.');
+    if(key!=='opening'&&key!=='preview')asset('images',key,fs.readFileSync(dir+'/'+file),ext);
+  }
+}
+for(const key of ['performance',...data.cast.map(actor=>actor.name)]){
+  asset('binary',key,fs.readFileSync('assets/cast/'+key+'.bin.gz'),'bin');
+}
+asset('binary','engine',gzipSync(fs.readFileSync('build/scene.wasm'),{level:9}),'bin');
+asset('binary','foliage',fs.readFileSync('assets/plants.bin.gz'),'bin');
 for(const external of [false,true]){
-  const images={},binary={};
-  function asset(raw,ext){
-    if(!external)return raw.toString('base64');
-    const hash=createHash('sha256').update(raw).digest('hex');
-    const file='assets/objects/'+hash+'.'+ext;
-    fs.writeFileSync(site+'/'+file,raw);
-    return file;
-  }
-  for(const [dir,names] of Object.entries(pictures)){
-    for(const file of names){
-      const [key,ext]=file.split('.');
-      if(key!=='opening'&&key!=='preview')images[key]=asset(fs.readFileSync(dir+'/'+file),ext);
-    }
-  }
-  for(const key of ['performance',...data.cast.map(actor=>actor.name)]){
-    binary[key]=asset(fs.readFileSync('assets/cast/'+key+'.bin.gz'),'bin');
-  }
-  binary.engine=asset(gzipSync(fs.readFileSync('build/scene.wasm'),{level:9}),'bin');
-  binary.foliage=asset(fs.readFileSync('assets/plants.bin.gz'),'bin');
+  const {images,binary}=external?hosted:offline;
   const app=['"use strict";','const bundle='+JSON.stringify({...data,images,binary,external})+';',...scripts].join('\n');
   let page=html.replace('/*APP*/',()=>app);
   if(external)page=page.replace("connect-src 'none'","connect-src 'self'")
-    .replace('<title>',()=>'<meta property="og:image" content="'+home+asset(fs.readFileSync('assets/preview.jpg'),'jpg')+'">\n<title>')
+    .replace('<title>',()=>'<meta property="og:image" content="'+home+publish(fs.readFileSync('assets/preview.jpg'),'jpg')+'">\n<title>')
     .replace('name="twitter:card" content="summary"','name="twitter:card" content="summary_large_image"');
   fs.writeFileSync((external?site:'dist')+'/index.html',page);
 }
