@@ -30,31 +30,34 @@ async function castMeshes(data,create,track){
     return {actor,name,parts};
   }));
 }
-function nearActor(engine,state,actor){
-  const head=new Float32Array(engine.memory.buffer,engine.headCentres()+actor*12,3);
-  const dx=head[0]-state[30],dy=head[1]-state[31],dz=head[2]-state[32];
-  return (dx*dx+dy*dy+dz*dz)*state[36]*state[36]<5.76;
-}
-// Can any part of a sphere be in the picture? The view is symmetric, so one test
-// covers both the left and right plane, and one the upper and lower plane.
-function performerVisible(state,aspect,centre,radius){
-  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-  const unit=a=>a.map(x=>x/Math.hypot(...a));
-  const front=unit([33,34,35].map(i=>state[i]-state[i-3]));
-  // The same axes as basis() in common.wgsl, also for a view straight down.
-  const [x,y,z]=front;
-  const right=unit(Math.abs(y)>.99999?[y,-x,0]:[-z,0,x]);
-  const up=[right[1]*z-right[2]*y,right[2]*x-right[0]*z,right[0]*y-right[1]*x];
-  const from=[0,1,2].map(i=>centre[i]-state[30+i]);
-  const depth=dot(from,front);
-  const inside=(axis,slope)=>Math.abs(dot(from,axis))-depth*slope<=radius*Math.hypot(1,slope);
-  return depth>-radius&&inside(right,.5*state[36]*aspect)&&inside(up,.5*state[36]);
-}
-// Over the whole cycle and Ping's visit, no part of a performer gets further than
-// 1.05 m from this point. The rest is room for the jitter in films.
-function bodyVisible(engine,state,aspect,actor){
-  const head=new Float32Array(engine.memory.buffer,engine.headCentres()+actor*12,3);
-  return performerVisible(state,aspect,[head[0],head[1]-.75,head[2]],1.25);
+// Both renderers read the same moving head centres. Compute the camera axes
+// once per draw, including the straight-down case in basis() in common.wgsl.
+function castLevels(engine,count){
+  const heads=new Float32Array(engine.memory.buffer,engine.headCentres(),count*3);
+  const levels=new Int8Array(count);
+  return (state,aspect)=>{
+    const x=state[33]-state[30],y=state[34]-state[31],z=state[35]-state[32];
+    const length=Math.hypot(x,y,z);
+    const fx=x/length,fy=y/length,fz=z/length;
+    const vertical=Math.abs(fy)>.99999;
+    const side=vertical?Math.hypot(fy,-fx,0):Math.hypot(-fz,0,fx);
+    const rx=(vertical?fy:-fz)/side,ry=vertical?-fx/side:0,rz=vertical?0:fx/side;
+    const ux=ry*fz-rz*fy,uy=rz*fx-rx*fz,uz=rx*fy-ry*fx;
+    // Over the whole cycle and the visit, the body fits within 1.05 m of
+    // the point .75 m below the head. Leave room for jitter in films.
+    const radius=1.25,h=.5*state[36],w=h*aspect;
+    const horizontal=radius*Math.hypot(1,w),upright=radius*Math.hypot(1,h);
+    for(let i=0;i<count;i++){
+      const dx=heads[3*i]-state[30],dy=heads[3*i+1]-.75-state[31],dz=heads[3*i+2]-state[32];
+      const depth=dx*fx+dy*fy+dz*fz;
+      const visible=depth>-radius&&Math.abs(dx*rx+dy*ry+dz*rz)-depth*w<=horizontal&&
+        Math.abs(dx*ux+dy*uy+dz*uz)-depth*h<=upright;
+      // Detail depends on distance to the head itself.
+      const height=heads[3*i+1]-state[31];
+      levels[i]=!visible?-1:(dx*dx+height*height+dz*dz)*state[36]*state[36]<5.76?0:1;
+    }
+    return levels;
+  };
 }
 function castsInto(face,id){
   if(!face)return true;
@@ -65,6 +68,7 @@ function castsInto(face,id){
 async function gpuActors(data,device,tools,engine,track){
   const {VERTEX,INDEX,UNIFORM}=GPUBufferUsage;
   const skin=skinMatrices(engine);
+  const levels=castLevels(engine,data.cast.length);
   const palette=tools.buffer('Rig matrices',UNIFORM|GPUBufferUsage.COPY_SRC,skin);
   const previous=tools.buffer('Previous rig matrices',UNIFORM,skin);
   const actors=await castMeshes(data,(name,v,i,draws)=>({
@@ -88,10 +92,11 @@ async function gpuActors(data,device,tools,engine,track){
         remember(encoder){encoder.copyBufferToBuffer(palette,0,previous,0,skin.byteLength)},
         draw(pass,common,state,aspect){
           pass.setPipeline(people.pipe);pass.setBindGroup(0,common);
+          const lod=levels(state,aspect);
           for(const a of actors){
-            if(!bodyVisible(engine,state,aspect,a.actor))continue;
+            if(lod[a.actor]<0)continue;
             pass.setBindGroup(1,a.bind);
-            submit(pass,a,nearActor(engine,state,a.actor)?0:1,0);
+            submit(pass,a,lod[a.actor],0);
           }
         },
         shadow(pass,common,face){
@@ -105,6 +110,7 @@ async function gpuActors(data,device,tools,engine,track){
 
 async function glActors(data,gl,engine,texture,track){
   const skin=skinMatrices(engine);
+  const levels=castLevels(engine,data.cast.length);
   const matrices=gl.createBuffer();
   gl.bindBufferBase(gl.UNIFORM_BUFFER,0,matrices);
   gl.bufferData(gl.UNIFORM_BUFFER,skin.byteLength,gl.DYNAMIC_DRAW);
@@ -146,9 +152,9 @@ async function glActors(data,gl,engine,texture,track){
       gl.bufferSubData(gl.UNIFORM_BUFFER,0,skin);
     },
     draw(state,bind){
-      const aspect=gl.canvas.width/gl.canvas.height;
-      for(const a of actors)if(bodyVisible(engine,state,aspect,a.actor)){
-        bind(a.maps);render(a,nearActor(engine,state,a.actor)?0:1);
+      const lod=levels(state,gl.canvas.width/gl.canvas.height);
+      for(const a of actors)if(lod[a.actor]>=0){
+        bind(a.maps);render(a,lod[a.actor]);
       }
     },
     shadow(face){
