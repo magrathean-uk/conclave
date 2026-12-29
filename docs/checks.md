@@ -93,3 +93,28 @@ and the longest GPU time of every pass, where the browser has a GPU clock.
 The [recorded results](../CHECKS.md) separate the continuous playback checks from
 the earlier measurements on one Mac. They include frame intervals, joint angles,
 finger clearance, film formats and the unresolved pause in one 1620p run.
+
+## BC1 startup profiling
+
+After `npm run build`, run `node tests/startup-profile.mjs` and serve
+`build/startup-profile/` on loopback. The generated standalone and hosted pages
+use the current build and keep the probe outside `dist/site/`.
+
+Open `/standalone.html?renderer=gpu&variant=bc` or
+`/hosted/?renderer=gpu&variant=bc` on a BC-capable WebGPU device. The `bc` variant
+uses the ordinary BC1 startup, `yield` gives the browser a task between BC1
+uploads, and `rgba` requests the ordinary RGBA path on the same adapter.
+Use loopback on the test device or a private HTTPS origin so WebGPU is available.
+
+Alternate the three variants with the same viewport, pointer type and browser
+settings. Measure cold hosted runs in fresh browser contexts and keep warm runs
+separate. The page reports time to the first usable frame, supported long-task
+entries, texture work and two seconds of frame intervals. JS heap samples cover
+startup observation points and texture uploads. Use browser or device tooling
+for process memory and GPU memory.
+
+Repeat with `&verify=1` to compare complete BC1 mip hashes and a fixed rendered
+frame between `bc` and `yield`. Verification runs copy data for hashing, so use
+the ordinary runs for timing. Compare upload order across paired runs where
+loads become ready in the same order. Test both editions and both pointer sizes
+before choosing a startup change.
